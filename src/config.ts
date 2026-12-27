@@ -64,6 +64,15 @@ export const config = {
   salvage_min_words: 20,
   chunk_chars: 500,
 
+  // the family's folder
+  box_seconds_per_call: 60,
+  box_items_per_page: 1000,
+  box_pages_per_folder: 20,
+  box_files_per_look: 40,
+  box_name_chars: 80,
+  note_max_kb: 64,
+  note_lines_logged: 20,
+
   // visits
   visits_per_address_per_hour: 20,
   own_letters_per_visit: 2,

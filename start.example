@@ -14,5 +14,8 @@ MEANING_URL=
 MEANING_INDEX=still-knows
 # The voice service
 VOICE_URL=
+# The family's folder: where Box is, and the name of the one folder we may use there
+BOX_URL=
+BOX_FOLDER=
 # Set on a family's own copy only
 FAMILY_MODE=
