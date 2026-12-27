@@ -260,7 +260,7 @@ textarea.typed { width: 100%; padding: .7rem; border: 2px solid var(--soft); bac
   [data-screen=ending] main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 3rem; align-items: start; padding: 2.4rem 2.2rem 3rem; }
   [data-screen=pile] main { padding: 2.2rem 2.2rem 3rem; }
   .stack { max-width: none; display: flex; flex-wrap: wrap; gap: 1.4rem 0; }
-  .stack li { width: 21rem; min-height: 14rem; margin: 0 -1.1rem 0 0; display: flex; flex-direction: column; transform: rotate(-1.6deg); }
+  .stack li { width: 21rem; min-height: 14rem; margin: 0 -.3rem 0 0; display: flex; flex-direction: column; transform: rotate(-1.6deg); }
   .stack li:nth-child(even) { transform: rotate(1.4deg) translateY(.7rem); }
   .stack li + li { margin-top: 0; }
   .stack li:hover, .stack li:focus-within { z-index: 1; }

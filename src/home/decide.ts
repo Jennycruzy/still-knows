@@ -115,9 +115,9 @@ function readDoubt(text: string): Pick<Doubt, 'author' | 'author2' | 'period' | 
   return { author: v.author, author2: v.author2 ?? null, period, end: v.end ?? null, doubt: v.doubt, paper: typeof v.paper === 'string' ? v.paper : null, why };
 }
 
-async function secondReader(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' | 'signal' | 'near'>, row: keyof typeof CLAIMS, proofs: Whole[]): Promise<Doubt | string> {
+async function secondReader(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' | 'signal' | 'near'>, row: keyof typeof CLAIMS, proofs: Whole[], leave: number[] = []): Promise<Doubt | string> {
   const cents = centsOf(q.letter.amount);
-  const papers = allPapers(q.db, q.scope);
+  const papers = allPapers(q.db, q.scope).filter((p) => !leave.includes(p.id));
   const { always, perhaps } = papersThatMatter(papers, { creditor: q.letter.creditor, account: q.letter.account, cents });
   const given = [...proofs, ...always.filter((p) => !proofs.some((o) => o.id === p.id))];
   const size = (list: Whole[]) => list.reduce((n, p) => n + p.text.length, 0);
@@ -167,7 +167,10 @@ export async function saysCleared(q: Pick<Question, 'db' | 'scope' | 'letter' | 
       throw e;
     }
   };
-  const read = await secondReader({ ...q, ask }, 'company_cleared', [{ ...paper, text: textOf(q.db, paper.id) }]);
+  // An earlier mail that only said "we are looking into it" is not a different answer. One that said it is still due stays in.
+  const earlier = q.db.prepare(`SELECT o.paper_id FROM messages m JOIN messages o ON o.case_id = m.case_id AND o.id < m.id
+    WHERE m.paper_id = ? AND m.direction = 'in' AND o.direction = 'in' AND o.class IN ('stalling','automatic') AND o.paper_id IS NOT NULL`).all(paper_id) as { paper_id: number }[];
+  const read = await secondReader({ ...q, ask }, 'company_cleared', [{ ...paper, text: textOf(q.db, paper.id) }], earlier.map((e) => e.paper_id));
   if (failed) throw failed;
   return typeof read !== 'string' && read.author === 'company' && read.doubt === 'no';
 }

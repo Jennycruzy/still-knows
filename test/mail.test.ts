@@ -99,6 +99,23 @@ test('unconfirmed-quote-stalls: no broken or doubtful reading ever closes a case
   }
 });
 
+test('a mail that said nothing does not stand against the clear answer after it, and a no still does', async () => {
+  for (const [first, given] of [[LOOKING, false], [STILL, true]] as const) {
+    let second = '';
+    const s = await sent(async (q) => {
+      if (q.job === 'doubt') second = JSON.stringify(q.messages);
+      return companyModel(q);
+    });
+    s.mail.write(s.address, first);
+    await s.room.poll();
+    s.mail.write(s.address, MISTAKE);
+    await s.room.poll();
+    assert.ok(second.includes(MISTAKE));
+    assert.equal(second.includes(first), given, first);
+    assert.equal(s.messages()[1].class, 'answered');
+  }
+});
+
 test('an answer from anywhere but where her reply went does not close it', async () => {
   const s = await sent();
   for (const from of ['a@elsewhere.example', 'company@still-knows.example <a@elsewhere.example>', 'a@not-still-knows.example']) s.mail.write(s.address, `${MISTAKE} ${from.length}`, { from });
