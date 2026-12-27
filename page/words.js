@@ -34,6 +34,14 @@ export const BUTTONS = {
   posted: 'I posted it',
   hear: 'Hear him say it',
   quiet: 'Stop the sound',
+  ignore: 'Ignore them',
+  looking: "We're looking into it",
+  mistake: 'Sorry, our mistake',
+  later: 'Two weeks later',
+  join: 'Put them together',
+  open: 'Open',
+  pile: 'See the pile',
+  answer: 'See what they wrote',
 };
 
 export const STAMPS = { not_owed: 'NOT OWED', owed: 'OWED', cant_tell: "CAN'T TELL" };
@@ -56,6 +64,7 @@ export const SAYS = {
   many: (n) => `${n} of them, going back years`,
   confirm: 'By his own papers. The reply asks them to confirm.',
   theySaidIt: 'By their own words. The reply asks them to confirm.',
+  they: { answered: 'They say nothing is owed.', refused: 'They said no.', stalling: 'They replied, but did not answer.', automatic: 'An automatic reply. It does not count as an answer.' },
   refusedBefore: 'They said no to this once. Read that first.',
   first: "This is the first thing I know about Dad's post. I've kept it.",
   demo: 'Demo: this goes to our test inbox, not to the company.',
@@ -76,9 +85,25 @@ export const SAYS = {
   noVoice: 'My voice is paused. All the words are here on the page.',
   noSound: "I couldn't play this just now. His words are here on the page.",
   putAway: 'Put away. If they write again, this comes back out.',
+  play: 'Nobody real gets this mail, so you can answer for the company. What do they do?',
+  ignored: 'They say nothing. Now let two weeks go by.',
+  early: 'Rehearsal: the real daily job, run early.',
+  running: 'Two weeks on. Looking for an answer.',
+  posting: 'Their answer is in the post. It takes a few seconds.',
+  slowPost: 'Nothing has come in yet. I will keep looking.',
+  notPlayed: 'That did not go through. Try again.',
+  chase: (answered) => `${answered ? 'They replied, but did not answer.' : 'Nobody answered.'} So I wrote again. Nothing goes until you say yes.`,
+  settled: ['Settled.', 'They say in their own words that nothing is owed. I kept their letter with his papers.'],
+  dealt: ['Put away.', 'You dealt with this one. If they write again, it comes back out.'],
+  noAnswer: ['Still no answer.', "I've written three times and nobody has answered. This one needs you now."],
+  belong: (company, on) => `Might belong with an earlier letter${company ? ` from ${company}` : ''}, ${on}.`,
+  noLetters: 'No letters yet.',
+  times: (n) => `They have written ${n} times.`,
+  lasting: 'These came to Walter before today. You can open them and look.',
+  came: (on) => `Came ${on}`,
 };
 
-export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: 'Our test inbox', read: 'Read the words' };
+export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: 'Our test inbox', wrote: 'They wrote back', play: 'Now you be the company', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'Every time they wrote', read: 'Read the words' };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const day = (iso) => (iso ? `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : '');
@@ -94,4 +119,11 @@ export const step = {
   search: ({ words, hits }) => `${words ? `Looked for “${words}”.` : 'Looked for papers like this letter.'} Found ${papers(hits)}.`,
   paper_opened: ({ name, doc_date }) => `Opened ${name}${doc_date ? `, ${day(doc_date)}` : ''}.`,
   paper_found: ({ name }) => `This one matters: ${name}.`,
+};
+
+// Where a letter in the pile has got to.
+export const WHERE = {
+  new: 'Not looked into yet.', digging: 'Being looked into now.', stuck: 'I could not finish this one.', judged: 'A reply is ready for you.',
+  to_print: 'Printed. It still has to be posted.', approved_not_sent: 'Not sent yet.', waiting: 'Sent. Waiting for an answer.',
+  chase_ready: 'I wrote again. It waits for your yes.', needs_you: 'This one needs you.', closed: 'Done, and put away.',
 };

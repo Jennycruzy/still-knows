@@ -3,9 +3,12 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { startDigs } from '../src/home/digs.ts';
+import { startMailroom } from '../src/home/mail.ts';
+import { startCompany } from '../src/home/play_company.ts';
+import { openLetter } from '../src/home/repeats.ts';
 import { serve } from '../src/home/routes.ts';
 import { startPost } from '../src/home/send.ts';
-import { madeUpBlackOut, madeUpMail, wholeHouse } from './desk.ts';
+import { letterText, madeUpBlackOut, madeUpMail, wholeHouse } from './desk.ts';
 
 // These walk the real page in a real browser. BROWSER_KIT is the path to Playwright's index.mjs; without it they are skipped.
 const kit = process.env.BROWSER_KIT;
@@ -18,7 +21,10 @@ const servers: { close(): void }[] = [];
 
 async function site(ask: any) {
   const { db, dataDir } = house!;
-  const server = serve({ post: startPost({ db, dataDir, mailer: mail.mailer }), speech: null, blackOut: madeUpBlackOut, db, dataDir, digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }), pageDir });
+  const post = startPost({ db, dataDir, mailer: mail.mailer });
+  const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask: house!.ask });
+  const company = startCompany({ db, mailer: { ...mail.mailer, send: async (m) => (mail.write(m.to, m.body), { id: 'played' }) }, inbox: 'company@still-knows.example' });
+  const server = serve({ post, room, company, day: { db, dataDir, ask: house!.ask, post, room }, speech: null, blackOut: madeUpBlackOut, db, dataDir, digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }), pageDir });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   servers.push(server);
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
@@ -194,5 +200,87 @@ test('nothing runs off the side at double size, and calm motion leaves the stamp
   await page.click('text=See the reply');
   await page.waitForSelector('.reply');
   assert.ok(await over() <= 0, `the reply runs over by ${await over()}`);
+  await done();
+});
+
+// From the mat to the moment the reply has gone.
+async function sendIt(page: any) {
+  await page.click('text=A letter came');
+  await page.waitForSelector('.stamp');
+  await page.click('text=See the reply');
+  await page.click('text=Yes, send it');
+  await page.waitForSelector('.play');
+}
+
+test('nobody answers, so it writes again and asks first', { skip }, async () => {
+  const { page, errors, done } = await visit();
+  await sendIt(page);
+  assert.deepEqual(await page.locator('.play button').allInnerTexts(), ['Ignore them', "We're looking into it", 'Sorry, our mistake', 'Two weeks later']);
+  assert.match(await page.innerText('.play'), /Rehearsal: the real daily job, run early\./);
+  const sent = mail.box.length;
+  for (const [turn, more] of [[1, 'We wrote to you on'], [2, 'We wrote to you on']] as const) {
+    await page.click('text=Ignore them');
+    await page.waitForSelector('text=Now let two weeks go by.');
+    await page.click('text=Two weeks later');
+    await page.waitForSelector('.reply');
+    assert.match(await page.innerText('.right'), /Nobody answered\. So I wrote again\. Nothing goes until you say yes\./);
+    assert.ok((await page.innerText('.reply')).includes(more));
+    assert.equal(mail.box.length, sent + turn - 1);
+    await page.click('text=Yes, send it');
+    await page.waitForSelector('.play');
+    assert.equal(await page.locator('.inbox li').count(), turn + 1);
+  }
+  await page.click('text=Two weeks later');
+  await page.waitForSelector('[data-screen=ending] h1');
+  assert.match(await page.innerText('main'), /Still no answer\..*This one needs you now\./s);
+  await page.click("text=I've dealt with it");
+  await page.waitForSelector('text=Put away.');
+  assert.equal(mail.box.length, sent + 2);
+  assert.deepEqual(errors, []);
+  await done();
+});
+
+test('what the company writes lands in the inbox, and only a clear answer settles it', { skip }, async () => {
+  const { page, errors, done } = await visit();
+  await sendIt(page);
+  await page.click("text=We're looking into it");
+  await page.waitForSelector('.theirs');
+  assert.match(await page.innerText('.theirs'), /They wrote back.*We are looking into it and will be in touch\..*They replied, but did not answer\./s);
+  await page.click('text=Two weeks later');
+  await page.waitForSelector('.reply');
+  assert.match(await page.innerText('.right'), /They replied, but did not answer\. So I wrote again\./);
+  await page.click('text=Yes, send it');
+  await page.waitForSelector('.play');
+  await page.click('text=Sorry, our mistake');
+  await page.waitForSelector('[data-screen=ending] h1');
+  assert.match(await page.innerText('main'), /Settled\..*Nothing is owed for January to March 2010\./s);
+  assert.deepEqual(errors, []);
+  await done();
+});
+
+test('the pile holds every letter, and a second one from the same company goes with the first', { skip }, async () => {
+  const { page, errors, done } = await visit();
+  await page.goto(`${awake}#pile`);
+  await page.waitForSelector('[data-screen=pile] h1');
+  assert.match(await page.innerText('main'), /No letters yet\./);
+  await page.click('text=Back to the mat');
+  await sendIt(page);
+  const id = Number(page.url().match(/letter\/(\d+)/)![1]);
+  const { db } = house!;
+  const { visit_id } = db.prepare('SELECT visit_id FROM cases WHERE id = ?').get(id) as { visit_id: string };
+  const text = letterText('pinefield');
+  const paper = Number(db.prepare("INSERT INTO papers(archive_id, visit_id, sha256, name, bytes, state, role, pages, added) VALUES ('family', ?, 'their second letter', 'again.jpg', 1, 'done', 'demand', 1, 0)").run(visit_id).lastInsertRowid);
+  db.prepare('INSERT INTO chunks(paper_id, page, char_start, char_end, text) VALUES (?, 1, 0, ?, ?)').run(paper, text.length, text);
+  assert.equal(openLetter(db, paper, visit_id).case_id, id);
+  await page.goto(`${awake}#pile`);
+  await page.waitForSelector('.stack li');
+  assert.equal(await page.locator('.stack').first().locator('li').count(), 1);
+  assert.match(await page.innerText('.stack'), /Brindlemoth.*They have written 2 times\./s);
+  await page.click('.stack >> text=Open');
+  await page.waitForSelector('.play');
+  await page.click('text=Back to the letter');
+  await page.waitForSelector('.history');
+  assert.equal(await page.locator('.history li').count(), 2);
+  assert.deepEqual(errors, []);
   await done();
 });

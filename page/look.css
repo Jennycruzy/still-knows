@@ -93,7 +93,7 @@ summary { min-height: 3rem; display: flex; align-items: center; cursor: pointer;
 .typed { font-family: var(--type); font-size: 1.1rem; line-height: 1.45; }
 
 /* The dig */
-[data-screen=dig] main, [data-screen=side] main, [data-screen=reply] main, [data-screen=sent] main, [data-screen=failed] main { padding: .9rem 1rem 2.5rem; width: 100%; max-width: 78rem; margin: 0 auto; }
+[data-screen=dig] main, [data-screen=side] main, [data-screen=reply] main, [data-screen=sent] main, [data-screen=ending] main, [data-screen=pile] main, [data-screen=failed] main { padding: .9rem 1rem 2.5rem; width: 100%; max-width: 78rem; margin: 0 auto; }
 .pair { position: relative; display: grid; gap: 1.3rem; align-items: start; }
 .slot { display: grid; gap: 1.3rem; min-width: 0; }
 .beside, .checks, .matched, .pile, .note { background: var(--paper); padding: 1rem 1.1rem 1.1rem; box-shadow: 0 1px 1px #0004, 0 9px 22px #0004; }
@@ -177,10 +177,51 @@ textarea.typed { width: 100%; padding: .7rem; border: 2px solid var(--soft); bac
 .inbox h2 { font: 700 1.35rem/1.2 var(--slab); }
 .inbox li { background: var(--paper); padding: 1rem 1.1rem 1.2rem; box-shadow: 0 1px 1px #0004, 0 7px 16px #0004; }
 .inbox li + li { margin-top: 1rem; }
+.inbox h3, .answer h3 { margin: 0; }
 .inbox h3 { font: 700 1.15rem/1.3 var(--slab); }
 .inbox img { display: block; width: 62%; margin-top: 1rem; box-shadow: 0 1px 3px #0006; transform: rotate(-.8deg); }
 
 .note { max-width: 38rem; margin: 8vh auto 0; transform: rotate(-.5deg); }
+.inbox .theirs, .answer .theirs { background: #fff; border-left: 6px solid var(--blue); }
+.inbox .theirs { margin-left: 6%; }
+.theirs mark { background: none; color: inherit; border-bottom: 3px solid var(--pencil); }
+.means { font: 700 1.1rem/1.35 var(--slab); margin-top: .8rem; }
+.answer li { padding: 1rem 1.1rem 1.2rem; box-shadow: 0 1px 1px #0004, 0 9px 22px #0004; transform: rotate(-.5deg); margin: 1rem 0 1.4rem; }
+.answer h3 { font: 700 1.15rem/1.3 var(--slab); }
+
+/* A slip of paper with a word from me, and the one where she plays the company */
+.slip, .play, .history { background: var(--paper); color: var(--ink); padding: .9rem 1.1rem 1.1rem; margin-bottom: 1.2rem; box-shadow: 0 1px 1px #0004, 0 7px 16px #0004; }
+.slip { font: 700 1.1rem/1.4 var(--slab); }
+.slip .plain { margin-top: .7rem; }
+.play { background: #f6e3ab; transform: rotate(.5deg); margin-bottom: 1.4rem; }
+.play h2, .history h2 { font: 700 1.3rem/1.2 var(--slab); margin-bottom: .4rem; }
+.play .acts { margin-top: .8rem; gap: .8rem; }
+.play .plain, .play .main { font-size: 1.05rem; padding: .8rem 1.05rem; }
+.play [role=status]:not(:empty) { font-weight: 700; margin-top: .8rem; }
+.play .late span { font-size: .92rem; }
+.history { margin: 1.2rem 0; }
+.history li { padding: .3rem 0; }
+
+/* The pile of letters, newest on top */
+[data-screen=pile] h1, [data-screen=pile] h2 { font: 700 clamp(2rem, 8vw, 3rem)/1.1 var(--slab); color: var(--paper); }
+[data-screen=pile] h2 { font-size: 1.6rem; margin-top: 2.2rem; }
+[data-screen=pile] .line { color: var(--paper); font-size: 1.15rem; margin: .5rem 0 1rem; }
+[data-screen=pile] main > .acts { margin-top: 1.6rem; }
+[data-screen=pile] main > .acts .link { color: var(--paper); }
+.stack { margin: 1.1rem 0; max-width: 34rem; }
+.stack li { position: relative; background: var(--paper); padding: 1rem 1.1rem 1.1rem; box-shadow: 0 1px 1px #0004, 0 -3px 9px #0002, 0 8px 18px #0004; transform: rotate(-.6deg); }
+.stack li:nth-child(even) { transform: rotate(.7deg) translateX(.3rem); background: #f7f0df; }
+.stack li + li { margin-top: .7rem; }
+.stack h3 { margin: 0; font: 700 1.25rem/1.25 var(--slab); padding-right: 7.5rem; }
+.stack .to { margin: .1rem 0 .5rem; padding-right: 7.5rem; }
+.stack .acts { margin-top: .7rem; }
+.stack .plain { font-size: 1.05rem; padding: .7rem 1.2rem; }
+.stack .over { background: #e6dfcc; }
+.small-stamp { position: absolute; top: 1rem; right: .9rem; font: 700 1rem/1 var(--slab); letter-spacing: .04em; padding: .35em .45em .3em; border: 2px solid; border-radius: 3px; transform: rotate(4deg); }
+.small-stamp.not_owed { color: var(--red); }
+.small-stamp.owed { color: var(--blue); }
+.small-stamp.cant_tell { color: var(--grey); }
+
 .note h1 { font: 700 1.6rem/1.25 var(--slab); margin-bottom: 1.2rem; }
 .asleep { position: fixed; left: 50%; bottom: 1.4rem; translate: -50%; z-index: 9; background: var(--paper); padding: .8rem 1.2rem; font: 700 1.1rem/1.3 var(--slab); box-shadow: 0 2px 3px #0005, 0 12px 26px #0006; width: max-content; max-width: 92vw; }
 
@@ -216,6 +257,14 @@ textarea.typed { width: 100%; padding: .7rem; border: 2px solid var(--soft); bac
   .left { display: block; }
   [data-screen=sent] main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 3rem; align-items: start; padding: 2.4rem 2.2rem 3rem; }
   .inbox { margin-top: 0; }
+  [data-screen=ending] main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 3rem; align-items: start; padding: 2.4rem 2.2rem 3rem; }
+  [data-screen=pile] main { padding: 2.2rem 2.2rem 3rem; }
+  .stack { max-width: none; display: flex; flex-wrap: wrap; gap: 1.4rem 0; }
+  .stack li { width: 21rem; min-height: 14rem; margin: 0 -1.1rem 0 0; display: flex; flex-direction: column; transform: rotate(-1.6deg); }
+  .stack li:nth-child(even) { transform: rotate(1.4deg) translateY(.7rem); }
+  .stack li + li { margin-top: 0; }
+  .stack li:hover, .stack li:focus-within { z-index: 1; }
+  .stack li .acts { margin-top: auto; padding-top: .8rem; }
   .reply { padding: 2.4rem 2rem 1.8rem; }
   .leaf { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); padding: 1.6rem; }
 }

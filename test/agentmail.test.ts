@@ -48,6 +48,21 @@ test('one that was turned away may go again, one we are not sure of goes once', 
   await assert.rejects(empty.mailer.send(mail()), NotTaken, 'nobody was there to take it');
 });
 
+test('writing again goes under the first mail, and the same words may go twice when they are two mails', async (t) => {
+  const { there, mailer } = await office(t);
+  const first = await mailer.send(mail());
+  await mailer.send(mail({ body: 'We wrote to you.', answers: first.id }));
+  const got = there.all.filter((m) => m.inbox_id === COMPANY).at(-1);
+  assert.deepEqual([got.in_reply_to, got.reply_to, got.to, got.subject], [first.id, [CASE], [COMPANY], undefined]);
+  assert.ok(there.calls.includes(`POST /v0/inboxes/${OURS}/messages/${first.id}/reply`));
+
+  const theirs = (turn: number) => mailer.send(mail({ from: COMPANY, to: CASE, body: 'We are looking into it.', turn }));
+  await theirs(1);
+  await theirs(1);
+  await theirs(2);
+  assert.equal((await mailer.came(0)).length, 2);
+});
+
 test('no inbox but ours is ever asked for', async (t) => {
   const { there, mailer } = await office(t);
   await assert.rejects(mailer.send(mail({ from: PRIVATE })), NotTaken);
