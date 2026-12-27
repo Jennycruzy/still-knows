@@ -102,8 +102,9 @@ test('the door opens to one signed knock and to nothing else', async (t) => {
   assert.equal(await knock('{}'), 401, 'before we know the secret');
   secret = 'whsec_c2VjcmV0';
   assert.equal(await knock('{}'), 204);
+  assert.equal(await knock('{}', '/webhook/agentmail?added=1'), 204, 'with what the gateway adds to the address');
   assert.deepEqual([await knock('{}', '/'), await knock('{}', '/api/log'), await knock('', '/webhook/agentmail', 'GET')], [404, 404, 404]);
   assert.equal((await fetch(`${url}/webhook/agentmail`, { method: 'POST', body: '{}' })).status, 401);
   assert.ok([413, 0].includes(await knock('x'.repeat(config.knock_mb * 1024 * 1024 + 1))));
-  assert.equal(knocks, 1);
+  assert.equal(knocks, 2);
 });

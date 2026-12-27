@@ -21,8 +21,9 @@ export function isSigned(secret: string, headers: IncomingHttpHeaders, body: Buf
 export function mailDoor(secret: () => string | null, knocked: () => void): Server {
   return createServer(async (req, res) => {
     const say = (status: number) => void res.writeHead(status, { connection: status < 300 ? 'keep-alive' : 'close' }).end();
-    if (req.method !== 'POST' || req.url !== '/webhook/agentmail') {
-      console.log('someone knocked at the wrong place', req.method, JSON.stringify(req.url?.slice(0, 80)));
+    const path = req.url?.split('?')[0]; // the gateway adds a marker of its own after the question mark
+    if (req.method !== 'POST' || path !== '/webhook/agentmail') {
+      console.log('someone knocked at the wrong place', req.method, JSON.stringify(path?.slice(0, 80)));
       return say(404);
     }
     const parts: Buffer[] = [];
