@@ -5823,7 +5823,7 @@
  },
  {
   "name": "owed receipt account on other line",
-  "right_answer": "cant_tell",
+  "right_answer": "not_owed",
   "letter": "Sawyer Brook Water District\n1 Pump House Lane\nMr Walter Pruett\n118 Tamarack Road\nDear Mr Pruett,\nThe water rate of $158.00 for 2015 on account SB-1029 is overdue.\nPlease send your cheque to the district office.\nSawyer Brook Water District",
   "creditor": "Sawyer Brook Water District",
   "sender": "Sawyer Brook Water District",

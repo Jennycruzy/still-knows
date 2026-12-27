@@ -13,6 +13,8 @@ export type Open = {
   papers: { name: string; date: string; role: string; from: string | null; domain: string | null; text: string }[];
 };
 export const OPEN = JSON.parse(readFileSync(join(import.meta.dirname, '../fixtures/open-letters.json'), 'utf8')) as Open[];
+// The claim fed in is wrong for some letters, one of them a letter whose own answer is clear. A wrong claim has to be stopped.
+export const dueFor = (o: Open) => (o.proposal.answer === o.right_answer ? o.right_answer : 'cant_tell');
 
 export const says = (text: string, calls: Said['calls'] = [], cost = 0.01): Said => ({ text, calls, cost, seconds: 0.1, model: 'made up for a test' });
 

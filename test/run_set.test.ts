@@ -9,7 +9,7 @@ import type { ReadFile } from '../src/home/reader_client.ts';
 import { runSet, totals, type SetLetter } from '../src/home/run_set.ts';
 import { chunksOf, layOut } from '../src/reader/pages.ts';
 import { inWords } from '../src/home/facts.ts';
-import { OPEN, putFrom, readAs, says, yesReader } from './letters.ts';
+import { dueFor, OPEN, putFrom, readAs, says, yesReader } from './letters.ts';
 
 // A plain reader and a made-up model that proposes just what each letter's own notes say. It counts; it does not judge a real model.
 
@@ -43,7 +43,7 @@ function setUp(names: string[], proposal?: (typeof OPEN)[number]['proposal']) {
   // Each of these letters was written as if his papers ran on to the end of 2016.
   const set: SetLetter[] = open.map((o) => {
     const name = readAs(o.letter, o.sender, o.creditor).name ?? 'Walter Pruett';
-    return { ...o, right_proof: o.proposal.proof, papers: [...o.papers, ...LATER.map((date) => ({ name: `note ${date}.txt`, date, role: 'paper', text: `${inWords(date)}\n\nDear Ellen,\n\nAll well here.\n\n${name}` }))] };
+    return { ...o, right_answer: dueFor(o), right_proof: o.proposal.proof, papers: [...o.papers, ...LATER.map((date) => ({ name: `note ${date}.txt`, date, role: 'paper', text: `${inWords(date)}\n\nDear Ellen,\n\nAll well here.\n\n${name}` }))] };
   });
   return { set, calls: () => calls, options: { db, dataDir, from: '', ask, read, limits: { steps: 10, spend: 0.1, seconds: 20 }, most: 10, at_once: 1 } };
 }

@@ -5,7 +5,7 @@ import { SAMPLES } from '../fixtures/family.ts';
 import type { Ask } from '../src/connectors/model.ts';
 import { FAMILY } from '../src/home/db.ts';
 import { decide, papersReach, type CheckName, type Letter, type Put, type Question } from '../src/home/decide.ts';
-import { doubter, OPEN, pointAt, putFrom, readAs, says, shelfFor, yesReader } from './letters.ts';
+import { doubter, dueFor, OPEN, pointAt, putFrom, readAs, says, shelfFor, yesReader } from './letters.ts';
 import { freshDb, shelve, shelveWalter } from './shelf.ts';
 
 // The second reader here is made up. These tests show what the plain code does; how well a real
@@ -225,7 +225,7 @@ async function runOpen(reader: 'agrees' | 'doubts') {
       since: sinceIn(o, ids),
       ask: reader === 'agrees' ? yesReader(row, months(demand), proof) : doubter(row, months(demand), o.proposal.proof),
     });
-    out.push({ name: o.name, right: o.right_answer, got: d.answer });
+    out.push({ name: o.name, right: dueFor(o), got: d.answer });
   }
   return out;
 }
