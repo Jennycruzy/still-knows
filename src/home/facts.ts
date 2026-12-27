@@ -195,6 +195,7 @@ export function payDetails(text: string): Map<string, string> {
   const found = new Map<string, string>();
   const add = (kind: string, value: string) => { if (squash(value)) found.set(`${kind}:${squash(value)}`, value.trim()); };
   for (const m of text.matchAll(/\b(?:pay(?:able)?|payments?|cheques?|checks?|money)(?: only)? to:?\s+([^\n]+?)(?=\.(?:\s|$)|\n|$)/gi)) add('pay to', m[1]);
+  for (const m of text.matchAll(/\b(?:post|send|mail) (?:it|this|that|yours) to\s+([^\n@]+?)(?=, or (?:pay|ring|call|by)\b|\.(?:\s|$)|\n|$)/gi)) add('pay to', m[1]);
   for (const m of text.matchAll(PLACE)) add('address', m[0].replace(/\bRd$/i, 'Road').replace(/\bSt$/i, 'Street').replace(/\bLn$/i, 'Lane').replace(/\bAve$/i, 'Avenue'));
   for (const m of text.matchAll(/(?<![\w-])(?:\(?\d{3}\)?[ -])?\d{3}[ -]\d{4}(?![\w-])/g)) add('phone', m[0]);
   // An email address for questions is no place to pay. Any other address online counts, and so does every web address.
