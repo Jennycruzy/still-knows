@@ -22,7 +22,7 @@ export function mailDoor(secret: () => string | null, knocked: () => void): Serv
   return createServer(async (req, res) => {
     const say = (status: number) => void res.writeHead(status, { connection: status < 300 ? 'keep-alive' : 'close' }).end();
     if (req.method !== 'POST' || req.url !== '/webhook/agentmail') {
-      console.log('someone knocked at the wrong place');
+      console.log('someone knocked at the wrong place', req.method, JSON.stringify(req.url?.slice(0, 80)));
       return say(404);
     }
     const parts: Buffer[] = [];
