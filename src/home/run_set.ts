@@ -7,7 +7,7 @@ import { openCase, type Answer } from './cases.ts';
 import { FAMILY, openDb, type Db } from './db.ts';
 import { modelFromStart } from './digs.ts';
 import { accountsIn } from './facts.ts';
-import { bytesOf, keepFile, readWaiting, shelveFamily, unchanged } from './intake.ts';
+import { keepFile, letterPicture, readWaiting, shelveFamily, unchanged } from './intake.ts';
 import { readerAt, type ReadFile } from './reader_client.ts';
 import { runLetter, usualLimits, type Limits, type Run } from './run.ts';
 import type { PaperRow } from './search.ts';
@@ -77,7 +77,7 @@ export async function runSet(set: SetLetter[], o: SetRun): Promise<Result[]> {
       if (spent + (working + 1) * o.limits.spend <= o.most + 1e-9) {
         working++;
         const paper = db.prepare('SELECT p.* FROM papers p JOIN letters l ON l.paper_id = p.id WHERE l.case_id = ?').get(case_id) as PaperRow;
-        const out = await runLetter({ db, ask: o.ask, meaning: o.meaning, case_id, visit_id: visit, limits: o.limits, picture: paper.how === 'ocr' ? bytesOf(dataDir, paper) : undefined, unchanged: (p) => unchanged(dataDir, p) });
+        const out = await runLetter({ db, ask: o.ask, meaning: o.meaning, case_id, visit_id: visit, limits: o.limits, picture: letterPicture(dataDir, paper), unchanged: (p) => unchanged(dataDir, p) });
         working--;
         spent += out.cost;
         const proof = db.prepare('SELECT q.name FROM papers q JOIN proposals p ON p.proof_paper_id = q.id JOIN letters l ON l.id = p.letter_id WHERE l.case_id = ? ORDER BY p.id DESC LIMIT 1').get(case_id) as { name: string } | undefined;

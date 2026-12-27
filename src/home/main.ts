@@ -15,7 +15,7 @@ import { boxFromStart, startFamilyCopy } from './familycopy.ts';
 import { readWaiting, shelveFamily } from './intake.ts';
 import { clearSpaces, MeaningAway, meaningFromStart, placeNew } from './meaning.ts';
 import { startCompany } from './play_company.ts';
-import { blackOutAt, readerAt } from './reader_client.ts';
+import { blackOutAt, readerAt, unzipAt } from './reader_client.ts';
 import { serve, type Home } from './routes.ts';
 import { speechFrom } from './sound.ts';
 import { startPost } from './send.ts';
@@ -33,12 +33,11 @@ if (import.meta.main) {
   const dataDir = process.env.DATA_DIR ?? join(import.meta.dirname, '../../data');
   const db = openDb(dataDir);
   tidyAfterSleep(db);
-  const clear = () => clearOldVisits(db, dataDir);
-  clear();
-  setInterval(clear, config.clear_out_minutes * 60_000).unref();
-
-  shelveFamily(db, dataDir, join(import.meta.dirname, '../../fixtures'));
-  const { READER_URL } = process.env;
+  clearOldVisits(db, dataDir);
+  const { READER_URL, FAMILY_MODE } = process.env;
+  // A family's own copy starts empty. Walter's papers are only for the public page.
+  const theirs = FAMILY_MODE !== undefined;
+  if (!theirs) shelveFamily(db, dataDir, join(import.meta.dirname, '../../fixtures'));
   const awake = startAwake();
   const voice = voiceFromStart(process.env);
   const meaning = meaningFromStart(process.env);
@@ -54,6 +53,12 @@ if (import.meta.main) {
       setTimeout(() => placeAll().catch((e) => console.error(e)), config.reader_away_minutes * 60_000).unref();
     }
   };
+  // A visit that is gone is gone from the meaning search too. If that is away, the next look clears it.
+  const cleared = () => void (meaning && awake(() => clearSpaces(db, meaning)).catch(() => console.error('the meaning search cannot be reached; an old visit is cleared there later')));
+  setInterval(() => {
+    clearOldVisits(db, dataDir);
+    cleared();
+  }, config.clear_out_minutes * 60_000).unref();
   const hearAll = async () => {
     const count = voice ? await hearWaiting(db, dataDir, voice) : 0;
     if (count) console.log(`listened to ${count} voice notes`);
@@ -79,7 +84,7 @@ if (import.meta.main) {
   const ask = modelFromStart(process.env);
   const digs = startDigs({ db, dataDir, ask, meaning });
   const mailer = mailFromStart(process.env);
-  const post = startPost({ db, dataDir, mailer, family: process.env.FAMILY_MODE !== undefined, company: process.env.COMPANY_INBOX });
+  const post = startPost({ db, dataDir, mailer, family: theirs, company: process.env.COMPANY_INBOX });
   const small = withinTheDay(db, ask);
   const room = mailer && ask && startMailroom({ db, dataDir, mailer, ask: small });
   const day: Day | null = room && { db, dataDir, ask: small, post, room, during: awake };
@@ -93,7 +98,7 @@ if (import.meta.main) {
     look(); // an answer goes in the family folder too
   }).catch((e) => console.error('the mail cannot be looked at now:', (e as Error).message));
   if (mailer) readMail();
-  const { MAIL_SECRET_FILE, MAIL_DOOR_PORT, PAGE_OPEN_FILE, FAMILY_MODE } = process.env;
+  const { MAIL_SECRET_FILE, MAIL_DOOR_PORT, PAGE_OPEN_FILE } = process.env;
   const knocked = () => {
     const slept = nap.justWoke();
     logLine(db, { kind: 'mail', text: slept === null ? 'mail came' : `mail came and woke me after ${asleepFor(slept)} asleep`, public: true });
@@ -113,11 +118,16 @@ if (import.meta.main) {
   setInterval(look, config.door_look_minutes * 60_000).unref();
   const cameIn = () => door && Date.now() - door.lookedAt() >= config.door_look_again_seconds * 1000 && look();
 
-  const site: Home = { db, dataDir, digs, post, cameIn, day, company, meaning, speech: voice && speechFrom(db, dataDir, voice), blackOut: READER_URL ? blackOutAt(READER_URL) : null, pageDir: join(import.meta.dirname, '../../page') };
+  const site: Home = {
+    db, dataDir, digs, post, cameIn, day, company, meaning, cleared, ...(theirs ? { seat: FAMILY } : {}),
+    read: READER_URL ? readAll : null, unzip: READER_URL ? unzipAt(READER_URL) : null,
+    speech: voice && speechFrom(db, dataDir, voice), blackOut: READER_URL ? blackOutAt(READER_URL) : null,
+    pageDir: join(import.meta.dirname, '../../page'),
+  };
   const page = serve(site);
   page.listen(Number(process.env.PORT ?? 8080));
   // The page is open to anyone for as long as this file is there, and never on a family's own copy.
-  const open = () => (PAGE_OPEN_FILE && FAMILY_MODE === undefined && existsSync(PAGE_OPEN_FILE) ? page : null);
+  const open = () => (PAGE_OPEN_FILE && !theirs && existsSync(PAGE_OPEN_FILE) ? page : null);
   const secret = () => (mailer && MAIL_SECRET_FILE && existsSync(MAIL_SECRET_FILE) ? readFileSync(MAIL_SECRET_FILE, 'utf8').trim() : null);
   if (MAIL_DOOR_PORT) mailDoor(secret, knocked, open).listen(Number(MAIL_DOOR_PORT));
   // The same page with the lasting pile as its own. Only this machine can reach it, so nobody from outside can say yes there.

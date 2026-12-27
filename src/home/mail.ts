@@ -2,7 +2,7 @@ import { config } from '../config.ts';
 import { mailerAt, type Came, type Mailer } from '../connectors/agentmail.ts';
 import type { Ask } from '../connectors/model.ts';
 import { getCase, moveCase, moves, type By, type CaseRow } from './cases.ts';
-import { inOneGo, logLine, type Db } from './db.ts';
+import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
 import { shortAccount } from './events.ts';
 import { asMoney, findQuote, moneyIn, periodInWords } from './facts.ts';
 import { keepMessage, unchanged } from './intake.ts';
@@ -94,13 +94,27 @@ export function startMailroom({ db, dataDir, mailer, ask }: MailroomOptions) {
   const owned = (only: number | null) => db.prepare('SELECT * FROM cases WHERE case_address IS NOT NULL AND (:only IS NULL OR id = :only)').all({ only }) as CaseRow[];
 
   async function pollNow(only: number | null, by: By): Promise<number> {
-    const rows = owned(only);
-    if (!mailer || !rows.length) return 0;
+    const all = owned(only);
+    if (!mailer || !all.length) return 0;
+    let count = 0;
+    const readIn = async (row: CaseRow, m: MessageRow, automatic: boolean) => {
+      try {
+        await read(row, m, automatic, by);
+        count++;
+      } catch (e) {
+        // She may have cleared everything away in the meantime.
+        if (getCase(db, row.id, row.visit_id)) logLine(db, { case_id: row.id, kind: 'late', text: 'could not read their reply yet', public: false });
+      }
+    };
+    // What the pretend company said about a visitor's own letter never went through any mail.
+    for (const row of all.filter((r) => r.archive_id !== FAMILY)) {
+      for (const m of db.prepare("SELECT * FROM messages WHERE case_id = ? AND direction = 'in' AND class IS NULL ORDER BY id").all(row.id) as MessageRow[]) await readIn(row, m, false);
+    }
+    const rows = all.filter((r) => r.archive_id === FAMILY);
     // Some answer to the inbox and drop the plus part. Then the mail they are answering says which case it is.
     const byMail = db.prepare("SELECT case_id FROM messages WHERE direction = 'out' AND remote_id = ?");
     const byAddress = new Map(rows.map((r) => [r.case_address!.toLowerCase(), r]));
-    let count = 0;
-    for (const mail of (await mailer.came(Math.min(...rows.map((r) => r.opened)))).sort((a, b) => a.received - b.received)) {
+    for (const mail of (rows.length ? await mailer.came(Math.min(...rows.map((r) => r.opened))) : []).sort((a, b) => a.received - b.received)) {
       const row = mail.to.map((to) => byAddress.get(addressIn(to))).find((r) => r !== undefined)
         ?? mail.answers?.map((id) => rows.find((r) => r.id === (byMail.get(id) as { case_id: number } | undefined)?.case_id)).find((r) => r !== undefined);
       if (!row || !getCase(db, row.id, row.visit_id)) continue;
@@ -108,15 +122,9 @@ export function startMailroom({ db, dataDir, mailer, ask }: MailroomOptions) {
       db.prepare("INSERT OR IGNORE INTO messages(case_id, direction, remote_id, sender, received, body) VALUES (?,'in',?,?,?,?)").run(row.id, mail.id, addressIn(mail.from), mail.received, mail.body.replace(/\r\n?/g, '\n').trim());
       const m = db.prepare("SELECT * FROM messages WHERE case_id = ? AND remote_id = ? AND direction = 'in'").get(row.id, mail.id) as MessageRow | undefined;
       if (!m || m.class !== null) continue;
-      try {
-        await read(row, m, isAutomatic(mail), by);
-        count++;
-      } catch (e) {
-        // She may have cleared everything away in the meantime.
-        if (getCase(db, row.id, row.visit_id)) logLine(db, { case_id: row.id, kind: 'late', text: 'could not read their reply yet', public: false });
-      }
+      await readIn(row, m, isAutomatic(mail));
     }
-    for (const row of rows) if (getCase(db, row.id, row.visit_id)) act(row, by);
+    for (const row of all) if (getCase(db, row.id, row.visit_id)) act(row, by);
     return count;
   }
 

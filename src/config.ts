@@ -90,6 +90,7 @@ export const config = {
   own_letters_per_visit: 2,
   visit_total_mb: 25,
   letter_photo_mb: 10,
+  model_picture_mb: 4,
   digs_at_once: 3,
   dig_waits_for_page_seconds: 10,
   reader_jobs_at_once: 1,

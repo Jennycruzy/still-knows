@@ -10,14 +10,14 @@ import { papersFolder } from './visits.ts';
 
 // Keeps the bytes of every paper under the hash of what is in it. Nothing here looks inside a file.
 
-const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+export const shaOf = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const fileOf = (dataDir: string, p: { visit_id: string; sha256: string }) => join(papersFolder(dataDir, p.visit_id), p.sha256);
 export const pictureOf = (dataDir: string, p: { visit_id: string; sha256: string }, page: number) => `${fileOf(dataDir, p)}.${page}.png`;
 
 // A page with lines blacked out is a new picture, kept with the visit it belongs to and named by what is in it.
 const coveredFile = (dataDir: string, visit_id: string, covered: string) => join(papersFolder(dataDir, visit_id), `${covered}.covered.png`);
 export function keepCovered(dataDir: string, visit_id: string, png: Buffer): string {
-  const covered = sha(png);
+  const covered = shaOf(png);
   putDown(coveredFile(dataDir, visit_id, covered), png);
   return covered;
 }
@@ -37,7 +37,7 @@ export const bytesOf = (dataDir: string, paper: PaperRow) => readFileSync(fileOf
 // Proof must still be the same bytes that were put in.
 export function unchanged(dataDir: string, paper: PaperRow): boolean {
   try {
-    return sha(bytesOf(dataDir, paper)) === paper.sha256;
+    return shaOf(bytesOf(dataDir, paper)) === paper.sha256;
   } catch {
     return false;
   }
@@ -53,9 +53,14 @@ export function putDown(path: string, bytes: Buffer) {
 export type NewFile = { archive_id: string; visit_id: string; folder: string; name: string; bytes: Buffer; role: 'paper' | 'demand' };
 
 export function keepFile(db: Db, dataDir: string, f: NewFile): { id: number; fresh: boolean } {
-  const sha256 = sha(f.bytes);
-  const had = db.prepare('SELECT id FROM papers WHERE archive_id = ? AND visit_id = ? AND sha256 = ?').get(f.archive_id, f.visit_id, sha256) as { id: number } | undefined;
-  if (had) return { id: had.id, fresh: false };
+  const sha256 = shaOf(f.bytes);
+  const had = db.prepare('SELECT id, role, state FROM papers WHERE archive_id = ? AND visit_id = ? AND sha256 = ?').get(f.archive_id, f.visit_id, sha256) as Pick<PaperRow, 'id' | 'role' | 'state'> | undefined;
+  if (had) {
+    // The letter she asks about may have come in with his papers. A letter that wants money is never one of them.
+    if (f.role === 'demand' && had.role === 'paper') db.prepare("UPDATE papers SET role = 'demand' WHERE id = ?").run(had.id);
+    if (f.role === 'demand' && had.state === 'unopened') db.prepare("UPDATE papers SET state = 'waiting' WHERE id = ?").run(had.id);
+    return { id: had.id, fresh: false };
+  }
   putDown(fileOf(dataDir, { visit_id: f.visit_id, sha256 }), f.bytes);
   const done = db.prepare("INSERT INTO papers(archive_id, visit_id, sha256, folder, name, bytes, state, role, added) VALUES (?,?,?,?,?,?,'waiting',?,?)")
     .run(f.archive_id, f.visit_id, sha256, f.folder, f.name, f.bytes.length, f.role, Date.now());
@@ -67,7 +72,7 @@ export function keepMessage(db: Db, dataDir: string, m: { message_id: number; ar
   const day = new Date(m.received).toISOString().slice(0, 10);
   const text = `From: ${m.sender}\nReceived: ${inWords(day)}\n\n${m.body}`;
   const bytes = Buffer.from(text);
-  const sha256 = sha(bytes);
+  const sha256 = shaOf(bytes);
   putDown(fileOf(dataDir, { visit_id: m.visit_id, sha256 }), bytes);
   return inOneGo(db, () => {
     const had = db.prepare('SELECT id FROM papers WHERE archive_id = ? AND visit_id = ? AND sha256 = ?').get(m.archive_id, m.visit_id, sha256) as { id: number } | undefined;
@@ -106,18 +111,37 @@ function keepWords(db: Db, dataDir: string, paper: PaperRow, read: Read) {
   });
 }
 
-// One at a time, oldest first. If the reader cannot be reached the paper waits for next time.
+// Whose files the reader still holds traces of. Nobody else's file is opened there until they are gone.
+let traces: string | null = null;
+
+// One at a time: a letter before his papers, then oldest first, and one visit's files together.
+// If the reader cannot be reached the paper waits for next time.
 export async function readWaiting(db: Db, dataDir: string, read: ReadFile): Promise<number> {
+  const waiting = (visit: string | null) => db.prepare("SELECT * FROM papers WHERE state = 'waiting' AND (:visit IS NULL OR visit_id = :visit) ORDER BY role = 'demand' DESC, id").all({ visit }) as PaperRow[];
   let count = 0;
   for (;;) {
-    const paper = db.prepare("SELECT * FROM papers WHERE state = 'waiting' ORDER BY id LIMIT 1").get() as PaperRow | undefined;
+    const mine = traces ? waiting(traces) : [];
+    const [paper, more] = mine.length ? mine : waiting(null);
+    if (traces && !mine.length) {
+      await read(Buffer.from('nothing'), 'nothing.txt', 1, { wipe: true });
+      traces = null;
+    }
     if (!paper) return count;
+    const visitor = paper.visit_id !== FAMILY;
+    const last = visitor && more?.visit_id !== paper.visit_id;
     db.prepare("UPDATE papers SET state = 'reading' WHERE id = ?").run(paper.id);
     try {
-      const pages = config.ocr_pages_per_file[paper.visit_id === FAMILY ? 'family' : 'visit'];
-      keepWords(db, dataDir, paper, await read(bytesOf(dataDir, paper), paper.name, pages));
+      const whose = visitor ? 'visit' : 'family';
+      const bytes = bytesOf(dataDir, paper);
+      if (visitor) traces = paper.visit_id;
+      const words = await read(bytes, paper.name, config.ocr_pages_per_file[whose], { sound_seconds: config.sound_minutes[whose] * 60, wipe: last });
+      if (last) traces = null;
+      // She may have taken it all away while it was being read.
+      if (!db.prepare('SELECT 1 FROM papers WHERE id = ?').get(paper.id)) continue;
+      keepWords(db, dataDir, paper, words);
       count++;
     } catch (e) {
+      if (!db.prepare('SELECT 1 FROM papers WHERE id = ?').get(paper.id)) continue;
       db.prepare("UPDATE papers SET state = 'waiting' WHERE id = ? AND state = 'reading'").run(paper.id);
       throw e;
     }
@@ -139,6 +163,17 @@ export function shelveFamily(db: Db, dataDir: string, fixtures: string): number 
     if (put(join(e.parentPath, e.name), relative(walter, e.parentPath), 'paper')) fresh++;
   }
   return fresh;
+}
+
+// The picture of a letter that goes to the model. The reader has set it upright; if that came out too heavy, the photo itself goes.
+export function letterPicture(dataDir: string, paper: PaperRow): Buffer | undefined {
+  if (paper.how !== 'ocr') return undefined;
+  const photo = bytesOf(dataDir, paper);
+  if (paper.archive_id === FAMILY && paper.folder === 'letters') return photo;
+  const path = pictureOf(dataDir, paper, 1);
+  const upright = existsSync(path) ? readFileSync(path) : photo;
+  const whole = photo[0] === 0xff || photo[0] === 0x89;
+  return whole && upright.length > config.model_picture_mb * 1e6 && photo.length < upright.length ? photo : upright;
 }
 
 export const SAMPLES = ['pinefield', 'water', 'evergreen'] as const;

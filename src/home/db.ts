@@ -253,8 +253,24 @@ export function inOneGo<T>(db: Db, work: () => T): T {
   }
 }
 
+// A visitor's own letter is told of in these words only, whatever the caller wrote.
+const OWN_LINES: Record<string, string> = {
+  letter: 'another letter came', wake: 'looked at again', chase: 'the wait is over', mail: 'a message was kept', play: 'the company was played',
+  stuck: 'could not finish', late: 'waiting', refused: 'refused a request', away: 'the search by meaning did not answer', note: 'a note was read',
+};
+const IN_WORDS: Record<string, string> = { not_owed: 'not owed', owed: 'owed', cant_tell: "can't tell" };
+
+function ownLine(db: Db, case_id: number, kind: string, text: string): string | null {
+  const row = db.prepare('SELECT archive_id FROM cases WHERE id = ?').get(case_id) as { archive_id: string } | undefined;
+  if (!row || row.archive_id === FAMILY) return null;
+  const [, check, how] = (kind === 'check' && /^(\w+) (passed|failed)\b/.exec(text)) || [];
+  const answer = kind === 'verdict' ? IN_WORDS[/^\w+/.exec(text)?.[0] ?? ''] : undefined;
+  return `Visitor letter ${case_id}: ${check ? `${check} ${how}` : answer ?? OWN_LINES[kind] ?? 'one step more'}`;
+}
+
 // A public line holds only words we chose. Callers never pass file text, addresses or whole account numbers.
 export function logLine(db: Db, line: { case_id?: number | null; kind: string; text: string; public: boolean }): number {
-  const done = db.prepare('INSERT INTO log(at, case_id, kind, text, public) VALUES (?, ?, ?, ?, ?)').run(Date.now(), line.case_id ?? null, line.kind, line.text, line.public ? 1 : 0);
+  const text = (line.public && line.case_id && ownLine(db, line.case_id, line.kind, line.text)) || line.text;
+  const done = db.prepare('INSERT INTO log(at, case_id, kind, text, public) VALUES (?, ?, ?, ?, ?)').run(Date.now(), line.case_id ?? null, line.kind, text, line.public ? 1 : 0);
   return Number(done.lastInsertRowid);
 }

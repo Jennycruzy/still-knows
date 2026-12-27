@@ -7,13 +7,13 @@ import { getCase, listCases, moveCase, seeCase, WrongState, type CaseRow } from 
 import { FAMILY, logLine, type Db } from './db.ts';
 import { runDay, type Day } from './daily.ts';
 import type { Digs } from './digs.ts';
-import { attachedPicture, handSample, keepCovered, pictureOf, SAMPLES, soundOf, type SampleId } from './intake.ts';
+import { attachedPicture, handSample, keepCovered, keepFile, pictureOf, SAMPLES, shaOf, soundOf, type NewFile, type SampleId } from './intake.ts';
 import { joinCases, mightBelong, openLetter, toRead } from './repeats.ts';
 import { PLAYS, type Company, type PlayId } from './play_company.ts';
-import type { BlackOut } from './reader_client.ts';
+import type { BlackOut, Unzip } from './reader_client.ts';
 import { askPapers } from './question.ts';
 import { changeReply, isOpen, replyOf, type Page, type ReplyRow } from './replies.ts';
-import { pagesOf, type PaperRow } from './search.ts';
+import { pagesOf, textOf, type PaperRow } from './search.ts';
 import type { Post } from './send.ts';
 import { NoWords, SaidEnough, type Speech } from './sound.ts';
 import { caseView, inThePile, linesOf } from './view.ts';
@@ -24,12 +24,15 @@ export type Home = {
   day?: Day | null; // the daily job, which a visitor may run early for one letter
   company?: Company | null; // the pretend company, on the public page only
   meaning?: Parameters<typeof askPapers>[2];
+  read?: (() => unknown) | null; // opens what has come in, one file at a time, on the other machine
+  unzip?: Unzip | null;
+  cleared?: () => void; // tells the services that keep something for a visit that it is gone
   seat?: string; // whose pile this page is, when it is not each visitor's own
 };
 
 const whoIs = (home: Home, req: IncomingMessage): Visit | null => (home.seat ? { id: home.seat } : findVisit(home.db, req));
 
-type Call = { home: Home; visit: Visit; req: IncomingMessage; res: ServerResponse; url: URL; id: number; n: number };
+type Call = { home: Home; visit: Visit; req: IncomingMessage; res: ServerResponse; url: URL; id: number; n: number; sha: string };
 
 export class Refused extends Error {
   code: 400 | 404 | 409 | 413 | 429 | 503;
@@ -77,8 +80,115 @@ async function oneCase({ home, visit, res, id }: Call) {
   json(res, 200, { ...caseCard(row), mine: row.visit_id === visit.id, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read: toRead(home.db, row), might_belong: mightBelong(home.db, row), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
 }
 
+// A file comes as its bytes, with its name beside them. The name is only shown to her, and nothing here looks inside.
+function nameOf(req: IncomingMessage): { folder: string; name: string } | null {
+  const raw = req.headers['x-file-name'];
+  if (typeof raw !== 'string') return null;
+  let path: string;
+  try {
+    path = decodeURIComponent(raw);
+  } catch {
+    throw new Refused(400);
+  }
+  const parts = path.split(/[\\/]/).map((p) => p.replace(/[\x00-\x1f\x7f]/g, '').trim()).filter((p) => p && p !== '.' && p !== '..');
+  const name = parts.pop()?.slice(0, 120);
+  if (!name) throw new Refused(400);
+  return { folder: ['brought in', ...parts].join('/').slice(0, 200), name };
+}
+
+const whose = ({ visit }: Call) => (visit.id === FAMILY ? 'family' : 'visit');
+
+function tooBig({ home }: Call, what: string): never {
+  logLine(home.db, { kind: 'refused', text: `${what} was too big and was not kept`, public: true });
+  throw new Refused(413);
+}
+
+async function fileIn(call: Call, most_mb: number, what: string): Promise<Buffer> {
+  const bytes = await bytesOf(call.req, most_mb * 1e6).catch((e) => (e instanceof Refused && e.code === 413 ? tooBig(call, what) : Promise.reject(e)));
+  if (!bytes.length) throw new Refused(400);
+  // She may have cleared everything away while it was on its way.
+  if (!whoIs(call.home, call.req)) throw new Refused(404, 'no visit');
+  return bytes;
+}
+
+// One visit may only bring so much. The same file again is no second file.
+function putAway(call: Call, f: Pick<NewFile, 'folder' | 'name' | 'bytes' | 'role'>): { id: number; fresh: boolean } {
+  const { home: { db, dataDir }, visit } = call;
+  const mine = { archive_id: visit.id, visit_id: visit.id };
+  const had = db.prepare('SELECT role FROM papers WHERE archive_id = ? AND visit_id = ? AND sha256 = ?').get(visit.id, visit.id, shaOf(f.bytes)) as { role: string } | undefined;
+  if (visit.id !== FAMILY) {
+    const { kept, papers, letters } = db.prepare(`SELECT ifnull(sum(bytes), 0) AS kept, count(*) FILTER (WHERE role = 'paper') AS papers, count(*) FILTER (WHERE role = 'demand' AND state != 'unopened') AS letters
+      FROM papers WHERE archive_id = ? AND visit_id = ? AND role IN ('paper','demand')`).get(visit.id, visit.id) as { kept: number; papers: number; letters: number };
+    if (!had && kept + f.bytes.length > config.visit_total_mb * 1e6) throw new Refused(413);
+    if (!had && f.role === 'paper' && papers >= config.files_per_intake.visit) throw new Refused(429);
+    if (had?.role !== 'demand' && f.role === 'demand' && letters >= config.own_letters_per_visit) throw new Refused(429);
+  }
+  return keepFile(db, dataDir, { ...mine, ...f });
+}
+
+// Her own letter. It is opened on the other machine first, so the page asks again until there is a case.
+async function ownLetter(call: Call, name: { folder: string; name: string }) {
+  const { home, res } = call;
+  if (!home.read || !home.digs.canStart(null)) throw new Refused(503, 'resting');
+  const bytes = await fileIn(call, config.letter_photo_mb, 'a letter');
+  const { id } = putAway(call, { ...name, bytes, role: 'demand' });
+  home.read();
+  json(res, 202, { paper_id: id });
+}
+
+function letterRead({ home: { db }, visit, res, id }: Call) {
+  const paper = db.prepare("SELECT * FROM papers WHERE id = ? AND archive_id = ? AND visit_id = ? AND role = 'demand'").get(id, visit.id, visit.id) as PaperRow | undefined;
+  if (!paper) throw new Refused(404);
+  if (['waiting', 'reading'].includes(paper.state)) return json(res, 200, { waiting: true });
+  if (paper.state !== 'done' || !textOf(db, id).trim()) return json(res, 200, { failed: true });
+  json(res, 200, openLetter(db, id, visit.id));
+}
+
+// One of his papers, sent file by file under the hash of what is in it, so a folder chosen again goes on where it stopped.
+async function paperCame(call: Call) {
+  const { home, visit, req, res, sha } = call;
+  const name = nameOf(req);
+  if (!name) throw new Refused(400);
+  if (home.db.prepare('SELECT 1 FROM papers WHERE archive_id = ? AND visit_id = ? AND sha256 = ?').get(visit.id, visit.id, sha)) return json(res, 200, { state: 'skipped' });
+  if (!home.read) throw new Refused(503, 'resting');
+  const bytes = await fileIn(call, config.file_mb[whose(call)], 'a file');
+  if (shaOf(bytes) !== sha) throw new Refused(400);
+  const { fresh } = putAway(call, { ...name, bytes, role: 'paper' });
+  home.read();
+  json(res, 200, { state: fresh ? 'stored' : 'skipped' });
+}
+
+const NOT_PAPERS = /^(\..*|Thumbs\.db|desktop\.ini|.*\.lnk)$/i;
+
+async function zipCame(call: Call) {
+  const { home, req, res } = call;
+  const name = nameOf(req);
+  if (!name) throw new Refused(400);
+  if (!home.read || !home.unzip) throw new Refused(503, 'resting');
+  const out = await home.unzip(await fileIn(call, config.zip_unpacked_mb, 'a zip'));
+  if ('refused' in out) {
+    logLine(home.db, { kind: 'refused', text: 'a zip was refused whole', public: true });
+    return json(res, 413, { error: 'refused', why: out.refused });
+  }
+  if (!whoIs(home, req)) throw new Refused(404, 'no visit');
+  const files = out.files.filter((f) => !NOT_PAPERS.test(f.name)).map((f) => {
+    try {
+      if (!f.bytes.length || f.bytes.length > config.file_mb[whose(call)] * 1e6) throw new Refused(413);
+      return { name: f.name, state: putAway(call, { folder: name.folder, name: f.name, bytes: f.bytes, role: 'paper' }).fresh ? 'stored' : 'skipped' };
+    } catch (e) {
+      if (!(e instanceof Refused)) throw e;
+      return { name: f.name, state: 'refused' };
+    }
+  });
+  home.read();
+  json(res, 200, { files });
+}
+
 // The same letter twice is the same case, however often she drops it on the mat.
-async function letterCame({ home, visit, req, res }: Call) {
+async function letterCame(call: Call) {
+  const { home, visit, req, res } = call;
+  const name = nameOf(req);
+  if (name) return ownLetter(call, name);
   const { sample } = await bodyOf(req);
   if (!SAMPLES.includes(sample as SampleId)) throw new Refused(400);
   const paper = handSample(home.db, home.dataDir, sample as SampleId, visit.id);
@@ -173,7 +283,7 @@ async function changeWords(call: Call) {
     if (boxes.length) {
       const path = attachedPicture(home.db, home.dataDir, visit.id, plain);
       if (!home.blackOut || !path || !existsSync(path)) throw new Refused(503);
-      const png = await home.blackOut(readFileSync(path), boxes as number[][]);
+      const png = await home.blackOut(readFileSync(path), boxes as number[][], visit.id !== FAMILY);
       if (!whoIs(home, call.req)) throw new Refused(404);
       pages = [{ ...plain, boxes: boxes as number[][], covered: keepCovered(home.dataDir, visit.id, png) }];
     }
@@ -276,11 +386,15 @@ async function askHisPapers({ home, visit, req, res }: Call) {
 
 function papers({ home, visit, res }: Call) {
   const count = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper'");
+  const now = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND state IN ('waiting','reading')").get(visit.id, visit.id) as { n: number };
+  const unopened = home.db.prepare("SELECT name FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND state = 'unopened' ORDER BY name").all(visit.id, visit.id) as { name: string }[];
   const locked = home.db.prepare("SELECT name FROM papers WHERE archive_id = ? AND visit_id = ? AND state = 'locked' ORDER BY name").all(visit.id, visit.id) as { name: string }[];
   json(res, 200, {
     walter: (count.get(FAMILY, FAMILY) as { n: number }).n,
     mine: (count.get(visit.id, visit.id) as { n: number }).n,
     locked: locked.map((p) => p.name),
+    unopened: visit.id === FAMILY ? [] : unopened.map((p) => p.name),
+    waiting: now.n,
   });
 }
 
@@ -293,6 +407,7 @@ function removeVisit({ home, visit, res }: Call) {
   if (home.seat) throw new Refused(409);
   home.digs.dropVisit(visit.id);
   deleteVisit(home.db, home.dataDir, visit.id);
+  home.cleared?.();
   forgetCookie(res);
   json(res, 200, 'deleted');
 }
@@ -301,6 +416,9 @@ const ROUTES: [method: string, path: RegExp, run: (call: Call) => void | Promise
   ['GET', /^\/api\/cases$/, pile],
   ['GET', /^\/api\/cases\/(\d{1,12})$/, oneCase],
   ['POST', /^\/api\/letters$/, letterCame],
+  ['GET', /^\/api\/letters\/(\d{1,12})$/, letterRead],
+  ['PUT', /^\/api\/papers\/([0-9a-f]{64})$/, paperCame],
+  ['POST', /^\/api\/zips$/, zipCame],
   ['GET', /^\/api\/cases\/(\d{1,12})\/events$/, watchDig],
   ['POST', /^\/api\/cases\/(\d{1,12})\/stop$/, stopDig],
   ['POST', /^\/api\/cases\/(\d{1,12})\/dealt$/, dealtWith],
@@ -371,7 +489,7 @@ async function answer(home: Home, req: IncomingMessage, res: ServerResponse) {
   if (req.method !== 'GET' && !fromOurPage(req)) throw new Refused(400, 'wrong origin');
   for (const [method, path, run] of ROUTES) {
     const m = method === req.method && path.exec(url.pathname);
-    if (m) return run({ home, visit, req, res, url, id: Number(m[1]), n: Number(m[2]) });
+    if (m) return run({ home, visit, req, res, url, id: Number(m[1]), n: Number(m[2]), sha: m[1] });
   }
   throw new Refused(404);
 }

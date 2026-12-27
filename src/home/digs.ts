@@ -4,7 +4,7 @@ import { modelAt, ModelFailed, type Ask, type Question, type Said } from '../con
 import { getCase, moveCase, WrongState } from './cases.ts';
 import type { Db } from './db.ts';
 import { LAST, latestTry, startSteps, stepsSince, tell } from './events.ts';
-import { bytesOf, SAMPLES, unchanged, type SampleId } from './intake.ts';
+import { letterPicture, SAMPLES, unchanged, type SampleId } from './intake.ts';
 import { noteSpent, spentToday } from './money.ts';
 import { CUT_SHORT, runLetter, usualLimits, type Limits, type Run } from './run.ts';
 import type { PaperRow } from './search.ts';
@@ -135,7 +135,7 @@ export function startDigs(o: DigsOptions) {
       const out = await runLetter({
         db, ask: kept, case_id, visit_id, meaning: o.meaning, signal: dig.hand.signal,
         limits: dig.recorded ? { ...limits(), spend: Infinity } : limits(),
-        picture: paper.how === 'ocr' ? bytesOf(dataDir, paper) : undefined,
+        picture: letterPicture(dataDir, paper),
         unchanged: (p) => unchanged(dataDir, p),
       });
       if (!dig.recorded) {

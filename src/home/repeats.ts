@@ -1,5 +1,5 @@
 import { getCase, moves, openCase, WrongState, type CaseRow } from './cases.ts';
-import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
+import { inOneGo, logLine, type Db } from './db.ts';
 import { shortAccount } from './events.ts';
 import { holds, squash } from './facts.ts';
 import { textOf } from './search.ts';
@@ -7,12 +7,13 @@ import { textOf } from './search.ts';
 // They write again, under the same name or a new one. A letter about an old matter goes on the old case, open or closed.
 
 type Known = Pick<CaseRow, 'id' | 'state' | 'company' | 'account' | 'opened'>;
-const others = (db: Db, visitId: string) => db.prepare('SELECT id, state, company, account, opened FROM cases WHERE visit_id = ? ORDER BY id').all(visitId) as Known[];
+// A sample letter and one of her own never meet, even in the same visit.
+const others = (db: Db, visitId: string, archiveId: string) => db.prepare('SELECT id, state, company, account, opened FROM cases WHERE visit_id = ? AND archive_id = ? ORDER BY id').all(visitId, archiveId) as Known[];
 
 // Clear means the letter prints both the company and the account of one case, and of no other.
-function sameMatter(db: Db, paper_id: number, visitId: string): Known | null {
+function sameMatter(db: Db, paper_id: number, visitId: string, archiveId: string): Known | null {
   const text = textOf(db, paper_id);
-  const known = others(db, visitId).filter((c) => squash(c.account ?? '').length >= 4 && holds(text, c.account));
+  const known = others(db, visitId, archiveId).filter((c) => squash(c.account ?? '').length >= 4 && holds(text, c.account));
   return known.length === 1 && holds(text, known[0].company) ? known[0] : null;
 }
 
@@ -21,8 +22,9 @@ export function openLetter(db: Db, paper_id: number, visitId: string): { case_id
   return inOneGo(db, () => {
     const had = db.prepare('SELECT case_id FROM letters WHERE paper_id = ? AND visit_id = ?').get(paper_id, visitId) as { case_id: number } | undefined;
     if (had) return { case_id: had.case_id, again: true };
-    const old = sameMatter(db, paper_id, visitId);
-    const case_id = old?.id ?? openCase(db, FAMILY, visitId);
+    const { archive_id } = db.prepare('SELECT archive_id FROM papers WHERE id = ?').get(paper_id) as { archive_id: string };
+    const old = sameMatter(db, paper_id, visitId, archive_id);
+    const case_id = old?.id ?? openCase(db, archive_id, visitId);
     db.prepare('INSERT INTO letters(case_id, visit_id, paper_id, received) VALUES (?,?,?,?)').run(case_id, visitId, paper_id, Date.now());
     if (old) logLine(db, { case_id, kind: 'letter', text: `they wrote again, put with the earlier letter, account ${shortAccount(old.account)}`, public: true });
     return { case_id, again: false };
@@ -40,7 +42,7 @@ export function toRead(db: Db, row: CaseRow): boolean {
 export function mightBelong(db: Db, row: CaseRow): { case_id: number; company: string | null; opened: number } | null {
   if (!JOINS.includes(row.state) || wrote(db, row.id)) return null;
   const same = (a: string | null, b: string | null) => !!a && !!b && squash(a) === squash(b);
-  const near = others(db, row.visit_id).filter((c) => c.id < row.id && c.state !== 'digging')
+  const near = others(db, row.visit_id, row.archive_id).filter((c) => c.id < row.id && c.state !== 'digging')
     .filter((c) => same(c.account, row.account) || (same(c.company, row.company) && !(c.account && row.account)));
   const one = near.at(-1);
   return one ? { case_id: one.id, company: one.company, opened: one.opened } : null;
@@ -54,7 +56,7 @@ export function joinCases(db: Db, id: number, other: number, visitId: string): n
   return inOneGo(db, () => {
     const [row, old] = [getCase(db, id, visitId), getCase(db, other, visitId)];
     if (!row || !old) throw new WrongState('no such case');
-    if (old.id >= row.id || !JOINS.includes(row.state) || old.state === 'digging' || wrote(db, row.id)) throw new WrongState('these cannot be put together now');
+    if (old.archive_id !== row.archive_id || old.id >= row.id || !JOINS.includes(row.state) || old.state === 'digging' || wrote(db, row.id)) throw new WrongState('these cannot be put together now');
     db.prepare('DELETE FROM proposals WHERE letter_id IN (SELECT id FROM letters WHERE case_id = ?)').run(row.id);
     db.prepare('UPDATE letters SET case_id = ? WHERE case_id = ?').run(old.id, row.id);
     db.prepare('UPDATE log SET case_id = ? WHERE case_id = ? AND public = 1').run(old.id, row.id);

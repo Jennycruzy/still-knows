@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { config } from '../config.ts';
 import { NotTaken, type Mail, type Mailer } from '../connectors/agentmail.ts';
 import { getCase, moveCase, WrongState, type CaseState } from './cases.ts';
-import { inOneGo, logLine, type Db } from './db.ts';
+import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
 import { shortAccount } from './events.ts';
 import { attachedPicture } from './intake.ts';
 import { hashOf, onePageOnly, replyOf, saveDraft, subjectOf, type ReplyRow } from './replies.ts';
@@ -74,7 +74,8 @@ export function startPost({ db, dataDir, mailer, family = false, company = TEST_
     const wrote = db.prepare("INSERT OR IGNORE INTO messages(case_id, reply_id, direction, sender, went_to, received, body) VALUES (?,?,'out',?,?,?,?)").run(reply.case_id, reply.id, mail.from, mail.to, Date.now(), reply.body);
     if (!wrote.changes) return;
     try {
-      accepted(reply, await carry(mail, reply.case_id), Date.now());
+      // A visitor's own words stay in the visit. They are shown as sent and handed to nobody.
+      accepted(reply, reply.archive_id === FAMILY ? await carry(mail, reply.case_id) : `kept-${randomBytes(8).toString('hex')}`, Date.now());
     } catch (e) {
       const known = e instanceof NotTaken || e instanceof NotAllowed;
       if (known) db.prepare('DELETE FROM messages WHERE id = ?').run(Number(wrote.lastInsertRowid));
