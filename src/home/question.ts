@@ -41,7 +41,7 @@ export async function askPapers(db: Db, scope: Scope, meaning: Meaning, question
   const telling = tellingWords(question);
   const asked = (db.prepare("SELECT count(*) AS n FROM log WHERE kind = 'question' AND at >= ?").get(new Date().setUTCHours(0, 0, 0, 0)) as { n: number }).n;
   logLine(db, { kind: 'question', text: 'a question was put to his papers', public: false });
-  const { hits } = await searchBoth(db, scope, asked < config.questions_by_meaning_per_day ? meaning : null, telling.join(' '));
+  const { hits } = await searchBoth(db, scope, asked < config.questions_by_meaning_per_day ? meaning : null, telling.join(' '), question);
   return hits.slice(0, config.question_papers_shown).flatMap((hit) => {
     const says = bestWords(db, hit, telling);
     return says ? [shownAt(db, hit.paper_id, hit.pointer, says)] : [];
