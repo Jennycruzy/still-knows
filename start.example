@@ -9,5 +9,7 @@ MODEL_URL=
 MODEL_NAME=
 SECOND_READER_MODEL=
 SMALL_MODEL=
+# The voice service
+VOICE_URL=
 # Set on a family's own copy only
 FAMILY_MODE=

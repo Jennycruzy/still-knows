@@ -72,7 +72,7 @@ const unique = <T>(list: T[]) => [...new Set(list)];
 export function papersReach(db: DatabaseSync, scope: Scope, letter: { name: string | null; creditor: string | null }, opened: number, today: string): { last: string | null; paper_id: number | null } {
   const kept = new Map((db.prepare(`SELECT l.paper_id, l.creditor FROM letters l JOIN papers p ON p.id = l.paper_id WHERE p.archive_id = ?`).all(scope.archive_id) as { paper_id: number; creditor: string | null }[]).map((k) => [k.paper_id, k.creditor]));
   const dated = allPapers(db, scope)
-    .filter((p) => p.role === 'paper' && p.doc_date && p.doc_date <= today && p.added <= opened && letter.name && holdsName(p.text, letter.name))
+    .filter((p) => p.role === 'paper' && p.how !== 'speech' && p.doc_date && p.doc_date <= today && p.added <= opened && letter.name && holdsName(p.text, letter.name))
     .filter((p) => !kept.has(p.id) || squash(kept.get(p.id) ?? '') === squash(letter.creditor ?? ''))
     .sort((a, b) => a.doc_date!.localeCompare(b.doc_date!));
   let last: Whole | null = null;

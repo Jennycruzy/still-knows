@@ -22,6 +22,9 @@ export function keepCovered(dataDir: string, visit_id: string, png: Buffer): str
   return covered;
 }
 
+// The reader turns a voice note into one plain kind of sound. That copy is what we listen to and play.
+export const soundOf = (dataDir: string, p: { visit_id: string; sha256: string }) => `${fileOf(dataDir, p)}.wav`;
+
 // The picture that goes with a reply, exactly as she sees it.
 export function attachedPicture(db: Db, dataDir: string, visit_id: string, page: { paper_id: number; page: number; covered?: string }): string | null {
   if (page.covered) return coveredFile(dataDir, visit_id, page.covered);
@@ -41,7 +44,7 @@ export function unchanged(dataDir: string, paper: PaperRow): boolean {
 }
 
 // Written beside its place and then moved in, so a file is either whole or not there.
-function putDown(path: string, bytes: Buffer) {
+export function putDown(path: string, bytes: Buffer) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.part`, bytes);
   renameSync(`${path}.part`, path);
@@ -83,6 +86,7 @@ export function keepMessage(db: Db, dataDir: string, m: { message_id: number; ar
 
 function keepWords(db: Db, dataDir: string, paper: PaperRow, read: Read) {
   if (!('pages' in read)) {
+    if (read.how === 'sound') putDown(soundOf(dataDir, paper), Buffer.from(read.sound, 'base64'));
     const state = read.how === 'locked' ? 'locked' : read.how === 'sound' ? 'sound_waiting' : 'unopened';
     db.prepare('UPDATE papers SET state = ? WHERE id = ?').run(state, paper.id);
     return;

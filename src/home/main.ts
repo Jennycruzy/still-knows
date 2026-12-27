@@ -8,6 +8,7 @@ import { blackOutAt, readerAt } from './reader_client.ts';
 import { serve } from './routes.ts';
 import { startPost } from './send.ts';
 import { clearOldVisits } from './visits.ts';
+import { hearWaiting, voiceFromStart } from './voice.ts';
 
 // Whatever was half done when the machine went to sleep goes back to where it can start again.
 export function tidyAfterSleep(db: Db, now = Date.now()) {
@@ -26,6 +27,11 @@ if (import.meta.main) {
 
   shelveFamily(db, dataDir, join(import.meta.dirname, '../../fixtures'));
   const { READER_URL } = process.env;
+  const voice = voiceFromStart(process.env);
+  const hearAll = async () => {
+    const count = voice ? await hearWaiting(db, dataDir, voice) : 0;
+    if (count) console.log(`listened to ${count} voice notes`);
+  };
   const readAll = async () => {
     try {
       const count = await readWaiting(db, dataDir, readerAt(READER_URL!));
@@ -34,6 +40,7 @@ if (import.meta.main) {
       console.error('the reader cannot be reached; the papers wait');
       setTimeout(readAll, config.reader_away_minutes * 60_000).unref();
     }
+    await hearAll().catch(() => console.error('the voice service cannot be reached; the notes wait'));
   };
   if (READER_URL) readAll();
 

@@ -13,10 +13,11 @@ export type Scope = { archive_id: string; visit_id: string };
 const IN_SCOPE = `p.archive_id = :archive AND (p.visit_id = :archive OR p.visit_id = :visit) AND p.role IN ('paper','company_message')`;
 const named = ({ archive_id, visit_id }: Scope) => ({ archive: archive_id, visit: visit_id });
 
-const pointerOf = (c: Record<string, any>): Pointer =>
-  c.ms_start === null || c.ms_start === undefined
-    ? { paper_id: c.paper_id, page: c.page, char_start: c.char_start, char_end: c.char_end, ...(c.box ? { box: JSON.parse(c.box) } : {}) }
-    : { paper_id: c.paper_id, ms_start: c.ms_start, ms_end: c.ms_end };
+const pointerOf = (c: Record<string, any>): Pointer => ({
+  paper_id: c.paper_id, page: c.page, char_start: c.char_start, char_end: c.char_end,
+  ...(c.box ? { box: JSON.parse(c.box) } : {}),
+  ...(c.ms_start === null || c.ms_start === undefined ? {} : { ms_start: c.ms_start, ms_end: c.ms_end }),
+});
 
 export type Ask = { words: string; year_from?: number; year_to?: number; kind?: string };
 

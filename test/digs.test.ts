@@ -70,7 +70,7 @@ const until = async (what: () => boolean) => { for (let i = 0; i < 400 && !what(
 const names = (steps: Step[]) => steps.map((s) => s.event);
 
 test('his whole computer is put away once, and every proof keeps its own bytes', () => {
-  assert.equal(house.count, 440, 'copies of the same file count once');
+  assert.equal(house.count, 443, 'copies of the same file count once');
   assert.equal(shelveFamily(db, dataDir, join(import.meta.dirname, '../fixtures')), 0);
   assert.equal(db.prepare("SELECT count(*) AS n FROM papers WHERE state NOT IN ('done','locked','unopened')").get()!.n, 0);
   const paper = db.prepare("SELECT * FROM papers WHERE name = 'cancel pinefield.doc'").get() as PaperRow;
