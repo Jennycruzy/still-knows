@@ -183,8 +183,8 @@ async function sideBySide(id, card, justNow, signal) {
   }, card.reply ? 'plain' : 'main');
   const tell = h('p', { role: 'status' });
   const read = soundButton(BUTTONS.read, (stopped) => readToHer({ case_id: id }, stopped), () => { tell.textContent = SAYS.noVoice; });
-  const acts = h('div', { class: 'acts' }, card.reply ? h('a', { class: 'main', href: `#letter/${id}/reply` }, BUTTONS.reply) : card.state === 'judged' && card.mine ? dealt : null, read, h('a', { class: 'link', href: '#' }, BUTTONS.mat), tell);
-  const words = h('section', { class: 'matched' }, h('h2', {}, HEADS.found), cleared ? why : null, saying(SAYS.letter, card.letter.says), paperSays(card.proof), paperSays(card.proof2), card.heard.map(heSaid));
+  const acts = h('div', { class: 'acts' }, card.reply ? h('a', { class: 'main', href: `#letter/${id}/reply` }, BUTTONS.reply) : card.state === 'judged' && card.mine ? dealt : null, h('a', { class: 'link', href: '#' }, BUTTONS.mat));
+  const words = h('section', { class: 'matched' }, h('h2', {}, HEADS.found), cleared ? why : null, saying(SAYS.letter, card.letter.says), paperSays(card.proof), paperSays(card.proof2), card.heard.map(heSaid), h('div', { class: 'acts' }, read, tell));
   const checks = h('section', { class: 'checks' }, h('h2', {}, HEADS.checks), h('ul', { class: 'steps' }, card.checks.map(checkLine)), card.first_ever ? h('p', {}, SAYS.first) : null);
   const pair = h('div', { class: 'pair' }, letter, h('div', { class: 'slot' }, proof ?? null, second ?? null));
   show('side', verdict, pair, acts, h('div', { class: 'reasons' }, words, checks));

@@ -109,7 +109,7 @@ summary { min-height: 3rem; display: flex; align-items: center; cursor: pointer;
 .tick { width: .62rem; height: 1.1rem; margin: .05rem 0 0 .3rem; border: solid var(--table); border-width: 0 3.5px 3.5px 0; transform: rotate(40deg) skew(6deg); }
 .no .tick { width: 1rem; height: 1.45rem; margin: 0 0 0 .1rem; border: 0; transform: none; }
 .no .tick::before { content: '?'; font: 700 1.4rem/1 var(--slab); color: var(--grey); }
-.beside .acts { margin-top: .8rem; }
+.beside .acts, .matched .acts { margin-top: .8rem; }
 .pile { padding: .8rem 1rem 1.1rem; transform: rotate(.6deg); box-shadow: 0 1px 1px #0004, 3px 4px 0 -1px #ece4d0, 3px 5px 2px -1px #0004, -2px 8px 0 -2px #f4eddb, -2px 9px 2px -2px #0004, 4px 12px 0 -3px #e6dcc4, 0 18px 24px #0005; }
 .pile > p { display: flex; flex-wrap: wrap; gap: 0 .8rem; align-items: baseline; color: var(--soft); font-size: .92rem; }
 .pile > p strong { font: 700 1.1rem/1.4 var(--slab); color: var(--ink); }
@@ -127,8 +127,8 @@ summary { min-height: 3rem; display: flex; align-items: center; cursor: pointer;
 .cant_tell .stamp { color: var(--grey); }
 .caption { font: 700 1.2rem/1.35 var(--slab); }
 .why { font-size: 1.15rem; max-width: 40em; }
-[data-screen=side] .acts { position: sticky; bottom: 0; margin: .6rem -1rem 0; padding: .7rem 1rem .9rem; background: linear-gradient(#2f6f6c00, var(--table) 30%); color: var(--paper); z-index: 2; flex-wrap: nowrap; }
-[data-screen=side] .acts .main { padding-inline: 1.1rem; }
+[data-screen=side] main > .acts { position: sticky; bottom: 0; margin: .6rem -1rem 0; padding: .7rem 1rem .9rem; background: linear-gradient(#2f6f6c00, var(--table) 30%); color: var(--paper); z-index: 2; flex-wrap: nowrap; }
+[data-screen=side] main > .acts .main { padding-inline: 1.1rem; }
 .pencil { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 2; }
 .pencil path { fill: none; stroke: var(--pencil); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 1; }
 
@@ -211,7 +211,7 @@ textarea.typed { width: 100%; padding: .7rem; border: 2px solid var(--soft); bac
   [data-screen=side] main { padding: 1.4rem 2.2rem 3rem; }
   .verdict { display: grid; grid-template-columns: auto 1fr; gap: 0 1.8rem; align-items: center; margin-bottom: 1.6rem; padding-block: .8rem; }
   .verdict .stamp { font-size: 3.3rem; margin-bottom: .5rem; }
-  [data-screen=side] .acts { margin-inline: 0; padding-inline: 0; position: static; background: none; margin-top: 1rem; }
+  [data-screen=side] main > .acts { margin-inline: 0; padding-inline: 0; position: static; background: none; margin-top: 1rem; }
   [data-screen=reply] main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 2.6rem; align-items: start; padding: 1.8rem 2.2rem 3rem; }
   .left { display: block; }
   [data-screen=sent] main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 3rem; align-items: start; padding: 2.4rem 2.2rem 3rem; }
