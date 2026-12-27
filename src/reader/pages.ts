@@ -1,0 +1,138 @@
+import { config } from '../config.ts';
+
+// A page is its text plus where each line sits on the picture. Boxes are parts of the page, 0 to 1: left, top, right, bottom.
+
+export type Box = [number, number, number, number];
+export type Line = { start: number; end: number; box: Box | null };
+export type PageText = { page: number; text: string; lines: Line[] };
+export type Chunk = { page: number; char_start: number; char_end: number; box: Box | null; text: string };
+
+type Word = { block: string; line: number; left: number; top: number; right: number; bottom: number; text: string };
+
+// Both the PDF tool and the picture reader can print this same table of words.
+export function pagesFromTable(tsv: string, how: { rows: boolean; minSure: number }): PageText[] {
+  const pages: PageText[] = [];
+  let words: Word[] = [];
+  let size = { width: 1, height: 1, page: 0 };
+  let lineNumber = 0;
+  const finish = () => {
+    if (size.page) pages.push(buildPage(size.page, words, size, how.rows));
+    words = [];
+  };
+  for (const row of tsv.split('\n').slice(1)) {
+    const c = row.split('\t');
+    if (c.length < 12) continue;
+    const [level, page, , , , , left, top, width, height, sure] = c.map(Number);
+    if (level === 1) {
+      finish();
+      size = { width, height, page };
+      continue;
+    }
+    if (level === 4) lineNumber++;
+    const text = c.slice(11).join(' ').trim();
+    if (level !== 5 || !text || sure < how.minSure) continue;
+    // The two tools number blocks in a different order, so both numbers together name one block.
+    words.push({ block: `${c[2]}.${c[3]}`, line: lineNumber, left, top, right: left + width, bottom: top + height, text });
+  }
+  finish();
+  return pages;
+}
+
+function buildPage(page: number, words: Word[], size: { width: number; height: number }, rows: boolean): PageText {
+  const groups: Word[][] = [];
+  if (rows) {
+    for (const w of [...words].sort((a, b) => a.top - b.top)) {
+      const row = groups.at(-1);
+      if (row && w.top < (row[0].top + row[0].bottom) / 2) row.push(w);
+      else groups.push([w]);
+    }
+    for (const row of groups) row.sort((a, b) => a.left - b.left);
+  } else {
+    for (const w of words) {
+      const last = groups.at(-1);
+      if (last && last[0].line === w.line) last.push(w);
+      else groups.push([w]);
+    }
+  }
+  let text = '';
+  const lines: Line[] = [];
+  groups.forEach((group, i) => {
+    if (i) text += !rows && groups[i - 1][0].block !== group[0].block ? '\n\n' : '\n';
+    const start = text.length;
+    text += group.map((w) => w.text).join(' ');
+    const round = (n: number) => Math.min(1, Math.max(0, Math.round(n * 10000) / 10000));
+    lines.push({
+      start,
+      end: text.length,
+      box: [
+        round(Math.min(...group.map((w) => w.left)) / size.width),
+        round(Math.min(...group.map((w) => w.top)) / size.height),
+        round(Math.max(...group.map((w) => w.right)) / size.width),
+        round(Math.max(...group.map((w) => w.bottom)) / size.height),
+      ],
+    });
+  });
+  return { page, text, lines };
+}
+
+// Plain text has no pages of its own, so we lay it out on typed sheets.
+export const SHEET = { width: 1240, height: 1754, left: 110, top: 120, step: 30, size: 22, columns: 76, rows: 50 };
+
+export function layOut(text: string): { page: PageText; drawn: string[] }[] {
+  const sheets: { page: PageText; drawn: string[] }[] = [];
+  let sheet: { page: PageText; drawn: string[] } | undefined;
+  for (const line of text.replace(/\r\n?/g, '\n').replace(/\f/g, '\n').replace(/\t/g, '    ').split('\n')) {
+    const pieces = wrap(line);
+    if (!sheet || sheet.drawn.length + Math.min(pieces.length, SHEET.rows) > SHEET.rows) {
+      sheet = { page: { page: sheets.length + 1, text: '', lines: [] }, drawn: [] };
+      sheets.push(sheet);
+    } else sheet.page.text += '\n';
+    const from = sheet.drawn.length;
+    const start = sheet.page.text.length;
+    sheet.page.text += line;
+    sheet.drawn.push(...pieces.slice(0, SHEET.rows));
+    if (line.trim()) {
+      const y = (row: number) => Math.min(1, (SHEET.top + (row - 0.8) * SHEET.step) / SHEET.height);
+      const longest = Math.max(...pieces.map((p) => p.length));
+      const right = Math.min(1, (SHEET.left + longest * SHEET.size * 0.6) / SHEET.width);
+      sheet.page.lines.push({ start, end: start + line.length, box: [SHEET.left / SHEET.width, y(from), right, y(sheet.drawn.length)].map((n) => Math.round(n * 10000) / 10000) as Box });
+    }
+  }
+  return sheets;
+}
+
+function wrap(line: string): string[] {
+  const out: string[] = [];
+  let rest = line;
+  while (rest.length > SHEET.columns) {
+    const space = rest.lastIndexOf(' ', SHEET.columns);
+    const cut = space > 0 ? space : SHEET.columns;
+    out.push(rest.slice(0, cut));
+    rest = rest.slice(cut).trimStart();
+  }
+  return [...out, rest];
+}
+
+export function chunksOf(pages: PageText[]): Chunk[] {
+  const chunks: Chunk[] = [];
+  for (const { page, text, lines } of pages) {
+    let open: Line[] = [];
+    const close = () => {
+      if (!open.length) return;
+      const [start, end] = [open[0].start, open.at(-1)!.end];
+      const boxes = open.flatMap((l) => (l.box ? [l.box] : []));
+      const box: Box | null = boxes.length
+        ? [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))]
+        : null;
+      chunks.push({ page, char_start: start, char_end: end, box, text: text.slice(start, end) });
+      open = [];
+    };
+    for (const line of lines) {
+      const newBlock = open.length && text.slice(open.at(-1)!.end, line.start).includes('\n\n');
+      if (open.length && (line.end - open[0].start > config.chunk_chars || (newBlock && line.start - open[0].start > config.chunk_chars / 2))) close();
+      open.push(line);
+    }
+    close();
+  }
+  return chunks;
+}

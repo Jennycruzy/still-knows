@@ -1,0 +1,50 @@
+// Every limit in one place. Nothing here is secret.
+export const config = {
+  // the agent
+  steps_per_letter: 25,
+  retries_on_failure: 1,
+  search_hits_max: 10,
+
+  // the checks
+  quote_min_words: 6,
+  owed_lookback_months: 18,
+  owed_amount_tolerance: 0.25,
+  cancel_max_gap_months: 12,
+  cancel_no_end_min_days: 60,
+  coverage_gap_years: 2,
+  second_reader_papers_max: 25,
+  second_reader_retries: 1,
+
+  // writing again
+  chase_first_days: 14,
+  chase_second_days: 14,
+  chases_max: 2,
+  chase_days_in_live_test: 1,
+  job_timeout_seconds: 300,
+
+  // files
+  file_mb: { family: 50, visit: 10 },
+  files_per_intake: { family: Infinity, visit: 20 },
+  ocr_pages_per_file: { family: 40, visit: 10 },
+  sound_minutes: { family: 10, visit: 2 },
+  zip_files: 20,
+  zip_unpacked_mb: 25,
+  zip_inside_zip: 0,
+  reader_seconds_per_file: 90,
+  reader_text_max_chars: 2_000_000,
+  salvage_min_words: 20,
+  chunk_chars: 500,
+
+  // visits
+  visits_per_address_per_hour: 20,
+  own_letters_per_visit: 2,
+  visit_total_mb: 25,
+  letter_photo_mb: 10,
+  digs_at_once: 3,
+  reader_jobs_at_once: 1,
+  visit_kept_minutes: 60,
+
+  log_account_digits_shown: 2,
+  keepsakes_per_closed_case: 1,
+  mail_poll_seconds_open_page: 60,
+};

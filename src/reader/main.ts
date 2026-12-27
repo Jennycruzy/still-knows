@@ -1,0 +1,86 @@
+import { spawn } from 'node:child_process';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { config } from '../config.ts';
+import { openFile, OutOfTime, redact } from './convert.ts';
+import { unzip, ZipRefused } from './zip.ts';
+
+// Opens one stranger's file at a time, in a place with no way out and no keys.
+
+class TooBig extends Error {}
+class BadInput extends Error {}
+
+async function body(req: IncomingMessage, max: number): Promise<Buffer> {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const part of req) {
+    size += part.length;
+    if (size > max) throw new TooBig();
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
+}
+
+function answer(res: ServerResponse, status: number, value: unknown) {
+  res.writeHead(status, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(value));
+}
+
+function cap(url: URL, name: string, most: number): number {
+  const n = Number(url.searchParams.get(name) ?? most);
+  if (!Number.isInteger(n) || n < 1) throw new BadInput();
+  return Math.min(n, most);
+}
+
+const MB = 1024 * 1024;
+let busy = false;
+
+const jobs: Record<string, (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<void>> = {
+  async '/open'(req, res, url) {
+    const bytes = await body(req, config.file_mb.family * MB);
+    const caps = {
+      pages: cap(url, 'pages', config.ocr_pages_per_file.family),
+      seconds: cap(url, 'seconds', config.reader_seconds_per_file),
+      soundSeconds: cap(url, 'sound_seconds', config.sound_minutes.family * 60),
+    };
+    answer(res, 200, await openFile(bytes, url.searchParams.get('name') ?? '', caps));
+  },
+  async '/redact'(req, res) {
+    const { png, boxes } = JSON.parse((await body(req, 40 * MB)).toString('utf8'));
+    const ok = Array.isArray(boxes) && boxes.length <= 200 && boxes.every((b) => Array.isArray(b) && b.length === 4 && b.every((n) => typeof n === 'number' && n >= 0 && n <= 1));
+    if (typeof png !== 'string' || !ok) throw new BadInput();
+    answer(res, 200, { png: (await redact(Buffer.from(png, 'base64'), boxes)).toString('base64') });
+  },
+  async '/unzip'(req, res) {
+    const files = unzip(await body(req, config.zip_unpacked_mb * MB), { files: config.zip_files, bytes: config.zip_unpacked_mb * MB });
+    answer(res, 200, { files: files.map((f) => ({ name: f.name, bytes: f.bytes.toString('base64') })) });
+  },
+};
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url ?? '/', 'http://reader');
+  if (req.method === 'GET' && url.pathname === '/ready') return answer(res, 200, 'ready');
+  const job = req.method === 'POST' && Object.hasOwn(jobs, url.pathname) ? jobs[url.pathname] : undefined;
+  if (!job) return answer(res, 404, { error: 'not here' });
+  if (busy) return answer(res, 429, { error: 'busy' });
+  busy = true;
+  // Asked to wipe: this whole machine goes back to clean once the answer has left.
+  const wipe = url.searchParams.get('wipe') === '1' && process.env.WIPE_COMMAND;
+  if (wipe) res.on('close', () => spawn('/bin/sh', ['-c', wipe], { stdio: 'ignore' }));
+  try {
+    await job(req, res, url);
+  } catch (e) {
+    if (e instanceof TooBig) answer(res, 413, { error: 'too big' });
+    else if (e instanceof ZipRefused) answer(res, 413, { error: e.message });
+    else if (e instanceof OutOfTime) answer(res, 504, { error: 'took too long' });
+    else if (e instanceof BadInput || e instanceof SyntaxError) answer(res, 400, { error: 'bad input' });
+    else {
+      console.error((e as Error).name);
+      answer(res, 400, { error: 'could not open' });
+    }
+  } finally {
+    if (!wipe) busy = false;
+  }
+});
+
+server.requestTimeout = 120_000;
+server.listen(Number(process.env.PORT ?? 8081), () => console.log('reader ready'));
