@@ -3,10 +3,11 @@ import { join } from 'node:path';
 import { config } from '../config.ts';
 import { startAwake } from './awake.ts';
 import { moveCase } from './cases.ts';
-import { openDb, type Db } from './db.ts';
+import { logLine, openDb, type Db } from './db.ts';
 import { modelFromStart, startDigs } from './digs.ts';
 import { startDoor } from './door.ts';
 import { mailDoor } from './hook.ts';
+import { asleepFor, startNap } from './nap.ts';
 import { mailFromStart, startMailroom } from './mail.ts';
 import { boxFromStart, startFamilyCopy } from './familycopy.ts';
 import { readWaiting, shelveFamily } from './intake.ts';
@@ -85,7 +86,13 @@ if (import.meta.main) {
   }).catch((e) => console.error('the mail cannot be looked at now:', (e as Error).message));
   if (mailer) readMail();
   const { MAIL_SECRET_FILE, MAIL_DOOR_PORT } = process.env;
-  if (mailer && MAIL_SECRET_FILE && MAIL_DOOR_PORT) mailDoor(() => (existsSync(MAIL_SECRET_FILE) ? readFileSync(MAIL_SECRET_FILE, 'utf8').trim() : null), readMail).listen(Number(MAIL_DOOR_PORT));
+  const nap = startNap();
+  const knocked = () => {
+    const slept = nap.justWoke();
+    logLine(db, { kind: 'mail', text: slept === null ? 'mail came' : `mail came and woke me after ${asleepFor(slept)} asleep`, public: true });
+    readMail();
+  };
+  if (mailer && MAIL_SECRET_FILE && MAIL_DOOR_PORT) mailDoor(() => (existsSync(MAIL_SECRET_FILE) ? readFileSync(MAIL_SECRET_FILE, 'utf8').trim() : null), knocked).listen(Number(MAIL_DOOR_PORT));
 
   const box = boxFromStart(process.env);
   const door = box && READER_URL ? startDoor({ db, copy: startFamilyCopy({ db, dataDir, box }), digs, read: readAll }) : null;

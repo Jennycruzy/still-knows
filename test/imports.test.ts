@@ -54,6 +54,7 @@ const BANS: [file: string, never: string[], except: string[], deep: boolean][] =
   ['src/home/view.ts', [APPROVE, CONNECTORS, ...home('agent', 'send', 'run')], [], false],
   ['src/home/hook.ts', ['src/'], ['src/config.ts'], false],
   ['src/home/awake.ts', ['src/', 'node:child_process'], ['src/config.ts'], false],
+  ['src/home/nap.ts', ['src/'], ['src/config.ts'], false],
   ['src/home/door.ts', [APPROVE, CONNECTORS, ...home('agent', 'decide', 'run', 'send', 'mail', 'routes')], [], false],
   ['src/home/familycopy.ts', [APPROVE, CONNECTORS, ...home('agent', 'run', 'run_set', 'digs', 'decide', 'send', 'mail', 'routes')], [BOX], true],
   ...files.filter((f) => f.startsWith(CONNECTORS)).map((f): [string, string[], string[], boolean] => [f, [CONNECTORS, APPROVE, ...home('agent')], [], false]),

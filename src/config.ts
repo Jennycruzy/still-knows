@@ -98,6 +98,8 @@ export const config = {
   mail_pages: 20,
   mail_kept_in_mind: 500,
   knock_minutes_old: 5,
+  tick_seconds: 5, // how often we notice that we are awake
+  nap_seconds: 20, // a longer gap than this means the machine slept
   knock_mb: 2,
   message_max_chars: 20_000,
   reply_max_chars: 4000,
