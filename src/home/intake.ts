@@ -58,8 +58,10 @@ function keepWords(db: Db, dataDir: string, paper: PaperRow, read: Read) {
     for (const c of read.chunks) chunk.run(paper.id, c.page, c.char_start, c.char_end, c.box && JSON.stringify(c.box), c.text);
     const page = db.prepare('INSERT INTO pages(paper_id, page, lines, picture) VALUES (?,?,?,?)');
     for (const p of read.pages) page.run(paper.id, p.page, JSON.stringify(p.lines), p.png ? 1 : 0);
-    const text = read.pages.map((p) => p.text).join('\n');
-    db.prepare("UPDATE papers SET state = 'done', how = ?, pages = ?, doc_date = ? WHERE id = ?").run(read.how, read.pages.length, writtenOn(text), paper.id);
+    // A company's message is dated by the day it reached us, whatever it says inside.
+    const came = db.prepare('SELECT received FROM messages WHERE paper_id = ?').get(paper.id) as { received: number | null } | undefined;
+    const dated = came?.received ? new Date(came.received).toISOString().slice(0, 10) : writtenOn(read.pages.map((p) => p.text).join('\n'));
+    db.prepare("UPDATE papers SET state = 'done', how = ?, pages = ?, doc_date = ? WHERE id = ?").run(read.how, read.pages.length, dated, paper.id);
   });
 }
 

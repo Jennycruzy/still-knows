@@ -72,7 +72,7 @@ test('only the right files reach approval, the agent and the decision', () => {
   for (const file of home('agent', 'decide')) assert.deepEqual(importersOf(file).filter((f) => f !== 'src/home/run.ts'), []);
 });
 
-test('nothing on home opens a file itself', () => {
+test('no-parser-on-home: nothing on home opens a file itself', () => {
   for (const file of files.filter((f) => !f.startsWith('src/reader/'))) {
     const got = direct.get(file)!;
     assert.ok(!got.some((f) => f.startsWith('src/reader/')), `${file} imports the reader`);

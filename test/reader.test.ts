@@ -17,7 +17,7 @@ const skip = missing.length ? `needs ${missing.join(', ')}` : false;
 const flat = (r: Opened) => ('pages' in r ? r.pages.map((p) => p.text).join('\n').replace(/\s+/g, ' ') : '');
 const QUOTE = 'Please cancel my membership, account PF-20417, from 30 November 2009.';
 
-test('one file per step lands where it should', { skip }, async (t) => {
+test('one-file-per-step: one file per step lands where it should', { skip }, async (t) => {
   const cases: [string, Buffer, string][] = [
     ['letter.txt', Buffer.from(LETTER), 'text'],
     ['letter.eml', Buffer.from(`From: Walter <w@old.example>\nTo: Pinefield <p@club.example>\nSubject: Leaving\n\n${LETTER}`), 'text'],
@@ -57,7 +57,7 @@ test('one file per step lands where it should', { skip }, async (t) => {
   await t.test('a file of junk', async () => assert.equal((await openFile(Buffer.from(Array.from({ length: 9000 }, (_, i) => (i * i * 31) % 256)), 'junk.wps', caps)).how, 'unopened'));
 });
 
-test('a locked letter is listed as locked and not opened', { skip }, async () => {
+test('locked-listed: a locked letter is listed as locked and not opened', { skip }, async () => {
   assert.deepEqual(await openFile(markLocked(office('doc', 'MS Word 97', LETTER)), 'christmas.doc', caps), { how: 'locked' });
 });
 

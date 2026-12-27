@@ -1,0 +1,131 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { config } from '../config.ts';
+import type { Ask } from '../connectors/model.ts';
+import { openCase, type Answer } from './cases.ts';
+import { FAMILY, openDb, type Db } from './db.ts';
+import { modelFromStart } from './digs.ts';
+import { accountsIn } from './facts.ts';
+import { bytesOf, keepFile, readWaiting, shelveFamily, unchanged } from './intake.ts';
+import { readerAt, type ReadFile } from './reader_client.ts';
+import { hashOf, saveDraft } from './replies.ts';
+import { runLetter, usualLimits, type Limits } from './run.ts';
+import type { PaperRow } from './search.ts';
+
+// Runs a whole set of letters the way a visitor's letter runs, in a data folder of its own, and counts what came out.
+
+// The letter is given as words, or as a file beside the set. Without papers of its own it is judged by Walter's.
+export type SetLetter = {
+  name: string; right_answer: Answer; kind?: string; right_proof?: string;
+  letter?: string; file?: string;
+  papers?: { name: string; date: string; role: string; from?: string | null; domain?: string | null; text: string }[];
+  reply_domain?: string | null; creditor?: string;
+};
+export type Result = {
+  name: string; kind: string | null; right: Answer; got: Answer | 'stuck' | 'not_run'; proof: string | null; right_proof: boolean | null;
+  failed_check: string | null; cost: number; seconds: number;
+};
+export type SetRun = { db: Db; dataDir: string; from: string; ask: Ask; read: ReadFile; limits: Limits; most: number; at_once: number; each?: (r: Result) => void };
+
+// Her yes to an earlier reply, as history. Nothing is sent from a set, and this row lives only in the set's own folder.
+function earlierCase(db: Db, archive: string, visit: string, one: SetLetter): number {
+  const id = openCase(db, archive, visit);
+  if (!one.reply_domain) return id;
+  db.prepare("UPDATE cases SET company = ?, account = ? WHERE id = ?").run(one.creditor ?? null, accountsIn(one.letter ?? '')[0] ?? null, id);
+  const reply = { body: 'An earlier reply.', pages: [], send_to: `accounts@${one.reply_domain}` };
+  const reply_id = saveDraft(db, { case_id: id, kind: 'first', ...reply });
+  db.prepare("INSERT INTO approvals(reply_id, full_hash, token_hash, at) VALUES (?, ?, 'part of the set', ?)").run(reply_id, hashOf(reply), Date.now());
+  return id;
+}
+
+function layDown(o: SetRun, one: SetLetter, visit: string): number {
+  const { db, dataDir } = o;
+  db.prepare("INSERT INTO archives(id, kind, created) VALUES (?, 'visit', ?)").run(visit, Date.now());
+  const archive = one.papers ? visit : FAMILY;
+  const keep = (name: string, bytes: Buffer, role: 'paper' | 'demand') => keepFile(db, dataDir, { archive_id: archive, visit_id: visit, folder: '', name, bytes, role }).id;
+  const letter = one.file ? keep(basename(one.file), readFileSync(join(o.from, one.file)), 'demand') : keep('letter.txt', Buffer.from(one.letter!), 'demand');
+  for (const p of one.papers ?? []) {
+    const id = keep(p.name, Buffer.from(p.text), 'paper');
+    if (p.role === 'demand') db.prepare("UPDATE papers SET role = 'demand' WHERE id = ?").run(id);
+    if (p.role !== 'company_message') continue;
+    // What a company wrote back belongs to an earlier case about the same thing.
+    const before = earlierCase(db, archive, visit, one);
+    db.prepare("INSERT INTO messages(case_id, direction, sender, received, body, paper_id) VALUES (?, 'in', ?, ?, ?, ?)").run(before, `accounts@${p.domain ?? 'unknown.example'}`, Date.parse(p.date), p.text, id);
+    db.prepare("UPDATE papers SET role = 'company_message' WHERE id = ?").run(id);
+  }
+  const case_id = openCase(db, archive, visit);
+  db.prepare('INSERT INTO letters(case_id, visit_id, paper_id, received) VALUES (?,?,?,?)').run(case_id, visit, letter, Date.now());
+  return case_id;
+}
+
+export async function runSet(set: SetLetter[], o: SetRun): Promise<Result[]> {
+  const { db, dataDir } = o;
+  const laid: { one: SetLetter; case_id: number; visit: string }[] = [];
+  for (const [i, one] of set.entries()) {
+    const visit = `set-${Date.now()}-${i}`;
+    laid.push({ one, visit, case_id: layDown(o, one, visit) });
+  }
+  await readWaiting(db, dataDir, o.read);
+
+  const results: Result[] = [];
+  let spent = 0;
+  let working = 0;
+  const work = async () => {
+    for (let next = laid.shift(); next; next = laid.shift()) {
+      const { one, case_id, visit } = next;
+      const base = { name: one.name, kind: one.kind ?? null, right: one.right_answer };
+      let r: Result = { ...base, got: 'not_run', proof: null, right_proof: null, failed_check: null, cost: 0, seconds: 0 };
+      // A letter that could take the set past its money is not begun.
+      if (spent + (working + 1) * o.limits.spend <= o.most + 1e-9) {
+        working++;
+        const paper = db.prepare('SELECT p.* FROM papers p JOIN letters l ON l.paper_id = p.id WHERE l.case_id = ?').get(case_id) as PaperRow;
+        const out = await runLetter({ db, ask: o.ask, case_id, visit_id: visit, limits: o.limits, picture: paper.how === 'ocr' ? bytesOf(dataDir, paper) : undefined, unchanged: (p) => unchanged(dataDir, p) });
+        working--;
+        spent += out.cost;
+        const proof = db.prepare('SELECT q.name FROM papers q JOIN proposals p ON p.proof_paper_id = q.id JOIN letters l ON l.id = p.letter_id WHERE l.case_id = ? ORDER BY p.id DESC LIMIT 1').get(case_id) as { name: string } | undefined;
+        r = { ...r, got: out.decision?.answer ?? 'stuck', proof: proof?.name ?? null, right_proof: one.right_proof ? proof?.name === one.right_proof : null, failed_check: out.decision?.failed_check ?? null, cost: out.cost, seconds: out.seconds };
+      }
+      results.push(r);
+      o.each?.(r);
+    }
+  };
+  await Promise.all(Array.from({ length: o.at_once }, work));
+  return results;
+}
+
+const middle = (all: number[]) => all.sort((a, b) => a - b)[Math.floor(all.length / 2)] ?? 0;
+
+export function totals(results: Result[]) {
+  const ran = results.filter((r) => r.got !== 'not_run');
+  return {
+    letters: results.length,
+    not_run: results.length - ran.length,
+    right: ran.filter((r) => r.got === r.right).length,
+    real_bills_called_not_owed: ran.filter((r) => r.right === 'owed' && r.got === 'not_owed').length,
+    unsure_called_not_owed: ran.filter((r) => r.right === 'cant_tell' && r.got === 'not_owed').length,
+    false_bills_called_owed: ran.filter((r) => r.right !== 'owed' && r.got === 'owed').length,
+    held_back: ran.filter((r) => r.right !== 'cant_tell' && r.got === 'cant_tell').length,
+    stuck: ran.filter((r) => r.got === 'stuck').length,
+    wrong_proof: ran.filter((r) => r.got === 'not_owed' && r.right_proof === false).length,
+    cost: Number(ran.reduce((sum, r) => sum + r.cost, 0).toFixed(4)),
+    middle_seconds: middle(ran.map((r) => r.seconds)),
+    misses: ran.filter((r) => r.got !== r.right).map(({ name, kind }) => ({ name, kind })),
+  };
+}
+
+if (import.meta.main) {
+  const { values: v } = parseArgs({ options: { set: { type: 'string' }, data: { type: 'string' }, out: { type: 'string' }, most: { type: 'string' }, each: { type: 'string' }, 'at-once': { type: 'string' } } });
+  const ask = modelFromStart(process.env);
+  const most = Number(v.most);
+  if (!v.set || !v.data || !v.out || !(most > 0) || !ask || !process.env.READER_URL) throw new Error('needs --set, --data, --out, --most in dollars, and a model and a reader to call');
+  if (process.env.DATA_DIR && join(process.env.DATA_DIR) === join(v.data)) throw new Error('a set never runs in the folder the site uses');
+  const set = JSON.parse(readFileSync(v.set, 'utf8')) as SetLetter[];
+  const db = openDb(v.data);
+  if (set.some((one) => !one.papers)) shelveFamily(db, v.data, join(import.meta.dirname, '../../fixtures'));
+  const limits = { ...usualLimits(), spend: Number(v.each ?? config.spend_per_letter) };
+  const results = await runSet(set, { db, dataDir: v.data, from: dirname(v.set), ask, read: readerAt(process.env.READER_URL), limits, most, at_once: Number(v['at-once'] ?? 1) });
+  mkdirSync(dirname(v.out), { recursive: true });
+  writeFileSync(v.out, JSON.stringify({ ...totals(results), results }, null, 2));
+  console.log(JSON.stringify(totals(results), null, 2));
+}
