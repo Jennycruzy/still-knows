@@ -21,6 +21,7 @@ const home = (...names: string[]) => names.map((n) => `src/home/${n}.ts`);
 const APPROVE = 'src/approve/';
 const CONNECTORS = 'src/connectors/';
 const MODEL = 'src/connectors/model.ts';
+const BOX = 'src/connectors/box.ts';
 
 // file, what it must stay away from, what is let through, and whether imports of imports count too
 const BANS: [file: string, never: string[], except: string[], deep: boolean][] = [
@@ -51,7 +52,7 @@ const BANS: [file: string, never: string[], except: string[], deep: boolean][] =
   ['src/home/events.ts', [CONNECTORS], [], false],
   ['src/home/digs.ts', [APPROVE, CONNECTORS, ...home('agent', 'send', 'routes')], [MODEL], false],
   ['src/home/view.ts', [APPROVE, CONNECTORS, ...home('agent', 'send', 'run')], [], false],
-  ['src/home/familycopy.ts', [APPROVE, ...home('agent')], [], false],
+  ['src/home/familycopy.ts', [APPROVE, CONNECTORS, ...home('agent', 'run', 'run_set', 'digs', 'decide', 'send', 'mail', 'routes')], [BOX], true],
   ...files.filter((f) => f.startsWith(CONNECTORS)).map((f): [string, string[], string[], boolean] => [f, [CONNECTORS, APPROVE, ...home('agent')], [], false]),
   ...files.filter((f) => f.startsWith('src/reader/')).map((f): [string, string[], string[], boolean] => [f, ['src/home/', APPROVE, CONNECTORS], [], true]),
 ];
@@ -73,6 +74,10 @@ const importersOf = (file: string) => files.filter((f) => direct.get(f)!.include
 test('only the right files reach approval, the agent and the decision', () => {
   assert.deepEqual(importersOf('src/approve/approve.ts').filter((f) => !home('routes', 'send').includes(f)), []);
   for (const file of home('agent', 'decide')) assert.deepEqual(importersOf(file).filter((f) => f !== 'src/home/run.ts'), []);
+});
+
+test('only the family copy talks to Box', () => {
+  assert.deepEqual(importersOf(BOX), home('familycopy'));
 });
 
 test('no-parser-on-home: nothing on home opens a file itself', () => {

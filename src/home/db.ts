@@ -204,6 +204,18 @@ const MIGRATIONS = [
   `,
   `ALTER TABLE messages ADD COLUMN went_to TEXT;`,
   `CREATE TABLE placed (paper_id INTEGER PRIMARY KEY REFERENCES papers(id) ON DELETE CASCADE, at INTEGER NOT NULL) STRICT;`,
+  `
+  ALTER TABLE notes ADD COLUMN text TEXT;
+  ALTER TABLE notes ADD COLUMN ours TEXT NOT NULL DEFAULT '';
+  ALTER TABLE notes ADD COLUMN trying TEXT;
+  CREATE UNIQUE INDEX notes_case ON notes(case_id);
+  CREATE TABLE came_by_box (
+    box_file_id TEXT NOT NULL,
+    sha1 TEXT NOT NULL,
+    paper_id INTEGER REFERENCES papers(id) ON DELETE SET NULL,
+    PRIMARY KEY (box_file_id, sha1)
+  ) STRICT;
+  `,
 ];
 
 export function openDb(dataDir: string): Db {

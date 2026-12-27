@@ -20,7 +20,7 @@ test('the database builds itself on an empty disk, and again changes nothing', (
   openDb(dir).close();
   const db = openDb(dir);
   const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name);
-  for (const t of ['archives', 'papers', 'chunks', 'chunks_fts', 'cases', 'letters', 'proposals', 'doubts', 'checks', 'replies', 'approvals', 'tokens', 'coverage', 'messages', 'notes', 'jobs', 'log']) assert.ok(tables.includes(t), t);
+  for (const t of ['archives', 'papers', 'chunks', 'chunks_fts', 'cases', 'letters', 'proposals', 'doubts', 'checks', 'replies', 'approvals', 'tokens', 'coverage', 'messages', 'notes', 'came_by_box', 'jobs', 'log']) assert.ok(tables.includes(t), t);
 });
 
 function fillVisit(db: Db, dir: string, visit: string, marker: string) {
