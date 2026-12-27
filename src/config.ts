@@ -2,6 +2,13 @@
 export const config = {
   // the agent
   steps_per_letter: 25,
+  spend_per_letter: 0, // dollars; nothing is asked of a model until this is set
+  spend_per_day_public: 0,
+  sample_share_of_day: 0.5,
+  seconds_per_letter: 180,
+  model_seconds_per_call: 60,
+  model_tokens_per_step: 1500,
+  cost_when_not_told: 0.1,
   retries_on_failure: 1,
   search_hits_max: 10,
 
@@ -14,6 +21,9 @@ export const config = {
   coverage_gap_years: 2,
   second_reader_papers_max: 25,
   second_reader_retries: 1,
+  second_reader_chars_max: 200_000,
+  second_reader_tokens: 400,
+  why_max_chars: 140,
 
   // writing again
   chase_first_days: 14,

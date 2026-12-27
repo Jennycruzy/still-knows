@@ -198,6 +198,6 @@ export function payDetails(text: string): Map<string, string> {
 // Numbers that a paper itself calls an account, a membership and so on.
 export function accountsIn(text: string): string[] {
   const out = new Set<string>();
-  for (const m of text.matchAll(/\b(?:account|membership|member|policy|customer|subscriber|subscription|unit|tenant|patient|number)\b[^\n.;$]{0,40}?\b([A-Z]{1,4}-?\d{3,}(?:-\d+)*|\d{2,}-\d{2,}(?:-\d+)*)\b/gi)) out.add(m[1]);
+  for (const m of text.matchAll(/\b(?:account|membership|member|policy|customer|subscriber|subscription|unit|tenant|patient|number)\b(?:\bno\.|[^\n.;$]){0,40}?\b([A-Z]{1,4}-?\d{3,}(?:-\d+)*|\d{2,}-\d{2,}(?:-\d+)*)\b/gi)) out.add(m[1]);
   return [...out];
 }
