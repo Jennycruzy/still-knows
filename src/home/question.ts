@@ -24,8 +24,11 @@ function bestWords(db: Db, hit: Hit, telling: string[]): string | null {
   const text = pagesOf(db, hit.paper_id).get(page) ?? '';
   const lines = linesOf(db, hit.paper_id, page).filter((l) => l.start < char_end && l.end > char_start && text.slice(l.start, l.end).trim());
   const worth = lines.map((l) => {
-    const words = tellingWords(text.slice(l.start, l.end));
-    return telling.filter((t) => words.some((w) => alike(w, t))).length * 1000 + (l.end - l.start);
+    const says = text.slice(l.start, l.end).trim();
+    const words = tellingWords(says);
+    // The name at the top of a letter tells her nothing by itself.
+    const heading = says.split(/\s+/).length < 6 && !/[.!?]$/.test(says);
+    return telling.filter((t) => words.some((w) => alike(w, t))).length * 1000 + (l.end - l.start) - (heading ? 5000 : 0);
   });
   const at = worth.indexOf(Math.max(...worth));
   if (at < 0) return null;

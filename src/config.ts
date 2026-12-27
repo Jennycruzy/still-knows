@@ -14,7 +14,7 @@ export const config = {
   tries_to_propose: 3,
   search_hits_max: 10,
   question_max_chars: 400,
-  question_papers_shown: 3,
+  question_papers_shown: 5,
   question_says_chars: 220,
   questions_by_meaning_per_day: 1000,
   search_words_max: 100, // a whole letter: its first lines are only addresses

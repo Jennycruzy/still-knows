@@ -105,7 +105,7 @@ export const SAYS = {
   lasting: 'These came to Walter before today. You can open them and look.',
   question: 'Your question',
   asking: 'Type it, or say it out loud. I show you his own words, and you judge.',
-  examples: ['Did he cancel the gym?', 'Who has the water account now?', 'What did he say about the tomatoes?'],
+  examples: ['Did he cancel Pinefield?', 'Who has the water account now?', 'How are the tomatoes?'],
   recording: 'Listening. Tap when you are done.',
   written: 'Is this what you said? Mend it if I heard it wrong.',
   noMic: "I can't hear you on this device. Type your question instead.",
