@@ -72,6 +72,11 @@ export const config = {
   box_name_chars: 80,
   note_max_kb: 64,
   note_lines_logged: 20,
+  door_look_minutes: 5,
+  door_look_again_seconds: 60, // when someone opens the page
+  door_tries: 3,
+  door_try_again_hours: 24,
+  awake_minutes: 6,
 
   // visits
   visits_per_address_per_hour: 20,

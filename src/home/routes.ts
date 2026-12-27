@@ -3,8 +3,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { join } from 'node:path';
 import { giveToken, goodToken, sayYes } from '../approve/approve.ts';
 import { config } from '../config.ts';
-import { getCase, listCases, moveCase, openCase, seeCase, WrongState, type CaseRow } from './cases.ts';
-import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
+import { getCase, listCases, moveCase, openLetter, seeCase, WrongState, type CaseRow } from './cases.ts';
+import { FAMILY, logLine, type Db } from './db.ts';
 import type { Digs } from './digs.ts';
 import { attachedPicture, handSample, keepCovered, pictureOf, SAMPLES, soundOf, type SampleId } from './intake.ts';
 import type { BlackOut } from './reader_client.ts';
@@ -15,7 +15,7 @@ import { SaidEnough, type Speech } from './sound.ts';
 import { caseView, linesOf } from './view.ts';
 import { deleteVisit, findVisit, forgetCookie, startVisit, type Visit } from './visits.ts';
 
-export type Home = { db: Db; dataDir: string; pageDir: string; digs: Digs; post: Post; speech: Speech | null; blackOut: BlackOut | null };
+export type Home = { db: Db; dataDir: string; pageDir: string; digs: Digs; post: Post; speech: Speech | null; blackOut: BlackOut | null; cameIn?: () => void };
 
 type Call = { home: Home; visit: Visit; req: IncomingMessage; res: ServerResponse; url: URL; id: number; n: number };
 
@@ -62,12 +62,7 @@ async function letterCame({ home, visit, req, res }: Call) {
   const had = home.db.prepare('SELECT case_id FROM letters WHERE paper_id = ? AND visit_id = ?').get(paper.id, visit.id) as { case_id: number } | undefined;
   if (had) return json(res, 200, { case_id: had.case_id, again: true, state: getCase(home.db, had.case_id, visit.id)!.state });
   if (!home.digs.canStart(sample as SampleId)) throw new Refused(503, 'resting');
-  const case_id = inOneGo(home.db, () => {
-    const id = openCase(home.db, FAMILY, visit.id);
-    home.db.prepare('INSERT INTO letters(case_id, visit_id, paper_id, received) VALUES (?,?,?,?)').run(id, visit.id, paper.id, Date.now());
-    return id;
-  });
-  json(res, 200, { case_id, again: false, state: 'new' });
+  json(res, 200, { ...openLetter(home.db, paper.id, visit.id), state: 'new' });
 }
 
 async function watchDig({ home, visit, req, res, id }: Call) {
@@ -254,6 +249,7 @@ function sendPage(home: Home, req: IncomingMessage, res: ServerResponse, path: s
   const size = file && statSync(file, { throwIfNoEntry: false });
   if (!file || !size || !size.isFile()) throw new Refused(404);
   if (path === '/' && !findVisit(home.db, req) && !startVisit(home.db, req, res)) throw new Refused(429);
+  if (path === '/') home.cameIn?.();
   res.writeHead(200, { 'content-type': TYPES[name.split('.').at(-1)!] ?? 'application/octet-stream', 'content-length': size.size, 'cache-control': 'no-cache' });
   createReadStream(file).pipe(res);
 }

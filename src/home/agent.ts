@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.ts';
 import type { Ask, Message, Tool } from '../connectors/model.ts';
-import { fill, fromFile, HELPER, NEAREST, REDRAFT } from './prompts.ts';
+import { fill, fromFile, HELPER, HER_NOTE, NEAREST, REDRAFT } from './prompts.ts';
 import { findQuote } from './facts.ts';
 import { openPaper, pagesOf, paperInScope, searchPapers, type Ask as Search, type Hit, type Pointer, type Scope } from './search.ts';
 
@@ -154,6 +154,7 @@ export type Desk = {
   bill_since?: string; // an earlier bill older than this is too old to compare with
   steps_max?: number; signal?: AbortSignal;
   near?: Hit[]; // what code found for the letter before anyone asked, best first
+  note?: string | null; // what the family wrote about this case, a clue and never proof
   find?: (words: string) => Promise<Hit[]>; // a wider search than his words alone
   pastCases: (company: string) => PastCase[];
   proposed: (p: Proposal) => void;
@@ -237,7 +238,7 @@ export async function lookThrough(desk: Desk): Promise<Found> {
   }
 
   const system = fill(HELPER, { today: desk.today, papers_reach: desk.papers_reach, case_id, max_steps: steps_max });
-  const messages: Message[] = [{ role: 'user', text: `The letter:\n${fromFile(desk.letter)}${laidOut(desk)}`, picture: desk.picture }];
+  const messages: Message[] = [{ role: 'user', text: `The letter:\n${fromFile(desk.letter)}${laidOut(desk)}${desk.note ? `\n\n${HER_NOTE}\n${fromFile(desk.note)}` : ''}`, picture: desk.picture }];
   for (;;) {
     desk.signal?.throwIfAborted();
     const said = await desk.ask({ job: 'propose', system, messages, tools: TOOLS, max_tokens: config.model_tokens_per_step, signal: desk.signal });

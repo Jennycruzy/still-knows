@@ -1,8 +1,11 @@
 import { join } from 'node:path';
 import { config } from '../config.ts';
+import { startAwake } from './awake.ts';
 import { moveCase } from './cases.ts';
 import { openDb, type Db } from './db.ts';
 import { modelFromStart, startDigs } from './digs.ts';
+import { startDoor } from './door.ts';
+import { boxFromStart, startFamilyCopy } from './familycopy.ts';
 import { readWaiting, shelveFamily } from './intake.ts';
 import { clearSpaces, MeaningAway, meaningFromStart, placeNew } from './meaning.ts';
 import { blackOutAt, readerAt } from './reader_client.ts';
@@ -29,6 +32,7 @@ if (import.meta.main) {
 
   shelveFamily(db, dataDir, join(import.meta.dirname, '../../fixtures'));
   const { READER_URL } = process.env;
+  const awake = startAwake();
   const voice = voiceFromStart(process.env);
   const meaning = meaningFromStart(process.env);
   const placeAll = async () => {
@@ -47,13 +51,18 @@ if (import.meta.main) {
     const count = voice ? await hearWaiting(db, dataDir, voice) : 0;
     if (count) console.log(`listened to ${count} voice notes`);
   };
-  const readAll = async () => {
+  let reading: Promise<void> = Promise.resolve();
+  let later: NodeJS.Timeout | undefined;
+  // One reading at a time, however many ask for it.
+  const readAll = () => (reading = reading.then(() => awake(readOnce)).catch((e) => console.error(e)));
+  const readOnce = async () => {
     try {
       const count = await readWaiting(db, dataDir, readerAt(READER_URL!));
       if (count) console.log(`read ${count} papers`);
     } catch {
       console.error('the reader cannot be reached; the papers wait');
-      setTimeout(readAll, config.reader_away_minutes * 60_000).unref();
+      clearTimeout(later);
+      later = setTimeout(readAll, config.reader_away_minutes * 60_000).unref();
     }
     await hearAll().catch(() => console.error('the voice service cannot be reached; the notes wait'));
     await placeAll().catch((e) => console.error(e));
@@ -63,5 +72,13 @@ if (import.meta.main) {
   const digs = startDigs({ db, dataDir, ask: modelFromStart(process.env), meaning });
   const post = startPost({ db, dataDir, mailer: null, family: process.env.FAMILY_MODE !== undefined });
   post.settle().catch((e) => console.error(e));
-  serve({ db, dataDir, digs, post, speech: voice && speechFrom(db, dataDir, voice), blackOut: READER_URL ? blackOutAt(READER_URL) : null, pageDir: join(import.meta.dirname, '../../page') }).listen(Number(process.env.PORT ?? 8080));
+
+  const box = boxFromStart(process.env);
+  const door = box && READER_URL ? startDoor({ db, copy: startFamilyCopy({ db, dataDir, box }), digs, read: readAll }) : null;
+  const look = () => door && void awake(door.look);
+  look();
+  setInterval(look, config.door_look_minutes * 60_000).unref();
+  const cameIn = () => door && Date.now() - door.lookedAt() >= config.door_look_again_seconds * 1000 && look();
+
+  serve({ db, dataDir, digs, post, cameIn, speech: voice && speechFrom(db, dataDir, voice), blackOut: READER_URL ? blackOutAt(READER_URL) : null, pageDir: join(import.meta.dirname, '../../page') }).listen(Number(process.env.PORT ?? 8080));
 }

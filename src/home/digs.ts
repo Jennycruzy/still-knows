@@ -12,7 +12,7 @@ import type { PaperRow } from './search.ts';
 
 export type DigsOptions = { db: Db; dataDir: string; ask: Ask | null; meaning?: Run['meaning']; limits?: Limits; day?: number; at_once?: number; page_wait?: number };
 
-type Dig = { case_id: number; visit_id: string; hand: AbortController; watchers: Set<ServerResponse>; running: boolean; done?: Promise<void>; leave?: NodeJS.Timeout; recorded?: Recording };
+type Dig = { case_id: number; visit_id: string; hand: AbortController; watchers: Set<ServerResponse>; running: boolean; alone?: boolean; done?: Promise<void>; over?: () => void; leave?: NodeJS.Timeout; recorded?: Recording };
 type Recording = { run_at: number; case_id: number; said: Turn[] };
 type Turn = Said & { job: Question['job'] };
 
@@ -99,6 +99,7 @@ export function startDigs(o: DigsOptions) {
     if (digs.get(dig.case_id) === dig) digs.delete(dig.case_id);
     for (const res of dig.watchers) res.end();
     dig.watchers.clear();
+    dig.over?.();
     next();
   }
 
@@ -203,10 +204,23 @@ export function startDigs(o: DigsOptions) {
       joined.watchers.add(res);
       res.on('close', () => {
         joined.watchers.delete(res);
-        if (!joined.watchers.size && digs.get(case_id) === joined) joined.leave = setTimeout(() => letGo(joined, 'cut_short'), (o.page_wait ?? config.dig_waits_for_page_seconds) * 1000);
+        if (!joined.watchers.size && !joined.alone && digs.get(case_id) === joined) joined.leave = setTimeout(() => letGo(joined, 'cut_short'), (o.page_wait ?? config.dig_waits_for_page_seconds) * 1000);
       });
       if (start) next();
       flush(case_id, res);
+      return true;
+    },
+
+    // Works on a letter that came by another way, with nobody watching. False when there is no money left for it today.
+    async alone(case_id: number, visit_id: string): Promise<boolean> {
+      if (digs.has(case_id)) return true;
+      if (resting(!sampleOf(case_id))) return false;
+      startSteps(db, case_id);
+      const dig: Dig = { case_id, visit_id, hand: new AbortController(), watchers: new Set(), running: false, alone: true };
+      const over = new Promise<void>((ok) => { dig.over = ok; });
+      digs.set(case_id, dig);
+      next();
+      await over;
       return true;
     },
 

@@ -6,6 +6,7 @@ import { getCase, moveCase } from './cases.ts';
 import { inOneGo, logLine, type Db } from './db.ts';
 import { centsOf, decide, papersReach, quoteAt, saysCleared, type Decision, type Since } from './decide.ts';
 import { shortAccount, tell } from './events.ts';
+import { herWords } from './familycopy.ts';
 import { addMonths, holds, inWords, isDate, squash, type Period } from './facts.ts';
 import { searchBoth } from './meaning.ts';
 import { fromFile, READ_LETTER, TRY_AGAIN } from './prompts.ts';
@@ -137,7 +138,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
     let body: string | null = null;
     const { proposal, steps } = await lookThrough({
       db, scope, case_id, ask: meter.ask, letter: text, picture: run.picture, today: inWords(today), bill_since: addMonths(letter.period_start ?? today, -config.owed_lookback_months), papers_reach: reach.last ? inWords(reach.last) : 'no dated paper yet',
-      steps_max: limits.steps, signal: run.signal, near, find: async (words) => (await find(words)).hits,
+      steps_max: limits.steps, signal: run.signal, near, note: herWords(db, case_id), find: async (words) => (await find(words)).hits,
       pastCases: (company) => pastCases(db, scope, company),
       proposed: (p) => { proposal_id = saveProposal(db, letter.id, p); },
       drafted: (words) => {
@@ -177,6 +178,8 @@ export async function runLetter(run: Run): Promise<Outcome> {
     moveCase(db, case_id, visit_id, 'judge', 'code', { answer: decision.answer, reason: decision.reason, proposal_id });
     logLine(db, { case_id, kind: 'verdict', text: `${decision.answer}, account ${shortAccount(account)}`, public: true });
     tell(db, case_id, 'verdict', { answer: decision.answer, reason: decision.reason, words: decision.words, proof_paper_id: proposal.proof_paper_id, failed_check: decision.failed_check });
+    // A reply drafted for an earlier answer that nobody said yes to is not put before her again.
+    db.prepare('DELETE FROM replies WHERE case_id = ? AND posted_at IS NULL AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.reply_id = replies.id)').run(case_id);
     if (reply) tell(db, case_id, 'reply_ready', { reply_id: saveDraft(db, { case_id, kind: 'first', ...reply, send_to: letter.printed_email }) });
     return done('judged', decision);
   } catch (e) {
