@@ -1,0 +1,78 @@
+// Every word the page says by itself. The rest comes from the letters, the papers and the checks.
+
+export const START = {
+  heading: "Dad can't remember. His old computer still knows.",
+  line: "A letter says Walter owes $89. He's not sure. He never threw anything away.",
+  button: 'A letter came',
+  other: 'or try another letter',
+};
+
+export const LETTERS = {
+  pinefield: { from: 'Brindlemoth Accounts', about: 'An old gym membership, $89.00' },
+  water: { from: 'Tarnbeck Water', about: 'The water at his house, $46.20' },
+  evergreen: { from: 'Evergreen Motor Club', about: 'A motor club renewal, $64.00' },
+};
+
+export const BUTTONS = {
+  stop: 'Stop',
+  reply: 'See the reply',
+  whole: 'Show me the whole paper',
+  wholeLetter: 'Show the whole letter',
+  yes: 'Yes, send it',
+  change: 'Change the words',
+  read: 'Read it to me',
+  print: 'Print it',
+  dealt: "I've dealt with it",
+  again: 'Try again',
+  back: 'Back to the letter',
+  mat: 'Back to the mat',
+  close: 'Close',
+  keep: 'Keep these words',
+  leave: 'Leave it as it was',
+};
+
+export const STAMPS = { not_owed: 'NOT OWED', owed: 'OWED', cant_tell: "CAN'T TELL" };
+
+export const SAYS = {
+  asleep: 'Just waking up. One moment.',
+  unread: "I couldn't read this one. Nothing was sent.",
+  unfinished: 'I could not finish. Nothing was sent. Try again.',
+  stopped: 'Stopped. Nothing was decided and nothing was sent.',
+  resting: "I've done all I can for today. I'm resting until tomorrow. Nothing was sent.",
+  gone: "That letter isn't here any more. Letters on this page are cleared away after an hour.",
+  busy: 'A lot of letters came from your address this hour. Please try again in a while.',
+  recorded: 'Recorded run, not live',
+  check: 'Worth checking:',
+  letter: 'The letter says…',
+  hisPaper: 'His paper says…',
+  theirPaper: 'Their paper says…',
+  many: (n) => `${n} of them, going back years`,
+  confirm: 'By his own papers. The reply asks them to confirm.',
+  theySaidIt: 'By their own words. The reply asks them to confirm.',
+  refusedBefore: 'They said no to this once. Read that first.',
+  first: "This is the first thing I know about Dad's post. I've kept it.",
+  demo: 'Demo: this goes to our test inbox, not to the company.',
+  noEmail: 'This letter gives no email address, so this one goes by post.',
+  notSent: 'Nothing was sent. Try again.',
+  notKept: "I couldn't keep that change. The words are as they were.",
+  noVoice: 'My voice is paused. All the words are here on the page.',
+  putAway: 'Put away. If they write again, this comes back out.',
+};
+
+export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', read: 'Read the words' };
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const day = (iso) => (iso ? `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : '');
+
+const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const papers = (n) => `${NUMBERS[n] ?? n} ${n === 1 ? 'paper' : 'papers'}`;
+
+// One plain line for each real step.
+export const step = {
+  queued: ({ place }) => (place === 1 ? 'One letter is ahead of this one.' : `${NUMBERS[place] ?? place} letters are ahead of this one.`.replace(/^./, (c) => c.toUpperCase())),
+  recorded: ({ run_at }) => `${SAYS.recorded}. This ran on ${day(new Date(run_at).toISOString())}.`,
+  letter_read: ({ creditor, amount, account }) => `Read the letter.${amount ? ` It asks for $${amount}` : ''}${amount && creditor ? ` for ${creditor}` : ''}${amount && account ? `, account ${account}` : ''}${amount ? '.' : ''}`,
+  search: ({ words, hits }) => `Looked for “${words}”. Found ${papers(hits)}.`,
+  paper_opened: ({ name, doc_date }) => `Opened ${name}${doc_date ? `, ${day(doc_date)}` : ''}.`,
+  paper_found: ({ name }) => `This one matters: ${name}.`,
+};
