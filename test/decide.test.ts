@@ -1,3 +1,4 @@
+import { config } from '../src/config.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SAMPLES } from '../fixtures/family.ts';
@@ -109,7 +110,7 @@ test('no_doubt stops a doubt, a reader that is down, a reader that talks nonsens
 
   const db = freshDb();
   const id = shelve(db, { name: 'cancel.doc', text: textOf(CANCELLED.proof) });
-  for (let i = 0; i < 26; i++) shelve(db, { name: `note ${i}.txt`, text: `Note ${i} about PF-20417` });
+  for (let i = 0; i <= config.second_reader_papers_max; i++) shelve(db, { name: `note ${i}.txt`, text: `Note ${i} about PF-20417` });
   const many = await decide({ db, scope, letter: PINEFIELD, put: { ...p, proof_paper_id: id, pointer: pointAt(db, id, CANCELLED.quote) }, ask: yes(PINEFIELD, 'cancelled', CANCELLED.proof), papers_reach: REACH, unchanged: () => true });
   assert.equal(many.words, 'There is too much here for me to be sure.');
 });

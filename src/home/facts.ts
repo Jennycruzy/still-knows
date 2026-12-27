@@ -165,6 +165,13 @@ export function widen(page: string, at: { start: number; end: number }): { start
   return { start: Math.min(start, at.start), end };
 }
 
+// "with the June 2008 number" is as good as a printed date, when the end it is read as is that month's last day.
+export function endsMonth(text: string, end: string): boolean {
+  let rest = text;
+  for (const d of datesIn(text).reverse()) rest = `${rest.slice(0, d.start)} # ${rest.slice(d.end)}`;
+  return [...rest.matchAll(new RegExp(`\\b(${MONTH})\\s+${YEAR}`, 'gi'))].some((m) => isoOf(+m[2], monthNumber(m[1]), lastDay(+m[2], monthNumber(m[1]))) === end);
+}
+
 const TITLE = (month: number) => MONTHS[month - 1].replace(/^./, (c) => c.toUpperCase());
 
 // "January to March 2010", "July 2010", "2026", or the two days in full.
@@ -181,7 +188,7 @@ const SMALL = new Set(['the', 'of', 'and', 'for', 'at', 'in', 'a', 'co', 'inc', 
 
 export const nameWords = (company: string) => [...new Set((company.toLowerCase().replace(/['’]/g, '').match(/[a-z0-9]{2,}/g) ?? []).filter((w) => !SMALL.has(w)))];
 
-const PLACE = /\bp\.?\s?o\.?\s?box\s+\w+|\b\d{1,5}\s+(?:[A-Z][a-z]+\s+){1,4}(?:Street|St|Road|Rd|Lane|Ln|Way|Yard|Avenue|Ave|Drive|Dr|Court|Ct|Row|Square|Alley|Terrace|Place|Highway|Hwy)\b/gi;
+const PLACE = /\bp\.? ?o\.? ?box +\w+|\b\d{1,5} +(?:[A-Z][a-z]+ +){1,4}(?:Street|St|Road|Rd|Lane|Ln|Way|Yard|Avenue|Ave|Drive|Dr|Court|Ct|Row|Square|Alley|Terrace|Place|Highway|Hwy)\b/gi;
 
 // Everything on a bill that says where the money should go or whom to ring.
 export function payDetails(text: string): Map<string, string> {
@@ -190,7 +197,16 @@ export function payDetails(text: string): Map<string, string> {
   for (const m of text.matchAll(/\b(?:pay(?:able)?|payments?|cheques?|checks?|money)(?: only)? to:?\s+([^\n]+?)(?=\.(?:\s|$)|\n|$)/gi)) add('pay to', m[1]);
   for (const m of text.matchAll(PLACE)) add('address', m[0].replace(/\bRd$/i, 'Road').replace(/\bSt$/i, 'Street').replace(/\bLn$/i, 'Lane').replace(/\bAve$/i, 'Avenue'));
   for (const m of text.matchAll(/(?<![\w-])(?:\(?\d{3}\)?[ -])?\d{3}[ -]\d{4}(?![\w-])/g)) add('phone', m[0]);
-  for (const m of text.matchAll(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b(?:https?:\/\/|www\.)\S+/gi)) add('online address', m[0].replace(/[.,;]+$/, ''));
+  // An email address for questions is no place to pay. Any other address online counts, and so does every web address.
+  const online = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b(?:https?:\/\/|www\.)\S+/gi;
+  const toPay = /\b(pay\w*|settle\w*|send(?:ing)? (?:the |your |us )?(?:money|sum|amount|cheque|check)|transfer\w*|deposit\w*|remit\w*|bank|account details)\b/i;
+  const toAsk = /\b(questions?|quer(?:y|ies)|help|mistake|dispute|disagree|not agree|write to us)\b/i;
+  for (const line of text.split(/\n|(?<=[.!?])\s+/)) {
+    for (const m of line.matchAll(online)) {
+      if (m[0].includes('@') && !/^(?:https?:|www\.)/i.test(m[0]) && toAsk.test(line.replace(m[0], '')) && !toPay.test(line)) continue;
+      add('online address', m[0].replace(/[.,;]+$/, ''));
+    }
+  }
   for (const m of text.matchAll(/\b(gift cards?|prepaid cards?|wire transfer|money order|bank transfer|cash only|bitcoin|crypto\w*|sort code|routing number|account name)\b/gi)) add('way to pay', m[1]);
   return found;
 }

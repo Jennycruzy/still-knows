@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.ts';
 import type { Ask } from '../connectors/model.ts';
-import { accountsIn, addDays, addMonths, asMoney, datesIn, findQuote, holds, holdsName, inWords, isDate, moneyIn, nameWords, payDetails, periodIn, squash, widen, wordsIn, type Period } from './facts.ts';
+import { accountsIn, addDays, addMonths, asMoney, datesIn, endsMonth, findQuote, holds, holdsName, inWords, isDate, moneyIn, nameWords, payDetails, periodIn, squash, widen, wordsIn, type Period } from './facts.ts';
 import { CLAIMS, fill, fromFile, SECOND_READER, TRY_AGAIN } from './prompts.ts';
 import { allPapers, pagesOf, paperInScope, papersThatMatter, textOf, type PaperRow, type Pointer, type Scope, type Whole } from './search.ts';
 
@@ -129,7 +129,7 @@ async function secondReader(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' 
     ...(proofs[1] ? [`SECOND PAPER PUT FORWARD: ${proofs[1].name}`] : []),
     'THE PAPERS:',
     ...given.map((p) => `[${p.name}] ${p.doc_date ? `dated ${inWords(p.doc_date)}` : 'no date'}${p.role === 'company_message' ? ', a message from the company' : ''}\n${fromFile(p.text)}`),
-    `Answer with one JSON object with exactly these keys: author, author2, period, end, doubt, paper, why. Dates as YYYY-MM-DD. period is a list of two dates or null. doubt is "yes" or "no".`,
+    `Answer with one JSON object with exactly these keys: author, author2, period, end, why, paper, doubt. Dates as YYYY-MM-DD. period is a list of two dates or null. doubt is "yes" or "no".`,
   ].join('\n\n');
   const spent = { cost: 0, seconds: 0 };
   for (let turn = 0; turn <= config.second_reader_retries; turn++) {
@@ -251,7 +251,7 @@ export async function decide(q: Question): Promise<Decision> {
     const [from, to] = period;
     if (row === 'cancelled') {
       const end = second?.end ?? null;
-      if (end && !datesIn(proof.text).some((d) => d.iso === end)) return wrong;
+      if (end && !datesIn(proof.text).some((d) => d.iso === end) && !endsMonth(proof.text, end)) return wrong;
       if (!end && !proof.doc_date) return wrong;
       const earliest = end ?? addDays(proof.doc_date!, config.cancel_no_end_min_days);
       return from >= earliest && to <= addMonths(end ?? proof.doc_date!, config.cancel_max_gap_months) ? null : wrong;

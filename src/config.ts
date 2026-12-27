@@ -20,9 +20,9 @@ export const config = {
   cancel_max_gap_months: 12,
   cancel_no_end_min_days: 60,
   coverage_gap_years: 2,
-  second_reader_papers_max: 25,
+  second_reader_papers_max: 60,
   second_reader_retries: 1,
-  second_reader_chars_max: 200_000,
+  second_reader_chars_max: 80_000,
   second_reader_tokens: 400,
   why_max_chars: 140,
 
