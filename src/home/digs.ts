@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http';
 import { config } from '../config.ts';
-import { modelAt, ModelFailed, type Ask, type Said } from '../connectors/model.ts';
+import { modelAt, ModelFailed, type Ask, type Question, type Said } from '../connectors/model.ts';
 import { getCase, moveCase, WrongState } from './cases.ts';
 import { logLine, type Db } from './db.ts';
 import { LAST, latestTry, startSteps, stepsSince, tell } from './events.ts';
@@ -13,7 +13,8 @@ import type { PaperRow } from './search.ts';
 export type DigsOptions = { db: Db; dataDir: string; ask: Ask | null; limits?: Limits; day?: number; at_once?: number; page_wait?: number };
 
 type Dig = { case_id: number; visit_id: string; hand: AbortController; watchers: Set<ServerResponse>; running: boolean; done?: Promise<void>; leave?: NodeJS.Timeout; recorded?: Recording };
-type Recording = { run_at: number; case_id: number; said: Said[] };
+type Recording = { run_at: number; case_id: number; said: Turn[] };
+type Turn = Said & { job: Question['job'] };
 
 export type Digs = ReturnType<typeof startDigs>;
 
@@ -32,7 +33,9 @@ export function modelFromStart(env: NodeJS.ProcessEnv): Ask | null {
 // Gives back what the model really said that day, at the pace it said it. All the checks run again for real.
 export function playBack({ said, case_id: then }: Recording, now: number): Ask {
   let turn = 0;
-  return async ({ signal }) => {
+  return async ({ job, signal }) => {
+    // A letter that was already read is not read again.
+    while (said[turn]?.job === 'read' && job !== 'read') turn++;
     const next = said[turn++];
     if (!next) throw new ModelFailed('the recording has ended');
     await pause(next.seconds, signal);
@@ -124,11 +127,11 @@ export function startDigs(o: DigsOptions) {
       }
       tell(db, case_id, 'recorded', { run_at: dig.recorded.run_at });
     }
-    const said: Said[] = [];
+    const said: Turn[] = [];
     const real = dig.recorded ? playBack(dig.recorded, case_id) : ask!;
     const kept: Ask = async (q) => {
       const one = await real(q);
-      said.push(one);
+      said.push({ ...one, job: q.job });
       return one;
     };
     const ticking = setInterval(() => send(dig), 150);
@@ -142,7 +145,8 @@ export function startDigs(o: DigsOptions) {
       });
       if (!dig.recorded) {
         logLine(db, { kind: 'spent', text: JSON.stringify({ cost: out.cost, own: !sample }), public: false });
-        if (sample && out.state === 'judged') db.prepare('INSERT OR REPLACE INTO recordings(sample, run_at, case_id, said) VALUES (?,?,?,?)').run(sample, Date.now(), case_id, JSON.stringify(said));
+        // Only a run that began with the letter itself is whole enough to play back.
+        if (sample && out.state === 'judged' && said[0]?.job === 'read') db.prepare('INSERT OR REPLACE INTO recordings(sample, run_at, case_id, said) VALUES (?,?,?,?)').run(sample, Date.now(), case_id, JSON.stringify(said));
       }
     } finally {
       clearInterval(ticking);

@@ -250,6 +250,35 @@ test('out of money for today: the samples play back a real run, and say so', asy
   fresh();
 });
 
+test('a run that was stopped after the letter was read is not kept to play back, and one that was can still be', async () => {
+  fresh();
+  db.prepare('DELETE FROM recordings').run();
+  const halfway = async () => {
+    const a = await browser();
+    const id = await a.letter('pinefield');
+    house.setPace(60);
+    const s = a.watch(id);
+    while (!s.steps.some((x) => x.event === 'letter_read')) await new Promise((ok) => setTimeout(ok, 20));
+    await a.ask('POST', `/api/cases/${id}/stop`);
+    await s.ended;
+    house.setPace(0);
+    return { a, id };
+  };
+  const one = await halfway();
+  await one.a.watch(one.id).ended;
+  assert.equal((await one.a.ask('GET', `/api/cases/${one.id}`)).body.answer, 'not_owed');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM recordings').get()!.n, 0);
+
+  const two = await halfway();
+  const whole = await browser();
+  await whole.watch(await whole.letter('pinefield')).ended;
+  fresh({ day: 0.1 });
+  const s = two.a.watch(two.id);
+  await s.ended;
+  assert.deepEqual([s.steps[0].event, s.steps.at(-1)!.event], ['recorded', 'reply_ready']);
+  fresh();
+});
+
 test('the day keeps its count when a visit is cleared away', async () => {
   const spent = () => (db.prepare("SELECT count(*) AS n FROM log WHERE kind = 'spent'").get() as { n: number }).n;
   const a = await browser();
