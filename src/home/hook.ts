@@ -21,7 +21,10 @@ export function isSigned(secret: string, headers: IncomingHttpHeaders, body: Buf
 export function mailDoor(secret: () => string | null, knocked: () => void): Server {
   return createServer(async (req, res) => {
     const say = (status: number) => void res.writeHead(status, { connection: status < 300 ? 'keep-alive' : 'close' }).end();
-    if (req.method !== 'POST' || req.url !== '/webhook/agentmail') return say(404);
+    if (req.method !== 'POST' || req.url !== '/webhook/agentmail') {
+      console.log('someone knocked at the wrong place');
+      return say(404);
+    }
     const parts: Buffer[] = [];
     let size = 0;
     try {
