@@ -29,6 +29,9 @@ export const BUTTONS = {
   close: 'Close',
   keep: 'Keep these words',
   leave: 'Leave it as it was',
+  attached: 'See the page that goes with it',
+  keepPage: 'Keep this page',
+  posted: 'I posted it',
 };
 
 export const STAMPS = { not_owed: 'NOT OWED', owed: 'OWED', cant_tell: "CAN'T TELL" };
@@ -53,13 +56,24 @@ export const SAYS = {
   first: "This is the first thing I know about Dad's post. I've kept it.",
   demo: 'Demo: this goes to our test inbox, not to the company.',
   noEmail: 'This letter gives no email address, so this one goes by post.',
+  fromLetter: 'This address came from the letter.',
+  changed: 'The words changed. Read it again.',
+  cover: "Tap any line they don't need to see. It is blacked out for good before anything goes.",
+  notCovered: "I couldn't black that out just now. The page is as it was.",
+  sent: ['Sent.', "If nobody answers, I'll wake up and write again. I'll ask you first."],
+  late: ['Not sent yet.', "The post is slow today. I'll try again by myself. You don't need to say yes twice."],
+  unsure: ['I am not sure this went.', "I'm looking in the inbox. I won't send it twice."],
+  askAgain: "I'm not sure this went. Look at the inbox, then say yes again.",
+  toPost: 'Sign it, put the copy behind it, and post it to the address on their letter.',
+  emptyInbox: 'Nothing has come in yet.',
   notSent: 'Nothing was sent. Try again.',
+  notShown: "I couldn't show this just now. Try again.",
   notKept: "I couldn't keep that change. The words are as they were.",
   noVoice: 'My voice is paused. All the words are here on the page.',
   putAway: 'Put away. If they write again, this comes back out.',
 };
 
-export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', read: 'Read the words' };
+export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: 'Our test inbox', read: 'Read the words' };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const day = (iso) => (iso ? `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : '');

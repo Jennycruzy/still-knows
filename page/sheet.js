@@ -34,7 +34,7 @@ function cropOf(boxes, marks, reach) {
 
 function picture(paper, page, marks, crop, alt) {
   const [l, t, r, b] = crop;
-  const img = h('img', { src: `/api/papers/${paper.paper_id}/pages/${page}?picture=1`, alt, decoding: 'async' });
+  const img = h('img', { src: paper.src ?? `/api/papers/${paper.paper_id}/pages/${page}?picture=1`, alt, decoding: 'async' });
   const photo = h('div', { class: 'photo' }, img, marks.map((m, i) => {
     const line = h('i', { class: 'mark' });
     Object.assign(line.style, { left: pct((m[0] - l) / (r - l)), top: pct((m[1] - t) / (b - t)), width: pct((m[2] - m[0]) / (r - l)), height: pct((m[3] - m[1]) / (b - t)), animationDelay: `${i * 160}ms` });
@@ -58,9 +58,9 @@ const where = (p) => [p.folder?.replaceAll('/', ' › '), p.date && day(p.date)]
 export const loadPage = async (ask, paper, n) => (await ask('GET', `/api/papers/${paper.paper_id}/pages/${n}`)).json();
 
 // One paper on the table: the part that matters, what it is called, and a way to see all of it with its words beside it.
-export async function sheet(ask, paper, { kind, title, alt, open, reach = [0.09, 0.1], words = true }) {
+export async function sheet(ask, paper, { kind, title, alt, open, onOpen = () => whole(ask, paper), reach = [0.09, 0.1], words = true }) {
   const page = await loadPage(ask, paper, paper.page);
-  const more = button(open, () => whole(ask, paper), 'link');
+  const more = button(open, onOpen, 'link');
   const label = h('figcaption', {}, title ? [h('strong', {}, title), more] : [h('strong', { class: 'file' }, paper.name), where(paper) ? h('span', {}, where(paper)) : null]);
   return h('figure', { class: `sheet ${kind}` }, label,
     page.picture ? picture(paper, paper.page, paper.marks, cropOf(page.lines, paper.marks, reach), alt) : h('p', { class: 'words typed' }, page.text),
@@ -70,12 +70,47 @@ export async function sheet(ask, paper, { kind, title, alt, open, reach = [0.09,
 
 export const wordsOf = (text) => h('details', {}, h('summary', {}, HEADS.read), h('p', { class: 'words' }, text));
 
-async function whole(ask, paper) {
+function bigBox(name, ...about) {
   const inside = h('div', { class: 'inside' });
-  const box = h('dialog', { class: 'whole', 'aria-label': paper.name }, h('div', { class: 'bar' }, h('p', {}, h('strong', { class: 'file' }, paper.name), h('span', {}, where(paper))), button(BUTTONS.close, () => box.close(), 'plain')), inside);
+  const box = h('dialog', { class: 'whole', 'aria-label': name }, h('div', { class: 'bar' }, h('p', {}, h('strong', { class: 'file' }, name), h('span', {}, about)), button(BUTTONS.close, () => box.close(), 'plain')), inside);
   box.addEventListener('close', () => box.remove());
   document.body.append(box);
   box.showModal();
+  return { box, inside };
+}
+
+// The one page that goes with a reply. Any line on it can be blacked out, by touching it or from the list of lines.
+export async function coverLines(ask, paper, { name, hint, sorry, covered, keep }) {
+  const { box, inside } = bigBox(name, paper.name);
+  const page = await loadPage(ask, paper, paper.page);
+  const pad = ([l, t, r, b]) => [Math.max(0, l - 0.006), Math.max(0, t - 0.003), Math.min(1, r + 0.006), Math.min(1, b + 0.003)];
+  const lines = page.lines.map((b, i) => b && { box: pad(b), says: page.says[i] }).filter(Boolean);
+  const on = new Set(lines.filter((l) => covered.some((c) => String(c) === String(l.box))));
+  const photo = h('div', { class: 'photo coverable' }, h('img', { src: `/api/papers/${paper.paper_id}/pages/${paper.page}?picture=1`, alt: `${paper.name}, page ${paper.page}` }));
+  const note = h('p', { role: 'status', class: 'sorry' });
+  const save = button(BUTTONS.keepPage, async () => {
+    save.disabled = true;
+    note.textContent = '';
+    if (await keep([...on].map((l) => l.box))) return box.close();
+    save.disabled = false;
+    note.textContent = sorry;
+  }, 'main');
+  const list = h('ul', { class: 'cover-list' }, lines.map((line) => {
+    const patch = h('i', { 'aria-hidden': 'true', onclick: () => flip() });
+    const [l, t, r, b] = line.box;
+    Object.assign(patch.style, { left: pct(l), top: pct(t), width: pct(r - l), height: pct(b - t) });
+    const one = h('button', { type: 'button', onclick: () => flip() }, line.says);
+    const show = () => { patch.classList.toggle('on', on.has(line)); one.setAttribute('aria-pressed', String(on.has(line))); };
+    const flip = () => { on.has(line) ? on.delete(line) : on.add(line); show(); };
+    photo.append(patch);
+    show();
+    return h('li', {}, one);
+  }));
+  inside.append(h('div', { class: 'leaf' }, photo, h('div', {}, h('p', { class: 'hint' }, hint), list, h('div', { class: 'acts' }, save), note)));
+}
+
+async function whole(ask, paper) {
+  const { box, inside } = bigBox(paper.name, where(paper));
   for (let n = 1; n <= paper.pages && box.isConnected; n++) {
     const page = await loadPage(ask, paper, n);
     inside.append(h('div', { class: 'leaf' }, page.picture ? picture(paper, n, n === paper.page ? paper.marks : [], [0, 0, 1, 1], `${paper.name}, page ${n}`) : null, h('div', {}, h('h2', {}, paper.pages > 1 ? `Page ${n} of ${paper.pages}` : HEADS.read), h('p', { class: 'words' }, page.text))));

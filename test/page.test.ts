@@ -63,7 +63,59 @@ test('walk-keyboard: from the mat to the reply without a mouse', { skip }, async
   await press(page, 'See the reply');
   await page.waitForSelector('.reply');
   await press(page, 'Yes, send it');
-  await page.waitForFunction(() => document.querySelector('.tell')?.textContent);
+  await page.waitForSelector('.inbox li');
+  assert.match(await page.innerText('main'), /Sent\.\s+If nobody answers, I'll wake up and write again\. I'll ask you first\./);
+  assert.match(await page.innerText('.inbox'), /company@still-knows\.example.*About account PF-20417/s);
+  assert.deepEqual(errors, []);
+  await done();
+});
+
+test('she blacks out a line, and a yes from an older tab is asked for again', { skip }, async () => {
+  const { page, errors, done } = await visit();
+  await page.click('text=A letter came');
+  await page.waitForSelector('.stamp');
+  await page.click('text=See the reply');
+  await page.waitForSelector('.reply');
+  const older = await page.context().newPage();
+  await older.goto(page.url());
+  await older.waitForSelector('.reply');
+
+  await page.click('text=See the page that goes with it');
+  const line = page.locator('.cover-list button').first();
+  await line.click();
+  assert.equal(await line.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('.coverable i.on').count(), 1);
+  await page.click('text=Keep this page');
+  await page.waitForSelector('dialog', { state: 'detached' });
+  await page.waitForFunction(() => document.querySelector<HTMLImageElement>('.proof img')?.src.includes('/api/replies/'));
+
+  const sent = mail.box.length;
+  await older.click('text=Yes, send it');
+  await older.waitForFunction(() => document.querySelector('.tell')?.textContent === 'The words changed. Read it again.');
+  assert.equal(mail.box.length, sent);
+  await older.click('text=Yes, send it');
+  await older.waitForSelector('.inbox li');
+  assert.equal(mail.box.length, sent + 1);
+  assert.deepEqual(errors, []);
+  await done();
+});
+
+test('a letter with no email address is printed, and goes when she says she posted it', { skip }, async () => {
+  const { page, errors, done } = await visit();
+  await page.evaluate(() => { (window as any).print = () => { (window as any).printed = true; }; });
+  await page.click('text=or try another letter');
+  await page.click('.letter-pick:has-text("Evergreen")');
+  await page.waitForSelector('.stamp');
+  await page.click('text=See the reply');
+  await page.click('text=Print it');
+  await page.waitForSelector('text=I posted it');
+  await page.waitForFunction(() => (window as any).printed);
+  const sent = mail.box.length;
+  await page.click('text=I posted it');
+  await page.waitForSelector('.gone h1');
+  assert.equal(await page.innerText('.gone h1'), 'Sent.');
+  assert.equal(await page.locator('.inbox').count(), 0);
+  assert.equal(mail.box.length, sent);
   assert.deepEqual(errors, []);
   await done();
 });

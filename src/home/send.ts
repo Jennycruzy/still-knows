@@ -99,6 +99,8 @@ export function startPost({ db, dataDir, mailer, family = false }: PostOptions) 
   }
 
   const post = {
+    // Where everything goes on the public page. A family's own copy has no such place.
+    inbox: family ? null : TEST_INBOX,
     carry,
     send,
 

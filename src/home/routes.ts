@@ -49,7 +49,7 @@ function oneCase({ home, visit, res, id }: Call) {
   const row = seeCase(home.db, id, visit.id);
   if (!row) throw new Refused(404);
   const view = caseView(home.db, row);
-  json(res, 200, { ...caseCard(row), mine: row.visit_id === visit.id, ...view, token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
+  json(res, 200, { ...caseCard(row), mine: row.visit_id === visit.id, ...view, inbox_at: home.post.inbox, token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
 }
 
 // The same letter twice is the same case, however often she drops it on the mat.
@@ -162,7 +162,9 @@ function onePage({ home, visit, res, url, id, n }: Call) {
     return;
   }
   const { name, folder, doc_date, how, pages } = paper;
-  json(res, 200, { name, folder, date: doc_date, how, pages, page: n, text: pagesOf(home.db, id).get(n) ?? '', lines: linesOf(home.db, id, n).map((l) => l.box), picture: existsSync(picture) });
+  const text = pagesOf(home.db, id).get(n) ?? '';
+  const lines = linesOf(home.db, id, n);
+  json(res, 200, { name, folder, date: doc_date, how, pages, page: n, text, lines: lines.map((l) => l.box), says: lines.map((l) => text.slice(l.start, l.end)), picture: existsSync(picture) });
 }
 
 function papers({ home, visit, res }: Call) {

@@ -26,8 +26,8 @@ const pause = (seconds: number, signal?: AbortSignal) =>
 
 // Where the model is and which ones to use is told at start. Without it nothing is asked.
 export function modelFromStart(env: NodeJS.ProcessEnv): Ask | null {
-  const { MODEL_URL, MODEL, SECOND_MODEL, SMALL_MODEL } = env;
-  return MODEL_URL && MODEL ? modelAt(MODEL_URL, { read: MODEL, propose: MODEL, doubt: SECOND_MODEL ?? MODEL, small: SMALL_MODEL ?? MODEL }) : null;
+  const { MODEL_URL, MODEL_NAME, SECOND_READER_MODEL, SMALL_MODEL } = env;
+  return MODEL_URL && MODEL_NAME ? modelAt(MODEL_URL, { read: MODEL_NAME, propose: MODEL_NAME, doubt: SECOND_READER_MODEL ?? MODEL_NAME, small: SMALL_MODEL ?? MODEL_NAME }) : null;
 }
 
 // Gives back what the model really said that day, at the pace it said it. All the checks run again for real.

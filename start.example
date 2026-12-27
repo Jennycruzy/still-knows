@@ -1,0 +1,13 @@
+# What home needs to know when it starts. None of these is a key.
+# Where the database and the papers live
+DATA_DIR=
+PORT=
+# The place that opens old files
+READER_URL=
+# The model, the second reader, and a small one for short jobs
+MODEL_URL=
+MODEL_NAME=
+SECOND_READER_MODEL=
+SMALL_MODEL=
+# Set on a family's own copy only
+FAMILY_MODE=

@@ -1,5 +1,5 @@
 import { ask as call, follow, Refused } from './live.js';
-import { button, h, pencil, sheet } from './sheet.js';
+import { button, coverLines, h, pencil, sheet } from './sheet.js';
 import { BUTTONS, HEADS, LETTERS, SAYS, STAMPS, START, day, step } from './words.js';
 
 const screen = document.getElementById('screen');
@@ -12,7 +12,8 @@ const wait = (ms) => new Promise((ok) => setTimeout(ok, calm.matches ? 0 : ms));
 let here = new AbortController();
 function show(name, ...inside) {
   document.body.dataset.screen = name;
-  screen.replaceChildren(...inside);
+  screen.classList.remove('fresh');
+  screen.replaceChildren(...inside.filter(Boolean));
   scrollTo(0, 0);
 }
 
@@ -106,7 +107,7 @@ async function dig(id, card, signal) {
   });
   await line;
   if (signal.aborted) return;
-  if (!end || end.event === 'verdict') return open(id, true);
+  if (!end || end.event === 'verdict') return open(id, { justNow: true });
   const again = button(BUTTONS.again, () => route(), 'main');
   failed(end.event === 'stopped' ? SAYS.stopped : end.data.words, again);
 }
@@ -153,52 +154,86 @@ async function sideBySide(id, card, justNow, signal) {
 
 // The reply
 
-async function reply(id, card, signal) {
+async function reply(id, card, signal, tell = '') {
   const r = card.reply;
   const byPost = r.how === 'print';
-  const [letter, clipped] = await Promise.all([letterSheet(card.letter), r.attached_pages.length && card.proof ? proofSheet(card.proof, { words: false }) : null]);
+  const toPost = card.state === 'to_print';
+  const [goes] = r.attached_pages;
+  const src = goes && `/api/replies/${r.id}/picture?${goes.covered ?? ''}`;
+  const seeAttached = () => coverLines(ask, { ...card.proof, page: goes.page }, {
+    name: HEADS.attached, hint: SAYS.cover, sorry: SAYS.notCovered, covered: goes.boxes ?? [],
+    keep: (boxes) => ask('PUT', `/api/replies/${r.id}`, { boxes, token: card.token }).then(() => { open(id); return true; }, (e) => e.code === 409 && (open(id, { tell: SAYS.changed }), true)),
+  });
+  const [letter, clipped] = await Promise.all([letterSheet(card.letter), goes && card.proof ? proofSheet({ ...card.proof, src, marks: goes.covered ? [] : card.proof.marks }, { words: false, ...(card.token && { open: BUTTONS.attached, onOpen: seeAttached }) }) : null]);
   if (signal.aborted) return;
   const body = h('div', { class: 'typed', id: 'reply-words' }, r.body.split('\n').filter(Boolean).map((p) => h('p', {}, p)));
-  const note = h('p', { class: 'tell', role: 'status' });
-  const tryIt = async (path, method, sorry, fields) => {
-    note.textContent = '';
-    try {
-      await ask(method, path, fields);
-      open(id);
-    } catch {
-      note.textContent = sorry;
-    }
+  const note = h('p', { class: 'tell', role: 'status' }, tell || (card.late === 'ask_again' ? SAYS.askAgain : ''));
+  // If a change fails the page is drawn again from what the server really has.
+  const change = (method, path, fields, sorry, after) => ask(method, path, fields).then(() => open(id, { justNow: true, after }), (e) => open(id, { tell: e.code === 409 ? SAYS.changed : sorry }));
+  const once = (words, kind, work) => {
+    const b = button(words, async () => { b.disabled = true; await work(); b.disabled = false; }, kind);
+    return b;
   };
-  const yes = byPost ? button(BUTTONS.print, () => print(), 'main') : button(BUTTONS.yes, () => tryIt(`/api/replies/${r.id}/approve`, 'POST', SAYS.notSent, {}), 'main');
-  const change = button(BUTTONS.change, () => {
+  const behind = byPost && src ? h('img', { class: 'behind', src, alt: '' }) : null;
+  const printIt = async () => { await document.querySelector('.behind')?.decode().catch(() => {}); print(); };
+  const sayYes = () => change('POST', `/api/replies/${r.id}/approve`, { token: card.token }, SAYS.notSent, byPost ? printIt : undefined);
+  const newWords = button(BUTTONS.change, () => {
     const box = h('textarea', { class: 'typed', 'aria-label': HEADS.reply, rows: 12 });
     box.value = r.body;
-    const back = () => { box.replaceWith(body); acts.replaceChildren(...usual); change.focus(); };
     body.replaceWith(box);
-    acts.replaceChildren(button(BUTTONS.keep, async () => { await tryIt(`/api/replies/${r.id}`, 'PUT', SAYS.notKept, { body: box.value }); back(); }, 'main'), button(BUTTONS.leave, back));
+    acts.replaceChildren(
+      once(BUTTONS.keep, 'main', () => change('PUT', `/api/replies/${r.id}`, { body: box.value, token: card.token }, SAYS.notKept)),
+      button(BUTTONS.leave, () => { box.replaceWith(body); acts.replaceChildren(...usual); newWords.focus(); }));
     box.focus();
   });
-  const read = button(BUTTONS.read, () => tryIt('/api/speech', 'POST', SAYS.noVoice, { reply_id: r.id }));
-  const usual = [yes, change, read];
+  const read = button(BUTTONS.read, () => ask('POST', '/api/speech', { reply_id: r.id }).catch(() => { note.textContent = SAYS.noVoice; }));
+  const usual = toPost
+    ? [once(BUTTONS.posted, 'main', () => change('POST', `/api/replies/${r.id}/posted`, {}, SAYS.unfinished)), button(BUTTONS.print, printIt)]
+    : card.token ? [once(byPost ? BUTTONS.print : BUTTONS.yes, 'main', sayYes), newWords, read] : [read];
   const acts = h('div', { class: 'acts' }, usual);
-  const paper = h('article', { class: 'reply' }, h('h1', {}, HEADS.reply), h('p', { class: 'to' }, `To: ${byPost ? card.letter.sender : r.send_to}`), body);
-  show('reply', h('div', { class: 'left' }, letter), h('div', { class: 'right' }, h('div', { class: 'clipped' }, h('i', { class: 'clip', 'aria-hidden': 'true' }), clipped, paper), h('p', { class: 'demo' }, byPost ? SAYS.noEmail : SAYS.demo), acts, note, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back)));
+  const to = byPost ? [`To: ${card.letter.sender}`] : [`To: ${r.send_to}`, h('span', {}, SAYS.fromLetter)];
+  const paper = h('article', { class: 'reply' }, h('h1', {}, HEADS.reply), h('p', { class: 'to' }, to), body);
+  const under = toPost ? SAYS.toPost : byPost ? SAYS.noEmail : card.inbox_at ? SAYS.demo : null;
+  show('reply', h('div', { class: 'left' }, letter), h('div', { class: 'right' }, h('div', { class: 'clipped' }, h('i', { class: 'clip', 'aria-hidden': 'true' }), clipped, paper), under ? h('p', { class: 'demo' }, under) : null, note, acts, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back)), behind);
+}
+
+// It has gone, and the inbox it went to is right there
+
+function inTheInbox(mail) {
+  return h('li', {}, h('h3', {}, mail.subject), h('p', { class: 'to' }, day(new Date(mail.at).toISOString())),
+    h('div', { class: 'typed' }, mail.body.split('\n').filter(Boolean).map((p) => h('p', {}, p))),
+    mail.page ? h('img', { src: `/api/replies/${mail.reply_id}/picture`, alt: HEADS.attached }) : null);
+}
+
+function sent(id, card, justNow) {
+  const [head, words] = SAYS[card.late ?? 'sent'];
+  const envelope = h('div', { class: 'post-out', 'aria-hidden': 'true' }, h('div', { class: 'folded' }), h('div', { class: 'env' }, h('p', {}, card.reply.how === 'print' ? card.letter.sender : card.reply.send_to.split(/(?<=@)/).flatMap((part) => [part, h('wbr')])), h('div', { class: 'post' })));
+  const inbox = card.reply.how === 'mail' && card.inbox_at
+    ? h('section', { class: 'inbox' }, h('h2', {}, HEADS.inbox), h('p', { class: 'to' }, card.inbox_at), card.inbox.length ? h('ul', {}, card.inbox.map(inTheInbox)) : h('p', {}, SAYS.emptyInbox)) : null;
+  show('sent',
+    h('section', { class: 'gone' }, envelope, h('h1', { role: 'status' }, head), h('p', { class: 'line' }, words), h('div', { class: 'acts' }, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back), h('a', { class: 'link', href: '#' }, BUTTONS.mat))),
+    inbox);
+  screen.classList.toggle('fresh', justNow && !card.late);
 }
 
 // Finding the way
 
-async function open(id, justNow = false) {
+async function open(id, { justNow = false, tell, after } = {}) {
   const signal = here.signal;
   const wantsReply = /\/reply$/.test(location.hash);
   try {
     const card = await (await ask('GET', `/api/cases/${id}`)).json();
     if (signal.aborted) return;
     if (!card.answer || card.state === 'digging') await dig(id, card, signal);
-    else if (wantsReply && card.reply) await reply(id, card, signal);
+    else if (wantsReply && card.reply && (card.state === 'waiting' || ['late', 'unsure'].includes(card.late))) sent(id, card, justNow);
+    else if (wantsReply && card.reply) await reply(id, card, signal, tell);
     else await sideBySide(id, card, justNow, signal);
-    if (!signal.aborted) screen.focus({ preventScroll: true });
+    if (signal.aborted) return;
+    screen.focus({ preventScroll: true });
+    after?.();
   } catch (e) {
-    if (!signal.aborted) failed(plainWords(e), e.code === 404 ? null : button(BUTTONS.again, () => route(), 'main'));
+    // She may have said yes already, so this must not claim that nothing was sent.
+    if (!signal.aborted) failed(wantsReply && !(e instanceof Refused) ? SAYS.notShown : plainWords(e), e.code === 404 ? null : button(BUTTONS.again, () => route(), 'main'));
   }
 }
 
