@@ -77,7 +77,7 @@ test('a yes sends one mail, to the test inbox, with the one page', async () => {
   assert.match(box[0].from, /^walter\+[0-9a-f]{16}@/);
   assert.deepEqual(box[0].picture!.bytes, readFileSync(attachedPicture(db, dataDir, visit, proof)!));
   assert.ok(replyOf(db, reply, visit)!.posted_at);
-  assert.equal(db.prepare("SELECT count(*) AS n FROM messages WHERE case_id = ? AND direction = 'out' AND remote_id = 'mail-1'").get(case_id)!.n, 1);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM messages WHERE case_id = ? AND direction = 'out' AND remote_id LIKE 'mail-%-1'").get(case_id)!.n, 1);
 });
 
 test('one-page-only: two pages can never go', () => {

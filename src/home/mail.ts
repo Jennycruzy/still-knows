@@ -1,5 +1,5 @@
 import { config } from '../config.ts';
-import type { Came, Mailer } from '../connectors/agentmail.ts';
+import { mailerAt, type Came, type Mailer } from '../connectors/agentmail.ts';
 import type { Ask } from '../connectors/model.ts';
 import { getCase, moveCase, moves, type By, type CaseRow } from './cases.ts';
 import { inOneGo, logLine, type Db } from './db.ts';
@@ -14,6 +14,10 @@ import { companyCleared, theirQuote } from './run.ts';
 export type Class = 'answered' | 'refused' | 'stalling' | 'automatic';
 export type MailroomOptions = { db: Db; dataDir: string; mailer: Mailer | null; ask: Ask };
 export type Mailroom = ReturnType<typeof startMailroom>;
+
+// Our inbox, and the pretend company's, which only the public page has.
+export const mailFromStart = ({ MAIL_URL, MAIL_INBOX, COMPANY_INBOX }: NodeJS.ProcessEnv): Mailer | null =>
+  (MAIL_URL && MAIL_INBOX ? mailerAt(MAIL_URL, MAIL_INBOX, COMPANY_INBOX ? [COMPANY_INBOX] : []) : null);
 
 const addressIn = (from: string) => (/<([^<>]+)>\s*$/.exec(from)?.[1] ?? from).trim().toLowerCase();
 
@@ -90,10 +94,13 @@ export function startMailroom({ db, dataDir, mailer, ask }: MailroomOptions) {
   async function pollNow(only: number | null, by: By): Promise<number> {
     const rows = owned(only);
     if (!mailer || !rows.length) return 0;
+    // Some answer to the inbox and drop the plus part. Then the mail they are answering says which case it is.
+    const byMail = db.prepare("SELECT case_id FROM messages WHERE direction = 'out' AND remote_id = ?");
     const byAddress = new Map(rows.map((r) => [r.case_address!.toLowerCase(), r]));
     let count = 0;
     for (const mail of (await mailer.came(Math.min(...rows.map((r) => r.opened)))).sort((a, b) => a.received - b.received)) {
-      const row = mail.to.map((to) => byAddress.get(addressIn(to))).find((r) => r !== undefined);
+      const row = mail.to.map((to) => byAddress.get(addressIn(to))).find((r) => r !== undefined)
+        ?? mail.answers?.map((id) => rows.find((r) => r.id === (byMail.get(id) as { case_id: number } | undefined)?.case_id)).find((r) => r !== undefined);
       if (!row || !getCase(db, row.id, row.visit_id)) continue;
       // Written down first. If reading it fails, it is read the next time we look.
       db.prepare("INSERT OR IGNORE INTO messages(case_id, direction, remote_id, sender, received, body) VALUES (?,'in',?,?,?,?)").run(row.id, mail.id, addressIn(mail.from), mail.received, mail.body.replace(/\r\n?/g, '\n').trim());

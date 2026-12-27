@@ -10,14 +10,15 @@ import { hashOf, onePageOnly, replyOf, saveDraft, subjectOf, type ReplyRow } fro
 
 // The only file that sends mail. It needs her yes to these very words, and on the public page it can write to one place only.
 
+// Where the pretend company reads its mail when no other inbox is named at the start.
 export const TEST_INBOX = 'company@still-knows.example';
 
 export class NotAllowed extends WrongState {}
 
-export type PostOptions = { db: Db; dataDir: string; mailer: Mailer | null; family?: boolean };
+export type PostOptions = { db: Db; dataDir: string; mailer: Mailer | null; family?: boolean; company?: string };
 export type Post = ReturnType<typeof startPost>;
 
-export function startPost({ db, dataDir, mailer, family = false }: PostOptions) {
+export function startPost({ db, dataDir, mailer, family = false, company = TEST_INBOX }: PostOptions) {
   const going = new Map<number, Promise<void>>();
 
   function refuse(why: string, case_id: number | null = null): never {
@@ -27,7 +28,7 @@ export function startPost({ db, dataDir, mailer, family = false }: PostOptions) 
 
   // Every mail goes through here. The lock is looked at last, right before the mail is handed over.
   async function carry(mail: Mail, case_id: number | null = null): Promise<string> {
-    if (!family && mail.to !== TEST_INBOX) refuse('an outside address', case_id);
+    if (!family && mail.to !== company) refuse('an outside address', case_id);
     if (!mailer) throw new NotTaken('no mailer');
     return (await mailer.send(mail)).id;
   }
@@ -59,7 +60,7 @@ export function startPost({ db, dataDir, mailer, family = false }: PostOptions) 
     const path = page && attachedPicture(db, dataDir, reply.visit_id, page);
     if (page && !(path && existsSync(path))) return void logLine(db, { case_id: reply.case_id, kind: 'late', text: 'reply not sent yet: the page to attach is not ready', public: true });
     const mail: Mail = {
-      from: addressOf(reply.case_id), to: family ? reply.send_to! : TEST_INBOX, subject: subjectOf(reply.account), body: reply.body,
+      from: addressOf(reply.case_id), to: family ? reply.send_to! : company, subject: subjectOf(reply.account), body: reply.body,
       picture: path ? { name: 'copy.png', bytes: readFileSync(path) } : null,
     };
     // Written first, so a mail that may have gone is never sent again by itself.
@@ -100,7 +101,7 @@ export function startPost({ db, dataDir, mailer, family = false }: PostOptions) 
 
   const post = {
     // Where everything goes on the public page. A family's own copy has no such place.
-    inbox: family ? null : TEST_INBOX,
+    inbox: family ? null : company,
     carry,
     send,
 

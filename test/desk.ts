@@ -96,7 +96,9 @@ export async function wholeHouse() {
 }
 
 // Mail that lands in a list. `next` makes the next one go wrong: turned away, or taken and then the line drops, or lost with no word.
+let offices = 0;
 export function madeUpMail() {
+  const office = ++offices;
   const box: Mail[] = [];
   const letters: Came[] = [];
   const how: { next: 'turned away' | 'line drops' | 'lost' | null; listing: boolean } = { next: null, listing: true };
@@ -109,11 +111,11 @@ export function madeUpMail() {
       if (next === 'turned away') throw new NotTaken('busy');
       if (next !== 'lost') box.push(mail);
       if (next) throw new Error('the line dropped');
-      return { id: `mail-${box.length}` };
+      return { id: `mail-${office}-${box.length}` };
     },
     async sent(from) {
       if (!how.listing) throw new Error('no list');
-      return box.map((m, i) => ({ id: `mail-${i + 1}`, ...m })).filter((m) => m.from === from);
+      return box.map((m, i) => ({ id: `mail-${office}-${i + 1}`, ...m })).filter((m) => m.from === from);
     },
     async came(since) {
       if (!how.listing) throw new Error('no list');

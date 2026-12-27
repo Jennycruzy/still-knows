@@ -43,6 +43,15 @@ test('plus-address-match: a message reaches the case it was written to and no ot
   assert.deepEqual([a.now().state, b.now().state, a.messages().length, b.messages().length], ['closed', 'waiting', 1, 0]);
 });
 
+test('an answer sent to the inbox itself finds its case by the mail it answers', async () => {
+  const mail = madeUpMail();
+  const [a, b] = [await sent(companyModel, mail), await sent(companyModel, mail)];
+  const { remote_id } = db.prepare("SELECT remote_id FROM messages WHERE case_id = ? AND direction = 'out'").get(b.case_id) as { remote_id: string };
+  mail.write('walter@still-knows.example', MISTAKE, { answers: ['nobody-knows-this', remote_id] });
+  await a.room.poll();
+  assert.deepEqual([a.now().state, b.now().state], ['waiting', 'closed']);
+});
+
 test('reply-classes: cleared closes it, a no needs her, anything else changes nothing', async () => {
   for (const [body, said, state] of [[MISTAKE, 'answered', 'closed'], [STILL, 'refused', 'needs_you'], [LOOKING, 'stalling', 'waiting']] as const) {
     const s = await sent();

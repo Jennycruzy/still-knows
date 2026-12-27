@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { config } from '../config.ts';
 import { startAwake } from './awake.ts';
@@ -5,6 +6,8 @@ import { moveCase } from './cases.ts';
 import { openDb, type Db } from './db.ts';
 import { modelFromStart, startDigs } from './digs.ts';
 import { startDoor } from './door.ts';
+import { mailDoor } from './hook.ts';
+import { mailFromStart, startMailroom } from './mail.ts';
 import { boxFromStart, startFamilyCopy } from './familycopy.ts';
 import { readWaiting, shelveFamily } from './intake.ts';
 import { clearSpaces, MeaningAway, meaningFromStart, placeNew } from './meaning.ts';
@@ -69,9 +72,20 @@ if (import.meta.main) {
   };
   if (READER_URL) readAll();
 
-  const digs = startDigs({ db, dataDir, ask: modelFromStart(process.env), meaning });
-  const post = startPost({ db, dataDir, mailer: null, family: process.env.FAMILY_MODE !== undefined });
-  post.settle().catch((e) => console.error(e));
+  const ask = modelFromStart(process.env);
+  const digs = startDigs({ db, dataDir, ask, meaning });
+  const mailer = mailFromStart(process.env);
+  const post = startPost({ db, dataDir, mailer, family: process.env.FAMILY_MODE !== undefined, company: process.env.COMPANY_INBOX });
+  const room = mailer && ask && startMailroom({ db, dataDir, mailer, ask });
+  // Mail that came while the machine slept is read as soon as it is up, whether or not anyone knocked.
+  const readMail = () => void awake(async () => {
+    await post.settle();
+    const count = await room?.poll();
+    if (count) console.log(`read ${count} mails`);
+  }).catch((e) => console.error('the mail cannot be looked at now:', (e as Error).message));
+  if (mailer) readMail();
+  const { MAIL_SECRET_FILE, MAIL_DOOR_PORT } = process.env;
+  if (mailer && MAIL_SECRET_FILE && MAIL_DOOR_PORT) mailDoor(() => (existsSync(MAIL_SECRET_FILE) ? readFileSync(MAIL_SECRET_FILE, 'utf8').trim() : null), readMail).listen(Number(MAIL_DOOR_PORT));
 
   const box = boxFromStart(process.env);
   const door = box && READER_URL ? startDoor({ db, copy: startFamilyCopy({ db, dataDir, box }), digs, read: readAll }) : null;

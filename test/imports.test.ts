@@ -52,6 +52,7 @@ const BANS: [file: string, never: string[], except: string[], deep: boolean][] =
   ['src/home/events.ts', [CONNECTORS], [], false],
   ['src/home/digs.ts', [APPROVE, CONNECTORS, ...home('agent', 'send', 'routes')], [MODEL], false],
   ['src/home/view.ts', [APPROVE, CONNECTORS, ...home('agent', 'send', 'run')], [], false],
+  ['src/home/hook.ts', ['src/'], ['src/config.ts'], false],
   ['src/home/awake.ts', ['src/', 'node:child_process'], ['src/config.ts'], false],
   ['src/home/door.ts', [APPROVE, CONNECTORS, ...home('agent', 'decide', 'run', 'send', 'mail', 'routes')], [], false],
   ['src/home/familycopy.ts', [APPROVE, CONNECTORS, ...home('agent', 'run', 'run_set', 'digs', 'decide', 'send', 'mail', 'routes')], [BOX], true],
