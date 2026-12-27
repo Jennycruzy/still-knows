@@ -151,6 +151,7 @@ export const SAYS = {
   walters: (n) => `Walter's ${n} papers are kept apart from yours. Your letters are never looked up in his.`,
   limits: (files, mb) => `Up to ${files} files for one visit, ${mb} MB each.`,
   opening: (n) => `Opening them. Still to go: ${papers(n)}.`,
+  allOpened: 'All of them have been looked at.',
   adding: (n, all) => `Adding ${n} of ${all}.`,
   added: (n) => (n ? `${papers(n)} added.`.replace(/^./, (c) => c.toUpperCase()) : 'Nothing new to add.'),
   locked: "Locked. We don't break passwords.",

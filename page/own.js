@@ -126,13 +126,17 @@ export async function hisPapers({ show, failed, plainWords, signal, toMat, again
   const lists = h('div', {});
   const refused = [];
   let busy = false;
+  let opening = false;
 
   function draw(now) {
     has = now;
     hold(now);
     count.textContent = now.mine ? SAYS.mine(now.ready) : SAYS.empty;
     lists.replaceChildren(...[names(SAYS.locked, now.locked), names(SAYS.unopened, now.unopened), names(SAYS.refused, refused)].filter(Boolean));
-    if (now.waiting && !busy) tell.textContent = SAYS.opening(now.waiting);
+    if (busy) return;
+    if (now.waiting) tell.textContent = SAYS.opening(now.waiting);
+    else if (opening) tell.textContent = SAYS.allOpened;
+    opening = now.waiting > 0;
   }
   // Each file is opened on another machine, which is wiped before the next. So it goes one at a time, and she sees how far it is.
   let watching = false;

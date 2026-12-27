@@ -46,7 +46,10 @@ if (house) {
     db, dataDir, post, room, speech: null, blackOut: plainBlackOut, day: { db, dataDir, ask, post, room }, pageDir: join(import.meta.dirname, '../page'),
     company: startCompany({ db, mailer: mail.mailer, inbox: 'company@still-knows.example' }),
     digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 60 } }),
-    read: () => (reading = reading.then(() => readWaiting(db, dataDir, takesWords))),
+    read: () => (reading = reading.then(() => readWaiting(db, dataDir, async (bytes, name) => {
+      if (/slow/.test(name)) await new Promise((ok) => setTimeout(ok, 3000));
+      return takesWords(bytes, name);
+    }))),
     unzip: async (bytes) => {
       try {
         return { files: unzip(bytes, { files: config.zip_files, bytes: config.zip_unpacked_mb * 1e6 }) };
@@ -194,6 +197,17 @@ test('everything it did is there to read, checks alone too, with nothing private
   await page.waitForSelector('text=Show everything');
   assert.equal(await page.locator('.did li:not(.did-check)').count(), 0);
   assert.equal(await over(page), 0);
+  assert.deepEqual(errors, []);
+  await done();
+});
+
+test('she sees how many papers are left to open, and the line changes when none are', { skip }, async () => {
+  const { page, errors, done } = await visit();
+  await page.goto(`${url}#papers`);
+  await choose(page, 'Add some files', put('slow card.txt', 'Walter Pruett\n4 May 2012\nThe slow card.'));
+  await page.waitForSelector('text=Still to go: one paper.');
+  await page.waitForSelector('text=All of them have been looked at.');
+  assert.doesNotMatch(await page.innerText('main'), /Still to go/);
   assert.deepEqual(errors, []);
   await done();
 });
