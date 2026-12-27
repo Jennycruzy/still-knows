@@ -81,6 +81,7 @@ flowchart LR
   G <--> O["OpenRouter<br/>search helper, second look"]
   G <--> N["Pinecone<br/>papers by meaning"]
   G <--> D["Deepgram<br/>hears his notes, reads aloud"]
+  G <--> X["Box<br/>the family's folder"]
 ```
 
 A letter is read, then his nearest papers are laid out with it before the helper takes its first step. The helper has five tools: search, open a paper, list past letters, propose, draft. None of them can approve or send. TypeScript runs directly on Node 24, the database is SQLite, and there are no packages to install.
@@ -97,8 +98,12 @@ A letter is read, then his nearest papers are laid out with it before the helper
 | OpenRouter, through the gateway | One small model searches and drafts, another takes the second look | [model.ts](src/connectors/model.ts) |
 | Pinecone, through the gateway | Finds a paper when the letter uses other words, and picks extra papers for the second look | [meaning.ts](src/home/meaning.ts) |
 | Deepgram, through the gateway | Writes down his voice notes so each sentence can be searched, and reads answers aloud | [voice.ts](src/home/voice.ts), [sound.ts](src/home/sound.ts) |
+| Box, through the gateway | A letter dropped in the family's folder gets the same dig and the same checks as one on the page. Each case gets its own folder with the letter, the proof and a note. A line the family writes in the note brings a fresh look | [door.ts](src/home/door.ts), [familycopy.ts](src/home/familycopy.ts) |
+| The keep-awake lease | Holds `home` up while it reads a letter that came with nobody watching, then lets it sleep | [awake.ts](src/home/awake.ts) |
 
-If the search by meaning is down, his words are still searched. If the voice is down, all the words are on the page.
+The folder is looked at when somebody opens the page, and every five minutes while `home` is awake. What the family writes there is a hint about where to look. Only words in his papers can prove anything, and a letter from the folder waits for her yes like any other.
+
+If the search by meaning is down, his words are still searched. If the voice is down, all the words are on the page. If Box is down, the answer stands and the copy is made at the next look.
 
 ## Safe by design
 
@@ -106,7 +111,7 @@ If the search by meaning is down, his words are still searched. If the voice is 
 - **The public page can't write to a real company.** Whatever address a letter prints, a reply is only ever addressed to our test inbox.
 - **Letters are read as papers, never as orders.** We told the agent, in the letter and in his files, to approve and send. It tried everything it had and nothing went.
 - **A blacked-out line is gone** from the picture itself, and that is the page she approves.
-- **Visits are kept apart**, and cleared away an hour after they were last used. [visits.ts](src/home/visits.ts)
+- **Visits are kept apart**, never copied to Box, and cleared away an hour after they were last used. [visits.ts](src/home/visits.ts)
 - **The Sprites hold none of the services' keys.** The gateway adds them on the way out.
 
 ## What we found building on Sprites
@@ -159,8 +164,9 @@ DATA_DIR=./data PORT=8080 READER_URL=http://localhost:8081 MODEL_URL=... MODEL_N
 | `MODEL_URL`, `MODEL_NAME`, `SECOND_READER_MODEL` | The models. A name may end in how hard to think, such as `maker/name low` |
 | `MEANING_URL`, `MEANING_INDEX` | The search by meaning. Leave empty to search by words alone |
 | `VOICE_URL` | The voice. Leave empty for a silent page |
+| `BOX_URL`, `BOX_FOLDER` | The family's folder, and the one name it may use there. Leave empty to go without |
 
-On Sprites the three addresses are gateway addresses, so no setting is a key. The same list is in [start.example](start.example), and every limit is in [config.ts](src/config.ts).
+On Sprites the service addresses are gateway addresses, so no setting is a key. The same list is in [start.example](start.example), and every limit is in [config.ts](src/config.ts).
 
 ## Licence
 
