@@ -53,17 +53,6 @@ export function openCase(db: Db, archiveId: string, visitId: string): number {
   return Number(db.prepare('INSERT INTO cases(archive_id, visit_id, opened) VALUES (?, ?, ?)').run(archiveId, visitId, Date.now()).lastInsertRowid);
 }
 
-// A letter that has been read gets a case, whichever way it came. The same letter twice is the same case.
-export function openLetter(db: Db, paper_id: number, visitId: string): { case_id: number; again: boolean } {
-  return inOneGo(db, () => {
-    const had = db.prepare('SELECT case_id FROM letters WHERE paper_id = ? AND visit_id = ?').get(paper_id, visitId) as { case_id: number } | undefined;
-    if (had) return { case_id: had.case_id, again: true };
-    const case_id = openCase(db, FAMILY, visitId);
-    db.prepare('INSERT INTO letters(case_id, visit_id, paper_id, received) VALUES (?,?,?,?)').run(case_id, visitId, paper_id, Date.now());
-    return { case_id, again: false };
-  });
-}
-
 // The only place a case changes state. Every move names the visit, so a wrong id changes nothing.
 export function moveCase(db: Db, id: number, visitId: string, move: Move, by: By, result?: { answer: Answer; reason: Reason | null; proposal_id: number }): CaseState {
   return inOneGo(db, () => {

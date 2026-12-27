@@ -4,7 +4,8 @@ import { config } from '../config.ts';
 // The only file that talks to AgentMail. It holds no key: the connector adds one on the way out.
 // It writes from the inboxes it is given, and reads the first of them. It cannot name another.
 
-export type Mail = { from: string; to: string; subject: string; body: string; picture: { name: string; bytes: Buffer } | null };
+// `answers` is the mail it is written under. `turn` tells apart two mails with the very same words.
+export type Mail = { from: string; to: string; subject: string; body: string; picture: { name: string; bytes: Buffer } | null; answers?: string | null; turn?: number };
 export type Sent = { id: string; to: string; body: string };
 // `answers` holds the mails this one says it is an answer to.
 export type Came = { id: string; from: string; to: string[]; received: number; headers: Record<string, string>; body: string; answers?: string[] };
@@ -65,12 +66,12 @@ export function mailerAt(base: string, inbox: string, others: string[] = []): Ma
       const from = withoutPlus(mail.from);
       if (!ours.includes(from)) throw new NotTaken('that is not an inbox of ours');
       const body = JSON.stringify({
-        to: [mail.to], subject: mail.subject, text: mail.body, ...(mail.from === from ? {} : { reply_to: [mail.from] }),
+        to: [mail.to], ...(mail.answers ? {} : { subject: mail.subject }), text: mail.body, ...(mail.from === from ? {} : { reply_to: [mail.from] }),
         ...(mail.picture ? { attachments: [{ filename: mail.picture.name, content_type: 'image/png', content: mail.picture.bytes.toString('base64') }] } : {}),
       });
       // The same mail always has the same name, so if it is asked for twice within a day it still goes once.
-      const headers = { 'content-type': 'application/json', 'idempotency-key': createHash('sha256').update(`${from}\n${body}`).digest('hex') };
-      const res = await fetch(`${at(from)}/send`, { method: 'POST', headers, body, redirect: 'manual', signal: wait() }).catch((e) => {
+      const headers = { 'content-type': 'application/json', 'idempotency-key': createHash('sha256').update([from, mail.answers, mail.turn, body].filter((x) => x !== undefined && x !== null).join('\n')).digest('hex') };
+      const res = await fetch(`${at(from)}/${mail.answers ? `${encodeURIComponent(mail.answers)}/reply` : 'send'}`, { method: 'POST', headers, body, redirect: 'manual', signal: wait() }).catch((e) => {
         throw new (['ECONNREFUSED', 'ENOTFOUND'].includes(e?.cause?.code) ? NotTaken : MailAway)('the mail cannot be reached');
       });
       const said: any = await res.json().catch(() => null);

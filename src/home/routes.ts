@@ -3,19 +3,26 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { join } from 'node:path';
 import { giveToken, goodToken, sayYes } from '../approve/approve.ts';
 import { config } from '../config.ts';
-import { getCase, listCases, moveCase, openLetter, seeCase, WrongState, type CaseRow } from './cases.ts';
+import { getCase, listCases, moveCase, seeCase, WrongState, type CaseRow } from './cases.ts';
 import { FAMILY, logLine, type Db } from './db.ts';
+import { runDay, type Day } from './daily.ts';
 import type { Digs } from './digs.ts';
 import { attachedPicture, handSample, keepCovered, pictureOf, SAMPLES, soundOf, type SampleId } from './intake.ts';
+import { joinCases, mightBelong, openLetter, toRead } from './repeats.ts';
+import { PLAYS, type Company, type PlayId } from './play_company.ts';
 import type { BlackOut } from './reader_client.ts';
 import { changeReply, isOpen, replyOf, type Page, type ReplyRow } from './replies.ts';
 import { pagesOf, type PaperRow } from './search.ts';
 import type { Post } from './send.ts';
 import { SaidEnough, type Speech } from './sound.ts';
-import { caseView, linesOf } from './view.ts';
+import { caseView, inThePile, linesOf } from './view.ts';
 import { deleteVisit, findVisit, forgetCookie, startVisit, type Visit } from './visits.ts';
 
-export type Home = { db: Db; dataDir: string; pageDir: string; digs: Digs; post: Post; speech: Speech | null; blackOut: BlackOut | null; cameIn?: () => void };
+export type Home = {
+  db: Db; dataDir: string; pageDir: string; digs: Digs; post: Post; speech: Speech | null; blackOut: BlackOut | null; cameIn?: () => void;
+  day?: Day | null; // the daily job, which a visitor may run early for one letter
+  company?: Company | null; // the pretend company, on the public page only
+};
 
 type Call = { home: Home; visit: Visit; req: IncomingMessage; res: ServerResponse; url: URL; id: number; n: number };
 
@@ -43,14 +50,26 @@ function json(res: ServerResponse, code: number, body: unknown) {
 const caseCard = ({ id, company, state, answer, reason, opened, closed }: CaseRow) => ({ id, company, state, answer, reason, opened, closed });
 
 function pile({ home, visit, res }: Call) {
-  json(res, 200, { cases: listCases(home.db, visit.id).map(caseCard), lasting: listCases(home.db, FAMILY).map(caseCard) });
+  const card = (row: CaseRow) => ({ ...caseCard(row), ...inThePile(home.db, row), to_read: toRead(home.db, row) });
+  json(res, 200, { cases: listCases(home.db, visit.id).map(card), lasting: listCases(home.db, FAMILY).map(card) });
 }
 
-function oneCase({ home, visit, res, id }: Call) {
+const wait = (seconds: number) => new Promise<void>((ok) => void setTimeout(ok, seconds * 1000).unref());
+
+// What a visitor may do in the company's place, and whether the daily job can be tried early.
+function playing({ company, day, post }: Home, row: CaseRow, visit: Visit) {
+  const mine = row.visit_id === visit.id;
+  return { plays: (mine && company?.plays(row)) || [], later: mine && !!day && !!post.inbox && row.state === 'waiting' };
+}
+
+async function oneCase({ home, visit, res, id }: Call) {
+  const before = seeCase(home.db, id, visit.id);
+  if (!before) throw new Refused(404);
+  if (home.day && before.visit_id === visit.id && before.case_address && before.state !== 'closed') await Promise.race([home.day.room.pageOpen(id), wait(config.mail_page_wait_seconds)]);
   const row = seeCase(home.db, id, visit.id);
   if (!row) throw new Refused(404);
   const view = caseView(home.db, row);
-  json(res, 200, { ...caseCard(row), mine: row.visit_id === visit.id, ...view, inbox_at: home.post.inbox, token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
+  json(res, 200, { ...caseCard(row), mine: row.visit_id === visit.id, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read: toRead(home.db, row), might_belong: mightBelong(home.db, row), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
 }
 
 // The same letter twice is the same case, however often she drops it on the mat.
@@ -62,7 +81,8 @@ async function letterCame({ home, visit, req, res }: Call) {
   const had = home.db.prepare('SELECT case_id FROM letters WHERE paper_id = ? AND visit_id = ?').get(paper.id, visit.id) as { case_id: number } | undefined;
   if (had) return json(res, 200, { case_id: had.case_id, again: true, state: getCase(home.db, had.case_id, visit.id)!.state });
   if (!home.digs.canStart(sample as SampleId)) throw new Refused(503, 'resting');
-  json(res, 200, { ...openLetter(home.db, paper.id, visit.id), state: 'new' });
+  const { case_id, again } = openLetter(home.db, paper.id, visit.id);
+  json(res, 200, { case_id, again, state: getCase(home.db, case_id, visit.id)!.state });
 }
 
 async function watchDig({ home, visit, req, res, id }: Call) {
@@ -82,6 +102,37 @@ function stopDig(call: Call) {
 function dealtWith(call: Call) {
   ownCase(call);
   json(call.res, 200, { state: moveCase(call.home.db, call.id, call.visit.id, 'dealt_with', 'her') });
+}
+
+// Two letters about one matter. She says so, and the later one goes on the earlier case.
+async function putTogether(call: Call) {
+  const { home, visit, req, res, id } = call;
+  ownCase(call);
+  const { case_id, ...more } = await bodyOf(req);
+  if (!Number.isSafeInteger(case_id) || Object.keys(more).length) throw new Refused(400);
+  if (!getCase(home.db, case_id as number, visit.id)) throw new Refused(404);
+  json(res, 200, { case_id: joinCases(home.db, id, case_id as number, visit.id) });
+}
+
+// A visitor plays the company. Only three things can be asked for, and none of them is a sentence.
+async function playCompany(call: Call) {
+  const { home, visit, req, res, id } = call;
+  ownCase(call);
+  const { what, ...more } = await bodyOf(req);
+  if (!PLAYS.includes(what as PlayId) || Object.keys(more).length) throw new Refused(400);
+  if (!home.company) throw new Refused(409);
+  await home.company.play(id, visit.id, what as PlayId);
+  if (what !== 'ignore') home.day?.room.expect(id);
+  json(res, 200, { state: ownCase(call).state, played: what });
+}
+
+// The real daily job, run early for this one letter with its clock moved on.
+async function twoWeeksLater(call: Call) {
+  const { home, visit, res, id } = call;
+  ownCase(call);
+  if (!home.day || !home.post.inbox) throw new Refused(409);
+  const { job, early } = await runDay(home.day, { case_id: id, visit_id: visit.id });
+  json(res, 200, { job, early, state: ownCase(call).state });
 }
 
 function ownReply({ home, visit, id }: Call): ReplyRow {
@@ -231,6 +282,9 @@ const ROUTES: [method: string, path: RegExp, run: (call: Call) => void | Promise
   ['GET', /^\/api\/cases\/(\d{1,12})\/events$/, watchDig],
   ['POST', /^\/api\/cases\/(\d{1,12})\/stop$/, stopDig],
   ['POST', /^\/api\/cases\/(\d{1,12})\/dealt$/, dealtWith],
+  ['POST', /^\/api\/cases\/(\d{1,12})\/join$/, putTogether],
+  ['POST', /^\/api\/cases\/(\d{1,12})\/company$/, playCompany],
+  ['POST', /^\/api\/cases\/(\d{1,12})\/later$/, twoWeeksLater],
   ['PUT', /^\/api\/replies\/(\d{1,12})$/, changeWords],
   ['POST', /^\/api\/replies\/(\d{1,12})\/approve$/, saidYes],
   ['POST', /^\/api\/replies\/(\d{1,12})\/posted$/, postedIt],

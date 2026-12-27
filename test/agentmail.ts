@@ -35,14 +35,14 @@ export function madeUpAgentMail(...inboxes: string[]) {
     const say = (status: number, body: unknown) => void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     const [, inbox, rest] = /^\/v0\/inboxes\/([^/]+)\/messages(\/.*)?$/.exec(decodeURIComponent(url.pathname)) ?? [];
     if (!inbox || !inboxes.includes(inbox)) return say(403, { error: 'endpoint not allowed' });
-    if (req.method === 'POST' && rest === '/send') {
+    if (req.method === 'POST' && (rest === '/send' || rest?.endsWith('/reply'))) {
       if (how.next) {
         const status = how.next;
         how.next = null;
         return say(status, {});
       }
       const name = String(req.headers['idempotency-key']);
-      if (!names.has(name)) names.set(name, carry(inbox, JSON.parse(Buffer.concat(parts).toString())));
+      if (!names.has(name)) names.set(name, carry(inbox, { ...(rest === '/send' ? {} : { in_reply_to: rest.slice(1, -'/reply'.length) }), ...JSON.parse(Buffer.concat(parts).toString()) }));
       if (how.cut) {
         how.cut = false;
         return void req.socket.destroy();

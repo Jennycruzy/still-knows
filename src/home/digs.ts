@@ -2,9 +2,10 @@ import type { ServerResponse } from 'node:http';
 import { config } from '../config.ts';
 import { modelAt, ModelFailed, type Ask, type Question, type Said } from '../connectors/model.ts';
 import { getCase, moveCase, WrongState } from './cases.ts';
-import { logLine, type Db } from './db.ts';
+import type { Db } from './db.ts';
 import { LAST, latestTry, startSteps, stepsSince, tell } from './events.ts';
 import { bytesOf, SAMPLES, unchanged, type SampleId } from './intake.ts';
+import { noteSpent, spentToday } from './money.ts';
 import { CUT_SHORT, runLetter, usualLimits, type Limits, type Run } from './run.ts';
 import type { PaperRow } from './search.ts';
 
@@ -63,20 +64,13 @@ export function startDigs(o: DigsOptions) {
     return row ? { ...row, said: JSON.parse(row.said) } : undefined;
   };
 
-  // Kept without a case, so that clearing a visit away never hands its money back.
-  function spentToday(own: boolean): number {
-    const midnight = new Date().setUTCHours(0, 0, 0, 0);
-    const rows = db.prepare("SELECT text FROM log WHERE kind = 'spent' AND at >= ?").all(midnight) as { text: string }[];
-    return rows.map((r) => JSON.parse(r.text) as { cost: number; own: boolean }).reduce((sum, r) => sum + (own && !r.own ? 0 : r.cost), 0);
-  }
-
   // Letters being worked on count as if they will cost the most they may.
   function resting(own: boolean, but?: Dig): boolean {
     const most = limits().spend;
     if (!ask || most <= 0) return true;
     const held = running().filter((d) => d !== but && !d.recorded && (!own || !sampleOf(d.case_id))).length * most;
     const over = (spent: number, cap: number) => spent + held + most > cap + 1e-9;
-    return over(spentToday(false), day) || (own && over(spentToday(true), day * (1 - config.sample_share_of_day)));
+    return over(spentToday(db), day) || (own && over(spentToday(db, true), day * (1 - config.sample_share_of_day)));
   }
 
   const canStart = (sample: SampleId | null) => !resting(!sample) || !!recordingOf(sample);
@@ -145,7 +139,7 @@ export function startDigs(o: DigsOptions) {
         unchanged: (p) => unchanged(dataDir, p),
       });
       if (!dig.recorded) {
-        logLine(db, { kind: 'spent', text: JSON.stringify({ cost: out.cost, own: !sample }), public: false });
+        noteSpent(db, out.cost, !sample);
         // Only a run that began with the letter itself is whole enough to play back.
         if (sample && out.state === 'judged' && said[0]?.job === 'read') db.prepare('INSERT OR REPLACE INTO recordings(sample, run_at, case_id, said) VALUES (?,?,?,?)').run(sample, Date.now(), case_id, JSON.stringify(said));
       }

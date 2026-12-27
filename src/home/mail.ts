@@ -36,13 +36,15 @@ type Heard = { said: Class; quote: string | null };
 
 export function startMailroom({ db, dataDir, mailer, ask }: MailroomOptions) {
   const looked = new Map<number, number>();
+  const expecting = new Map<number, number>();
   let going: Promise<unknown> = Promise.resolve();
 
   // Nothing broken that a model says can come out as anything but "they did not answer".
   async function hear(row: CaseRow, m: MessageRow, paper_id: number): Promise<Heard> {
     const nothing: Heard = { said: 'stalling', quote: null };
     if (m.body.length > config.message_max_chars) return nothing;
-    const letter = db.prepare('SELECT amount, period_start, period_end FROM letters WHERE case_id = ? ORDER BY id DESC LIMIT 1').get(row.id) as { amount: string | null; period_start: string | null; period_end: string | null } | undefined;
+    // The letter we wrote about, which need not be the last one that came.
+    const letter = db.prepare('SELECT l.amount, l.period_start, l.period_end FROM letters l JOIN proposals p ON p.letter_id = l.id WHERE l.case_id = ? ORDER BY p.id DESC LIMIT 1').get(row.id) as { amount: string | null; period_start: string | null; period_end: string | null } | undefined;
     const cents = letter?.amount ? moneyIn(`$${letter.amount}`)[0] : undefined;
     const prompt = fill(CLASS_MESSAGE, {
       amount: cents === undefined ? 'their charge' : asMoney(cents), account: row.account ?? '(no number)',
@@ -130,10 +132,12 @@ export function startMailroom({ db, dataDir, mailer, ask }: MailroomOptions) {
 
     // While her page is open we look now and then. If the mail cannot be reached she sees nothing of it.
     async pageOpen(case_id: number, now = Date.now()) {
-      if (now - (looked.get(case_id) ?? 0) < config.mail_poll_seconds_open_page * 1000) return;
+      const gap = now < (expecting.get(case_id) ?? 0) ? config.mail_poll_seconds_expecting : config.mail_poll_seconds_open_page;
+      if (now - (looked.get(case_id) ?? 0) < gap * 1000) return;
       looked.set(case_id, now);
       await poll(case_id).catch(() => logLine(db, { kind: 'late', text: 'could not look for replies', public: false }));
     },
-    lookSoon: (case_id: number) => void looked.delete(case_id),
+    // Something is on its way, so we look more often for a minute.
+    expect: (case_id: number, now = Date.now()) => void expecting.set(case_id, now + config.mail_expecting_seconds * 1000),
   };
 }

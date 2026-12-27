@@ -216,6 +216,10 @@ const MIGRATIONS = [
     PRIMARY KEY (box_file_id, sha1)
   ) STRICT;
   `,
+  `
+  ALTER TABLE replies ADD COLUMN posted_shift_days INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE jobs ADD COLUMN case_id INTEGER REFERENCES cases(id) ON DELETE CASCADE;
+  `,
 ];
 
 export function openDb(dataDir: string): Db {

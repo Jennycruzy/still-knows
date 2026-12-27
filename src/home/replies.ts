@@ -25,18 +25,43 @@ export type Facts = {
 };
 export type Proof = { date: string | null; end: string | null; text: string; by_him: boolean };
 
-function theirLetter({ letter_date, cents, account, period }: Facts): string {
-  const about = [cents === null ? '' : asMoney(cents), account ? `on account ${account}` : '', period ? `for ${periodInWords(period)}` : ''].filter(Boolean).join(' ');
-  return `You wrote${letter_date ? ` on ${inWords(letter_date)}` : ''}${about ? ` about ${about.replace(/^on account/, 'account')}` : ' to us'}.`;
+const aboutWhat = ({ cents, account, period }: Facts) =>
+  [cents === null ? '' : asMoney(cents), account ? `on account ${account}` : '', period ? `for ${periodInWords(period)}` : ''].filter(Boolean).join(' ').replace(/^on account/, 'account');
+
+function theirLetter(facts: Facts): string {
+  const about = aboutWhat(facts);
+  return `You wrote${facts.letter_date ? ` on ${inWords(facts.letter_date)}` : ''}${about ? ` about ${about}` : ' to us'}.`;
 }
 
-// The replies that need no model. Every word is ours and every fact in them has been checked.
-export function cancelledReply(facts: Facts, proof: Proof): string {
+function whatHeSaid(facts: Facts, proof: Proof): string {
   const thing = ['membership', 'subscription', 'policy'].find((t) => holds(proof.text, t)) ?? 'account';
   const when = proof.date ? ` on ${inWords(proof.date)}` : '';
   const end = proof.end ? `, to end on ${inWords(proof.end)}` : '';
-  const said = proof.by_him ? `${facts.name} cancelled this ${thing} in writing${when}${end}.` : `${facts.creditor} said in writing${when} that this ${thing} was cancelled${end}.`;
-  return `${theirLetter(facts)} ${said} A copy is attached. Please confirm in writing that nothing is owed. ${SIGN_OFF}`;
+  return proof.by_him ? `${facts.name} cancelled this ${thing} in writing${when}${end}.` : `${facts.creditor} said in writing${when} that this ${thing} was cancelled${end}.`;
+}
+
+// The replies that need no model. Every word is ours and every fact in them has been checked.
+export const cancelledReply = (facts: Facts, proof: Proof) =>
+  `${theirLetter(facts)} ${whatHeSaid(facts, proof)} A copy is attached. Please confirm in writing that nothing is owed. ${SIGN_OFF}`;
+
+// Writing again. `sent` holds every day we wrote, `replied` the day of an answer that settled nothing, `again` a new letter of theirs.
+export type Before = { sent: string[]; replied: string | null; again: string | null; attached: boolean };
+export const sentOn = (sent: string[]) => sent.map(inWords).join(' and again on ');
+
+export function whatCameBack({ replied, again }: Before): string {
+  return `${replied ? `Your reply of ${inWords(replied)} did not settle it.` : 'We have had no answer.'}${again ? ` You wrote again on ${inWords(again)}.` : ''}`;
+}
+
+export function cancelledChase(facts: Facts, proof: Proof, before: Before): string {
+  const about = aboutWhat({ ...facts, period: null });
+  const first = `We wrote to you on ${sentOn(before.sent)}${about ? ` about ${about}` : ''}`;
+  const back = whatCameBack(before);
+  const start = back.startsWith('We have had no answer.') ? `${first} and have had no answer.${back.slice('We have had no answer.'.length)}` : `${first}. ${back}`;
+  return `${start} ${whatHeSaid(facts, proof)}${before.attached ? ' The copy is attached again.' : ''} Please confirm in writing that nothing is owed. ${SIGN_OFF}`;
+}
+
+export function plainChase(account: string | null, before: Before): string {
+  return `We wrote on ${sentOn(before.sent)}${account ? ` about account ${account}` : ''}. ${whatCameBack(before)}${before.attached ? ' The copy is attached again.' : ''} Please reply in writing. ${SIGN_OFF}`;
 }
 
 export function detailsReply(facts: Facts, proof: Proof | null, he_ended_it: boolean): string {

@@ -1,9 +1,9 @@
 import { config } from '../config.ts';
-import { openLetter } from './cases.ts';
 import { FAMILY, logLine, type Db } from './db.ts';
 import type { Digs } from './digs.ts';
 import { shortAccount } from './events.ts';
 import { BoxAway, type FamilyCopy } from './familycopy.ts';
+import { openLetter } from './repeats.ts';
 
 // Letters and papers that come in through the family's folder. They get the same dig, the same checks and the same wait
 // for her yes as a letter on the page. What is left to do is read from the database, so nothing is lost by a sleep.
@@ -11,7 +11,7 @@ import { BoxAway, type FamilyCopy } from './familycopy.ts';
 export type DoorOptions = { db: Db; copy: FamilyCopy; digs: Pick<Digs, 'alone'>; read: () => Promise<void> };
 export type Door = ReturnType<typeof startDoor>;
 
-type Left = { id: number; state: string; account: string | null; tried: number; noted: number; tries: number; at: number | null };
+type Left = { id: number; state: string; account: string | null; tried: number; noted: number; tries: number; at: number | null; read: number };
 
 export function startDoor({ db, copy, digs, read }: DoorOptions) {
   let looking: Promise<void> | null = null;
@@ -23,10 +23,11 @@ export function startDoor({ db, copy, digs, read }: DoorOptions) {
         ifnull((SELECT max(id) FROM log WHERE case_id = c.id AND kind = 'dig'), 0) AS tried,
         ifnull((SELECT max(id) FROM log WHERE case_id = c.id AND kind = 'note' AND public = 0 AND text LIKE 'you changed:%'), 0) AS noted,
         (SELECT count(*) FROM log WHERE case_id = c.id AND kind = 'dig' AND id > ifnull((SELECT max(id) FROM log WHERE case_id = c.id AND kind = 'verdict'), 0)) AS tries,
-        (SELECT max(at) FROM log WHERE case_id = c.id AND kind = 'dig') AS at
-      FROM cases c WHERE c.archive_id = ? AND c.visit_id = ? AND c.state IN ('new','stuck','judged') AND EXISTS (SELECT 1 FROM letters l WHERE l.case_id = c.id) ORDER BY c.id`).all(FAMILY, FAMILY) as Left[];
+        (SELECT max(at) FROM log WHERE case_id = c.id AND kind = 'dig') AS at,
+        EXISTS (SELECT 1 FROM proposals WHERE letter_id = (SELECT max(id) FROM letters WHERE case_id = c.id)) AS read
+      FROM cases c WHERE c.archive_id = ? AND c.visit_id = ? AND c.state IN ('new','stuck','judged','closed','needs_you') AND EXISTS (SELECT 1 FROM letters l WHERE l.case_id = c.id) ORDER BY c.id`).all(FAMILY, FAMILY) as Left[];
     const restedEnough = (c: Left) => c.tries < config.door_tries && now - (c.at ?? 0) >= config.door_try_again_hours * 3_600_000;
-    return rows.filter((c) => c.state === 'new' || c.noted > c.tried || (c.state === 'stuck' && restedEnough(c)));
+    return rows.filter((c) => c.state === 'new' || (c.state !== 'stuck' && !c.read) || (c.state !== 'closed' && c.noted > c.tried) || (c.state === 'stuck' && restedEnough(c)));
   }
 
   async function copied(work: () => Promise<unknown>) {

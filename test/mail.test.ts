@@ -130,9 +130,9 @@ test('an open page looks at most once a minute, unless something is on its way',
   const s = await sent(companyModel, mail);
   for (let i = 0; i < 5; i++) await s.room.pageOpen(s.case_id);
   assert.equal(looks, 1);
-  s.room.lookSoon(s.case_id);
-  await s.room.pageOpen(s.case_id);
-  await s.room.pageOpen(s.case_id, Date.now() + 60_001);
+  s.room.expect(s.case_id);
+  await s.room.pageOpen(s.case_id, Date.now() + 3_001);
+  await s.room.pageOpen(s.case_id, Date.now() + 70_000);
   assert.equal(looks, 3);
   mail.how.listing = false;
   await s.room.pageOpen(s.case_id, Date.now() + 200_000);

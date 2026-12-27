@@ -12,16 +12,21 @@ import { soundOf } from '../src/home/intake.ts';
 import { tidyAfterSleep } from '../src/home/main.ts';
 import { startDigs } from '../src/home/digs.ts';
 import { serve } from '../src/home/routes.ts';
-import { startPost } from '../src/home/send.ts';
+import { startMailroom } from '../src/home/mail.ts';
+import { startCompany } from '../src/home/play_company.ts';
+import { startPost, TEST_INBOX } from '../src/home/send.ts';
 import { speechFrom } from '../src/home/sound.ts';
-import { judgedLetter, madeUpMail } from './desk.ts';
+import { companyModel, judgedLetter, madeUpMail } from './desk.ts';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'routes-'));
 const db = openDb(dataDir);
 const mail = madeUpMail();
 const spoken: string[] = [];
 const voice = { listen: async () => ({ words: [], seconds: 0 }), speak: async (text: string) => (spoken.push(text), Buffer.from(`sound of ${text}`)) };
-const server = serve({ db, dataDir, post: startPost({ db, dataDir, mailer: mail.mailer }), speech: speechFrom(db, dataDir, voice, 120), blackOut: null, digs: startDigs({ db, dataDir, ask: null }), pageDir: join(import.meta.dirname, '../page') });
+const post = startPost({ db, dataDir, mailer: mail.mailer });
+const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask: companyModel });
+const company = startCompany({ db, mailer: { ...mail.mailer, send: async (m) => (mail.write(m.to, m.body), { id: 'played' }) }, inbox: TEST_INBOX });
+const server = serve({ db, dataDir, post, company, day: { db, dataDir, ask: companyModel, post, room }, speech: speechFrom(db, dataDir, voice, 120), blackOut: null, digs: startDigs({ db, dataDir, ask: null }), pageDir: join(import.meta.dirname, '../page') });
 await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
 after(() => server.close());
 const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -206,4 +211,50 @@ test('only our own answer or reply is read out, and only so much in a day', asyn
   assert.equal((await b.ask('PUT', `/api/replies/${other.reply}`, {}, { body: long })).code, 200);
   assert.equal((await say({ reply_id: other.reply }, b)).code, 503);
   assert.equal(spoken.length, 2);
+});
+
+test('a visitor can play the company and run the daily job early, for a letter of theirs that is waiting, and nothing else', async () => {
+  const [a, b] = [await browser(), await browser()];
+  const { case_id } = judgedLetter(db, a.id);
+  db.prepare("UPDATE letters SET account = 'PF-20417', period_start = '2010-01-01', period_end = '2010-03-31' WHERE case_id = ?").run(case_id);
+  const at = `/api/cases/${case_id}`;
+  assert.deepEqual([(await a.ask('GET', at)).body.plays, (await a.ask('GET', at)).body.later], [[], false]);
+  assert.equal((await a.ask('POST', `${at}/company`, {}, { what: 'mistake' })).code, 409);
+  assert.equal((await a.ask('POST', `${at}/later`)).code, 409);
+
+  const ready = (await a.ask('GET', at)).body;
+  assert.equal((await a.ask('POST', `/api/replies/${ready.reply.id}/approve`, {}, { token: ready.token })).body.state, 'waiting');
+  const card = (await a.ask('GET', at)).body;
+  assert.deepEqual([card.plays, card.later], [['ignore', 'looking', 'mistake'], true]);
+
+  for (const body of [{}, { what: 'pay' }, { what: 'mistake', body: 'my own words' }]) assert.equal((await a.ask('POST', `${at}/company`, {}, body)).code, 400);
+  for (const path of ['company', 'later']) assert.equal((await b.ask('POST', `${at}/${path}`, {}, { what: 'ignore' })).code, 404);
+  assert.equal((await a.ask('POST', `${at}/later`, { origin: 'https://elsewhere.example' })).code, 400);
+
+  assert.deepEqual((await a.ask('POST', `${at}/company`, {}, { what: 'ignore' })).body, { state: 'waiting', played: 'ignore' });
+  assert.equal((await a.ask('POST', `${at}/later`)).body.state, 'chase_ready');
+  const chase = (await a.ask('GET', at)).body;
+  assert.deepEqual([chase.reply.kind, chase.plays, chase.later], ['chase', [], false]);
+  assert.equal((await a.ask('POST', `${at}/later`)).code, 409);
+  assert.equal((await a.ask('POST', `/api/replies/${chase.reply.id}/approve`, {}, { token: chase.token })).body.state, 'waiting');
+  assert.equal((await a.ask('POST', `${at}/company`, {}, { what: 'mistake' })).code, 200);
+  await room.poll();
+  const done = (await a.ask('GET', at)).body;
+  assert.deepEqual([done.state, done.messages.at(-1).class], ['closed', 'answered']);
+});
+
+test('two letters can be put together by the one they came to, and only then', async () => {
+  const [a, b] = [await browser(), await browser()];
+  const [one, two, theirs] = [judgedLetter(db, a.id), judgedLetter(db, a.id), judgedLetter(db, b.id)];
+  const card = (await a.ask('GET', `/api/cases/${two.case_id}`)).body;
+  assert.equal(card.might_belong.case_id, one.case_id);
+  const join = (who: typeof a, body: unknown) => who.ask('POST', `/api/cases/${two.case_id}/join`, {}, body);
+  assert.equal((await join(b, { case_id: theirs.case_id })).code, 404);
+  assert.equal((await join(a, { case_id: theirs.case_id })).code, 404);
+  assert.equal((await join(a, { case_id: 'one' })).code, 400);
+  assert.equal((await join(a, { case_id: two.case_id })).code, 409);
+  assert.equal((await join(a, { case_id: one.case_id })).body.case_id, one.case_id);
+  assert.equal((await a.ask('GET', `/api/cases/${two.case_id}`)).code, 404);
+  const [kept, ...more] = (await a.ask('GET', '/api/cases')).body.cases;
+  assert.deepEqual([kept.id, kept.letters, kept.to_read, more.length], [one.case_id, 2, true, 0]);
 });

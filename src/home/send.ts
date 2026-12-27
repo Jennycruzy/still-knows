@@ -41,10 +41,17 @@ export function startPost({ db, dataDir, mailer, family = false, company = TEST_
 
   const outOf = (reply_id: number) => db.prepare("SELECT id, remote_id, received FROM messages WHERE reply_id = ? AND direction = 'out'").get(reply_id) as { id: number; remote_id: string | null; received: number } | undefined;
 
+  // Writing again goes under the first mail, so the company finds both in one place.
+  const firstMail = (case_id: number) => (db.prepare("SELECT remote_id FROM messages WHERE case_id = ? AND direction = 'out' AND remote_id IS NOT NULL ORDER BY id LIMIT 1").get(case_id) as { remote_id: string } | undefined)?.remote_id ?? null;
+
+  // A case can have its clock moved on by hand, so the wait is counted from where the clock stood.
+  const went = (reply: ReplyRow, at: number) =>
+    db.prepare('UPDATE replies SET posted_at = ?, posted_shift_days = (SELECT clock_shift_days FROM cases WHERE id = replies.case_id) WHERE id = ?').run(at, reply.id);
+
   function accepted(reply: ReplyRow, remote_id: string, at: number) {
     inOneGo(db, () => {
       db.prepare("UPDATE messages SET remote_id = ? WHERE reply_id = ? AND direction = 'out'").run(remote_id, reply.id);
-      db.prepare('UPDATE replies SET posted_at = ? WHERE id = ?').run(at, reply.id);
+      went(reply, at);
       // It did go after all, so the copy she was asked about again is not needed.
       db.prepare('DELETE FROM replies WHERE case_id = ? AND id > ? AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.reply_id = replies.id)').run(reply.case_id, reply.id);
       const row = getCase(db, reply.case_id, reply.visit_id);
@@ -61,7 +68,7 @@ export function startPost({ db, dataDir, mailer, family = false, company = TEST_
     if (page && !(path && existsSync(path))) return void logLine(db, { case_id: reply.case_id, kind: 'late', text: 'reply not sent yet: the page to attach is not ready', public: true });
     const mail: Mail = {
       from: addressOf(reply.case_id), to: family ? reply.send_to! : company, subject: subjectOf(reply.account), body: reply.body,
-      picture: path ? { name: 'copy.png', bytes: readFileSync(path) } : null,
+      picture: path ? { name: 'copy.png', bytes: readFileSync(path) } : null, answers: firstMail(reply.case_id),
     };
     // Written first, so a mail that may have gone is never sent again by itself.
     const wrote = db.prepare("INSERT OR IGNORE INTO messages(case_id, reply_id, direction, sender, went_to, received, body) VALUES (?,?,'out',?,?,?,?)").run(reply.case_id, reply.id, mail.from, mail.to, Date.now(), reply.body);
@@ -131,7 +138,7 @@ export function startPost({ db, dataDir, mailer, family = false, company = TEST_
         const reply = replyOf(db, reply_id, visit_id);
         if (!reply) throw new WrongState('no such reply');
         const state = moveCase(db, reply.case_id, visit_id, 'posted_it', 'her');
-        db.prepare('UPDATE replies SET posted_at = ? WHERE id = ?').run(Date.now(), reply_id);
+        went(reply, Date.now());
         logLine(db, { case_id: reply.case_id, kind: 'mail', text: `reply posted by hand, account ${shortAccount(reply.account)}`, public: true });
         return state;
       });

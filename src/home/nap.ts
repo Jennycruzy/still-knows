@@ -2,13 +2,16 @@ import { config } from '../config.ts';
 
 // The machine sleeps when nobody needs it, and nothing here runs while it does. A gap in the ticking is a nap.
 
-export function startNap(clock: () => number = Date.now, ms = config.tick_seconds * 1000) {
+export function startNap(clock: () => number = Date.now, ms = config.tick_seconds * 1000, woke?: () => void) {
   let last = clock();
   let nap = { ended: -Infinity, seconds: 0 };
   const tick = () => {
     const now = clock();
-    if (now - last > config.nap_seconds * 1000) nap = { ended: now, seconds: Math.round((now - last) / 1000) };
+    const slept = now - last;
     last = now;
+    if (slept <= config.nap_seconds * 1000) return;
+    nap = { ended: now, seconds: Math.round(slept / 1000) };
+    woke?.();
   };
   const timer = setInterval(tick, ms).unref();
   return {

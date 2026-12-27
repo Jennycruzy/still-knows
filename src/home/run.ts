@@ -226,22 +226,41 @@ export const theirQuote = (text: string, quote: string, account: string | null) 
 export async function companyCleared(run: { db: Db; ask: Ask; case_id: number; visit_id: string; paper_id: number; unchanged: (paper: PaperRow) => boolean }): Promise<boolean> {
   const { db, ask, case_id, visit_id, paper_id, unchanged } = run;
   const row = getCase(db, case_id, visit_id);
-  const letter = db.prepare('SELECT * FROM letters WHERE case_id = ? ORDER BY id DESC LIMIT 1').get(case_id) as LetterRow | undefined;
+  const letter = db.prepare('SELECT l.* FROM letters l JOIN proposals p ON p.letter_id = l.id WHERE l.case_id = ? ORDER BY p.id DESC LIMIT 1').get(case_id) as LetterRow | undefined;
   const from = db.prepare("SELECT sender FROM messages WHERE case_id = ? AND paper_id = ? AND direction = 'in'").get(case_id, paper_id) as { sender: string } | undefined;
   const wrote = db.prepare(`SELECT m.went_to FROM messages m WHERE m.case_id = ? AND ${WENT}`).all(case_id) as { went_to: string }[];
   if (!row || !letter || !from || !wrote.some((w) => domainOf(w.went_to) === domainOf(from.sender))) return false;
   return saysCleared({ db, scope: { archive_id: row.archive_id, visit_id }, letter: { ...letter, text: textOf(db, letter.paper_id) }, ask, unchanged }, paper_id);
 }
 
-// The agent's own words are used only where no fixed reply fits and the answer is still the one it wrote them for.
-function writeReply(db: Db, letter: LetterRow, text: string, put: Proposal, decision: Decision, drafted: string | null) {
+function factsOf(letter: LetterRow, text: string, read: boolean): Facts {
   const printed = (what: string | null) => (holds(text, what) ? what : null);
-  const read = decision.checks.find((c) => c.check === 'letter_read')?.passed;
-  const facts: Facts = {
+  return {
     letter_date: letter.letter_date, account: printed(letter.account), name: printed(letter.name) ?? 'Walter Pruett', creditor: letter.creditor,
     cents: read ? centsOf(letter.amount) : null,
     period: read && letter.period_start && letter.period_end ? ([letter.period_start, letter.period_end] as Period) : null,
   };
+}
+
+// What the checks settled about the letter she answered, for writing again about it. A letter that came after it is only mentioned.
+export function settled(db: Db, case_id: number): { facts: Facts; proof: Proof | null; again: string | null } | null {
+  const put = db.prepare(`SELECT p.*, d.end_date, d.author FROM proposals p JOIN letters l ON l.id = p.letter_id LEFT JOIN doubts d ON d.proposal_id = p.id
+    WHERE l.case_id = ? AND EXISTS (SELECT 1 FROM checks c WHERE c.proposal_id = p.id) ORDER BY p.id DESC LIMIT 1`).get(case_id) as { id: number; letter_id: number; proof_paper_id: number | null; end_date: string | null; author: string | null } | undefined;
+  if (!put) return null;
+  const letter = db.prepare('SELECT * FROM letters WHERE id = ?').get(put.letter_id) as LetterRow;
+  const read = !!db.prepare("SELECT 1 FROM checks WHERE proposal_id = ? AND check_id = 'letter_read' AND passed = 1").get(put.id);
+  const paper = put.proof_paper_id === null ? undefined : (db.prepare('SELECT * FROM papers WHERE id = ?').get(put.proof_paper_id) as PaperRow | undefined);
+  const later = db.prepare('SELECT letter_date, received FROM letters WHERE case_id = ? AND id > ? ORDER BY id DESC LIMIT 1').get(case_id, put.letter_id) as { letter_date: string | null; received: number } | undefined;
+  return {
+    facts: factsOf(letter, textOf(db, letter.paper_id), read),
+    proof: paper ? { date: paper.doc_date, end: put.end_date, text: textOf(db, paper.id), by_him: put.author === 'him' } : null,
+    again: later ? later.letter_date ?? new Date(later.received).toISOString().slice(0, 10) : null,
+  };
+}
+
+// The agent's own words are used only where no fixed reply fits and the answer is still the one it wrote them for.
+function writeReply(db: Db, letter: LetterRow, text: string, put: Proposal, decision: Decision, drafted: string | null) {
+  const facts = factsOf(letter, text, !!decision.checks.find((c) => c.check === 'letter_read')?.passed);
   const paper = put.proof_paper_id === null ? null : (db.prepare('SELECT * FROM papers WHERE id = ?').get(put.proof_paper_id) as PaperRow | undefined);
   const proof: Proof | null = paper && decision.his_paper ? { date: paper.doc_date, end: decision.doubt?.end ?? null, text: textOf(db, paper.id), by_him: decision.doubt?.author === 'him' } : null;
   const page = (p: Proposal['pointer']) => (p?.page === undefined ? [] : [{ paper_id: p.paper_id, page: p.page }]);

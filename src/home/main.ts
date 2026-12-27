@@ -3,15 +3,18 @@ import { join } from 'node:path';
 import { config } from '../config.ts';
 import { startAwake } from './awake.ts';
 import { moveCase } from './cases.ts';
+import type { Day } from './daily.ts';
 import { logLine, openDb, type Db } from './db.ts';
 import { modelFromStart, startDigs } from './digs.ts';
 import { startDoor } from './door.ts';
 import { mailDoor } from './hook.ts';
+import { withinTheDay } from './money.ts';
 import { asleepFor, startNap } from './nap.ts';
 import { mailFromStart, startMailroom } from './mail.ts';
 import { boxFromStart, startFamilyCopy } from './familycopy.ts';
 import { readWaiting, shelveFamily } from './intake.ts';
 import { clearSpaces, MeaningAway, meaningFromStart, placeNew } from './meaning.ts';
+import { startCompany } from './play_company.ts';
 import { blackOutAt, readerAt } from './reader_client.ts';
 import { serve } from './routes.ts';
 import { speechFrom } from './sound.ts';
@@ -77,21 +80,31 @@ if (import.meta.main) {
   const digs = startDigs({ db, dataDir, ask, meaning });
   const mailer = mailFromStart(process.env);
   const post = startPost({ db, dataDir, mailer, family: process.env.FAMILY_MODE !== undefined, company: process.env.COMPANY_INBOX });
-  const room = mailer && ask && startMailroom({ db, dataDir, mailer, ask });
+  const small = withinTheDay(db, ask);
+  const room = mailer && ask && startMailroom({ db, dataDir, mailer, ask: small });
+  const day: Day | null = room && { db, dataDir, ask: small, post, room, during: awake };
+  const company = mailer && startCompany({ db, mailer, inbox: post.inbox && process.env.COMPANY_INBOX ? post.inbox : null });
   // Mail that came while the machine slept is read as soon as it is up, whether or not anyone knocked.
   const readMail = () => void awake(async () => {
     await post.settle();
     const count = await room?.poll();
-    if (count) console.log(`read ${count} mails`);
+    if (!count) return;
+    console.log(`read ${count} mails`);
+    look(); // an answer goes in the family folder too
   }).catch((e) => console.error('the mail cannot be looked at now:', (e as Error).message));
   if (mailer) readMail();
   const { MAIL_SECRET_FILE, MAIL_DOOR_PORT } = process.env;
-  const nap = startNap();
   const knocked = () => {
     const slept = nap.justWoke();
     logLine(db, { kind: 'mail', text: slept === null ? 'mail came' : `mail came and woke me after ${asleepFor(slept)} asleep`, public: true });
     readMail();
   };
+  // Woken by the clock or by someone at the door. A knock says so itself, so it is given a moment to speak first.
+  const nap = startNap(Date.now, undefined, () => void setTimeout(() => {
+    const slept = nap.justWoke();
+    if (slept !== null) logLine(db, { kind: 'wake', text: `woke after ${asleepFor(slept)} asleep`, public: true });
+    look();
+  }, config.knock_first_seconds * 1000));
   if (mailer && MAIL_SECRET_FILE && MAIL_DOOR_PORT) mailDoor(() => (existsSync(MAIL_SECRET_FILE) ? readFileSync(MAIL_SECRET_FILE, 'utf8').trim() : null), knocked).listen(Number(MAIL_DOOR_PORT));
 
   const box = boxFromStart(process.env);
@@ -101,5 +114,5 @@ if (import.meta.main) {
   setInterval(look, config.door_look_minutes * 60_000).unref();
   const cameIn = () => door && Date.now() - door.lookedAt() >= config.door_look_again_seconds * 1000 && look();
 
-  serve({ db, dataDir, digs, post, cameIn, speech: voice && speechFrom(db, dataDir, voice), blackOut: READER_URL ? blackOutAt(READER_URL) : null, pageDir: join(import.meta.dirname, '../../page') }).listen(Number(process.env.PORT ?? 8080));
+  serve({ db, dataDir, digs, post, cameIn, day, company, speech: voice && speechFrom(db, dataDir, voice), blackOut: READER_URL ? blackOutAt(READER_URL) : null, pageDir: join(import.meta.dirname, '../../page') }).listen(Number(process.env.PORT ?? 8080));
 }

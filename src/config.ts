@@ -41,6 +41,7 @@ export const config = {
   chase_second_days: 14,
   chases_max: 2,
   chase_days_in_live_test: 1,
+  two_weeks_days: 14,
   job_timeout_seconds: 300,
 
   // files
@@ -92,12 +93,18 @@ export const config = {
   log_account_digits_shown: 2,
   keepsakes_per_closed_case: 1,
   mail_poll_seconds_open_page: 60,
+  mail_poll_seconds_expecting: 3,
+  mail_expecting_seconds: 60,
+  mail_page_wait_seconds: 2, // she is not kept waiting for the mail longer than this
+  company_plays_per_case: 10,
+  small_call_dollars: 0.02,
   mail_unsure_seconds: 120,
   mail_seconds_per_call: 20,
   mail_per_page: 50,
   mail_pages: 20,
   mail_kept_in_mind: 500,
   knock_minutes_old: 5,
+  knock_first_seconds: 5,
   tick_seconds: 5, // how often we notice that we are awake
   nap_seconds: 20, // a longer gap than this means the machine slept
   knock_mb: 2,

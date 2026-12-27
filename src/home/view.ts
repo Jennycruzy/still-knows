@@ -90,6 +90,13 @@ function heard(db: Db, clues: string) {
   });
 }
 
+// One letter in the pile: the newest that was read, and how many came.
+export function inThePile(db: Db, row: CaseRow) {
+  const letters = db.prepare('SELECT sender, amount, received FROM letters WHERE case_id = ? ORDER BY id DESC').all(row.id) as { sender: string | null; amount: string | null; received: number }[];
+  const read = letters.find((l) => l.sender);
+  return { sender: read?.sender ?? null, amount: read?.amount ?? null, received: letters[0]?.received ?? row.opened, letters: letters.length };
+}
+
 export function caseView(db: Db, row: CaseRow) {
   const letters = db.prepare('SELECT * FROM letters WHERE case_id = ? ORDER BY id DESC').all(row.id) as Record<string, any>[];
   const put = db.prepare('SELECT p.* FROM proposals p JOIN letters l ON l.id = p.letter_id WHERE l.case_id = ? AND EXISTS (SELECT 1 FROM checks c WHERE c.proposal_id = p.id) ORDER BY p.id DESC LIMIT 1').get(row.id) as Record<string, any> | undefined;
@@ -104,8 +111,10 @@ export function caseView(db: Db, row: CaseRow) {
   const checks = judged ? (db.prepare('SELECT check_id, passed, detail FROM checks WHERE proposal_id = ? ORDER BY id').all(put.id) as { check_id: string; passed: number; detail: string }[]) : [];
   const from_company = db.prepare("SELECT id, received, class, quote, body FROM messages WHERE case_id = ? AND direction = 'in' ORDER BY id").all(row.id) as { class: string }[];
   const doubted = judged && second?.doubt === 'yes' && second.paper_id !== null && second.paper_id !== put.proof_paper_id ? paperRow(db, second.paper_id) : undefined;
+  // While an answer is awaited, a letter that came since is only kept. The one we wrote about stays on the table.
+  const shown = (['waiting', 'chase_ready', 'to_print', 'approved_not_sent'].includes(row.state) && letters.find((l) => l.id === put?.letter_id)) || letters[0];
   return {
-    letter: letters.length ? letterView(db, letters[0]) : null,
+    letter: shown ? letterView(db, shown) : null,
     words: verdict?.words ?? null,
     failed_check: verdict?.failed_check ?? null,
     // The answer's own words often say what to check. The agent's idea is only used when they do not.
