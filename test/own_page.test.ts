@@ -225,8 +225,9 @@ test('a printed letter is the reply on white and his page behind it, and nothing
   await page.evaluate(() => { document.querySelector<HTMLElement>('#holding')!.hidden = false; });
   await page.evaluate(() => (document.querySelector('.behind') as HTMLImageElement).decode());
   await page.emulateMedia({ media: 'print' });
-  for (const gone of ['#holding', '.top', 'main button', '.clipped .proof', '.to']) assert.equal(await page.locator(`${gone} >> visible=true`).count(), 0, gone);
+  for (const gone of ['#holding', '.top', 'main button', '.clipped .proof']) assert.equal(await page.locator(`${gone} >> visible=true`).count(), 0, gone);
   assert.ok(await page.isVisible('.reply'));
+  assert.ok(await page.isVisible('.reply .to'));
   const seen = await page.evaluate(() => {
     const box = document.querySelector('.behind')!.getBoundingClientRect();
     return { wide: box.width, high: box.height, moving: document.getAnimations().length, colours: [document.documentElement, document.body, document.querySelector('main')!].map((e) => getComputedStyle(e).backgroundColor) };

@@ -343,7 +343,8 @@ textarea.typed { width: 100%; padding: .7rem; border: 2px solid var(--soft); bac
   html, body { background: none; }
   body { display: block; min-height: 0; }
   [data-screen=reply] main { display: block; padding: 0; }
-  .top, #holding, .left, .right > *:not(.clipped), .clip, .clipped .proof, .reply h1, .to { display: none !important; }
+  .top, #holding, .left, .right > *:not(.clipped), .clip, .clipped .proof, .reply h1 { display: none !important; }
   .reply { box-shadow: none; transform: none; margin: 0 !important; background: none; }
+  .reply::after { content: 'Signed'; display: block; width: 18rem; margin-top: 5rem; padding-top: .4rem; border-top: 1px solid; }
   .behind { display: block; width: 100%; max-height: 96vh; object-fit: contain; object-position: top; break-before: page; }
 }
