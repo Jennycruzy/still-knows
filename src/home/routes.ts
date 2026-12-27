@@ -11,10 +11,11 @@ import { attachedPicture, handSample, keepCovered, pictureOf, SAMPLES, soundOf, 
 import { joinCases, mightBelong, openLetter, toRead } from './repeats.ts';
 import { PLAYS, type Company, type PlayId } from './play_company.ts';
 import type { BlackOut } from './reader_client.ts';
+import { askPapers } from './question.ts';
 import { changeReply, isOpen, replyOf, type Page, type ReplyRow } from './replies.ts';
 import { pagesOf, type PaperRow } from './search.ts';
 import type { Post } from './send.ts';
-import { SaidEnough, type Speech } from './sound.ts';
+import { NoWords, SaidEnough, type Speech } from './sound.ts';
 import { caseView, inThePile, linesOf } from './view.ts';
 import { deleteVisit, findVisit, forgetCookie, startVisit, type Visit } from './visits.ts';
 
@@ -22,6 +23,7 @@ export type Home = {
   db: Db; dataDir: string; pageDir: string; digs: Digs; post: Post; speech: Speech | null; blackOut: BlackOut | null; cameIn?: () => void;
   day?: Day | null; // the daily job, which a visitor may run early for one letter
   company?: Company | null; // the pretend company, on the public page only
+  meaning?: Parameters<typeof askPapers>[2];
   seat?: string; // whose pile this page is, when it is not each visitor's own
 };
 
@@ -257,6 +259,21 @@ async function readOut({ home, visit, req, res }: Call) {
   res.end(sound);
 }
 
+// Her spoken question comes back as words, for her to mend before she asks it.
+async function hearQuestion({ home, req, res }: Call) {
+  const sound = await bytesOf(req, config.spoken_question_mb * 1e6);
+  if (!sound.length) throw new Refused(400);
+  if (!home.speech) throw new Refused(503);
+  const words = await home.speech.ask(sound).catch((e) => { throw e instanceof SaidEnough ? new Refused(503, 'resting') : e instanceof NoWords ? new Refused(400) : e; });
+  json(res, 200, { words: words.slice(0, config.question_max_chars) });
+}
+
+async function askHisPapers({ home, visit, req, res }: Call) {
+  const { words, ...more } = await bodyOf(req);
+  if (typeof words !== 'string' || !words.trim() || words.length > config.question_max_chars || Object.keys(more).length) throw new Refused(400);
+  json(res, 200, { papers: await askPapers(home.db, { archive_id: FAMILY, visit_id: visit.id }, home.meaning ?? null, words) });
+}
+
 function papers({ home, visit, res }: Call) {
   const count = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper'");
   const locked = home.db.prepare("SELECT name FROM papers WHERE archive_id = ? AND visit_id = ? AND state = 'locked' ORDER BY name").all(visit.id, visit.id) as { name: string }[];
@@ -297,6 +314,8 @@ const ROUTES: [method: string, path: RegExp, run: (call: Call) => void | Promise
   ['GET', /^\/api\/papers\/(\d{1,12})\/pages\/(\d{1,4})$/, onePage],
   ['GET', /^\/api\/papers\/(\d{1,12})\/sound$/, paperSound],
   ['POST', /^\/api\/speech$/, readOut],
+  ['POST', /^\/api\/speech\/ask$/, hearQuestion],
+  ['POST', /^\/api\/questions$/, askHisPapers],
   ['GET', /^\/api\/papers$/, papers],
   ['GET', /^\/api\/log$/, publicLog],
   ['DELETE', /^\/api\/visit$/, removeVisit],
@@ -322,7 +341,7 @@ function fromOurPage(req: IncomingMessage): boolean {
   }
 }
 
-async function bodyOf(req: IncomingMessage, most = 10_000): Promise<Record<string, unknown>> {
+async function bytesOf(req: IncomingMessage, most: number): Promise<Buffer> {
   const parts: Buffer[] = [];
   let size = 0;
   for await (const part of req) {
@@ -330,8 +349,13 @@ async function bodyOf(req: IncomingMessage, most = 10_000): Promise<Record<strin
     if (size > most) throw new Refused(413);
     parts.push(part);
   }
+  return Buffer.concat(parts);
+}
+
+async function bodyOf(req: IncomingMessage, most = 10_000): Promise<Record<string, unknown>> {
+  const bytes = await bytesOf(req, most);
   try {
-    const body = JSON.parse(Buffer.concat(parts).toString('utf8'));
+    const body = JSON.parse(bytes.toString('utf8'));
     if (body && typeof body === 'object' && !Array.isArray(body)) return body;
   } catch {}
   throw new Refused(400);

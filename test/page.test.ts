@@ -13,18 +13,18 @@ import { letterText, madeUpBlackOut, madeUpMail, wholeHouse } from './desk.ts';
 // These walk the real page in a real browser. BROWSER_KIT is the path to Playwright's index.mjs; without it they are skipped.
 const kit = process.env.BROWSER_KIT;
 const skip = kit ? false : 'no browser here';
-const browser = kit ? await (await import(kit)).chromium.launch() : null;
+const browser = kit ? await (await import(kit)).chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }) : null;
 const house = kit ? await wholeHouse() : null;
 const pageDir = join(import.meta.dirname, '../page');
 const mail = madeUpMail();
 const servers: { close(): void }[] = [];
 
-async function site(ask: any) {
+async function site(ask: any, speech: any = null) {
   const { db, dataDir } = house!;
   const post = startPost({ db, dataDir, mailer: mail.mailer });
   const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask: house!.ask });
   const company = startCompany({ db, mailer: { ...mail.mailer, send: async (m) => (mail.write(m.to, m.body), { id: 'played' }) }, inbox: 'company@still-knows.example' });
-  const server = serve({ post, room, company, day: { db, dataDir, ask: house!.ask, post, room }, speech: null, blackOut: madeUpBlackOut, db, dataDir, digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }), pageDir });
+  const server = serve({ post, room, company, day: { db, dataDir, ask: house!.ask, post, room }, speech, blackOut: madeUpBlackOut, db, dataDir, digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }), pageDir });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   servers.push(server);
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
@@ -123,6 +123,37 @@ test('a letter with no email address is printed, and goes when she says she post
   assert.equal(await page.locator('.inbox').count(), 0);
   assert.equal(mail.box.length, sent);
   assert.deepEqual(errors, []);
+  await done();
+});
+
+test('ask-out-loud: her voice becomes words she can mend, and his own papers answer', { skip }, async () => {
+  const sounds: number[] = [];
+  const url = await site(house!.ask, { say: async () => Buffer.alloc(0), ask: async (sound: Buffer) => (sounds.push(sound.length), 'Did he cancel the gym at Pinefield?') });
+  const { page, errors, done } = await visit(`${url}#ask`);
+  await page.click('text=Ask out loud');
+  await page.waitForSelector("text=That's my question");
+  await page.waitForTimeout(700);
+  await page.click("text=That's my question");
+  await page.waitForSelector('text=Is this what you said?');
+  assert.ok(sounds[0] > 100);
+  assert.equal(await page.inputValue('textarea'), 'Did he cancel the gym at Pinefield?');
+  await page.fill('textarea', 'Please cancel my membership Pinefield');
+  await page.click('text=Look in his papers');
+  await page.waitForSelector('.answers .sheet');
+  assert.match(await page.innerText('.answers'), /His paper says….*cancel my membership/s);
+  assert.equal(await page.locator('.stamp').count(), 0);
+  assert.deepEqual(errors, []);
+  await done();
+});
+
+test('when the voice is paused she types her question', { skip }, async () => {
+  const { page, done } = await visit(`${awake}#ask`);
+  await page.click('text=Ask out loud');
+  await page.click("text=That's my question");
+  await page.waitForSelector('text=My ears are paused. Type your question instead.');
+  await page.fill('textarea', 'zeppelin');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('text=I found nothing about that');
   await done();
 });
 

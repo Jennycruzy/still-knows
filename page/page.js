@@ -176,6 +176,7 @@ function doing(words, kind, sorry, work) {
 }
 const lines = (words) => words.split('\n').filter(Boolean).map((p) => h('p', {}, p));
 const toMat = () => h('a', { class: 'link', href: '#' }, BUTTONS.mat);
+const toAsk = () => h('a', { class: 'link', href: '#ask' }, BUTTONS.aloud);
 const toPile = () => h('a', { class: 'link', href: '#pile' }, BUTTONS.pile);
 
 // Putting it away. What it says then takes the place of the buttons.
@@ -216,7 +217,7 @@ async function sideBySide(id, card, justNow, signal) {
   const tell = h('p', { role: 'status' });
   const read = soundButton(BUTTONS.read, (stopped) => readToHer({ case_id: id }, stopped), () => { tell.textContent = SAYS.noVoice; });
   const acts = h('div', { class: 'acts' }, card.reply ? h('a', { class: 'main', href: `#letter/${id}/reply` }, card.messages.length ? BUTTONS.answer : BUTTONS.reply) : card.state === 'judged' && card.mine ? dealt : null, toMat());
-  const words = h('section', { class: 'matched' }, h('h2', {}, HEADS.found), cleared ? why : null, saying(SAYS.letter, card.letter.says), paperSays(card.proof), paperSays(card.proof2), card.heard.map(heSaid), h('div', { class: 'acts' }, read, tell));
+  const words = h('section', { class: 'matched' }, h('h2', {}, HEADS.found), cleared ? why : null, saying(SAYS.letter, card.letter.says), paperSays(card.proof), paperSays(card.proof2), card.heard.map(heSaid), h('div', { class: 'acts' }, read, toAsk(), tell));
   const checks = h('section', { class: 'checks' }, h('h2', {}, HEADS.checks), h('ul', { class: 'steps' }, card.checks.map(checkLine)), card.first_ever ? h('p', {}, SAYS.first) : null, historyOf(card.history));
   const pair = h('div', { class: 'pair' }, letter, h('div', { class: 'slot' }, proof ?? null, second ?? null));
   show('side', verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, pair, acts, h('div', { class: 'reasons' }, words, checks));
@@ -387,11 +388,90 @@ async function pile() {
     if (signal.aborted) return;
     const stack = (cards, mine) => h('ul', { class: 'stack' }, cards.map((c) => inPile(c, mine)));
     show('pile', h('h1', {}, HEADS.stack), cases.length ? stack(cases, true) : h('p', { class: 'line' }, SAYS.noLetters),
-      lasting.length ? h('section', {}, h('h2', {}, HEADS.lasting), h('p', { class: 'line' }, SAYS.lasting), stack(lasting, false)) : null, h('div', { class: 'acts' }, toMat()));
+      lasting.length ? h('section', {}, h('h2', {}, HEADS.lasting), h('p', { class: 'line' }, SAYS.lasting), stack(lasting, false)) : null, h('div', { class: 'acts' }, toAsk(), toMat()));
     screen.focus({ preventScroll: true });
   } catch (e) {
     if (!signal.aborted) failed(plainWords(e), button(BUTTONS.again, () => route(), 'main'));
   }
+}
+
+// Her own question, typed or spoken
+
+const MOST_SECONDS = 55;
+async function record(signal, onStop) {
+  const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const off = () => mic.getTracks().forEach((t) => t.stop());
+  if (signal.aborted) return off();
+  const recorder = new MediaRecorder(mic, { audioBitsPerSecond: 32_000 });
+  const parts = [];
+  const stop = () => recorder.state !== 'inactive' && recorder.stop();
+  const timer = setTimeout(stop, MOST_SECONDS * 1000);
+  signal.addEventListener('abort', stop);
+  recorder.addEventListener('dataavailable', (e) => parts.push(e.data));
+  recorder.addEventListener('stop', () => { clearTimeout(timer); off(); if (!signal.aborted) onStop(new Blob(parts, { type: recorder.mimeType })); });
+  recorder.start();
+  return stop;
+}
+
+function question() {
+  const { signal } = here;
+  const box = h('textarea', { id: 'question', rows: 2, maxlength: 400 });
+  const tell = h('p', { class: 'tell', role: 'status' });
+  const found = h('div', { class: 'answers' });
+  let asked = 0;
+  const look = async () => {
+    const words = box.value.trim();
+    if (!words) return box.focus();
+    const mine = ++asked;
+    const old = () => signal.aborted || mine !== asked;
+    tell.textContent = `${HEADS.dig}.`;
+    try {
+      const { papers } = await (await ask('POST', '/api/questions', { words })).json();
+      const laid = await Promise.all(papers.map((p) => (p.voice ? h('figure', { class: 'sheet proof' }, h('figcaption', {}, h('strong', { class: 'file' }, p.name)), heSaid(p)) : proofSheet(p).then((s) => (s.append(paperSays(p)), s)))));
+      if (old()) return;
+      tell.textContent = laid.length ? SAYS.closest : SAYS.nothingFound;
+      found.replaceChildren(...laid);
+      tell.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' });
+    } catch (e) {
+      if (!old()) tell.textContent = e.code === 404 ? SAYS.gone : SAYS.notShown;
+    }
+  };
+  let stop = null;
+  const written = async (sound) => {
+    stop = null;
+    aloud.textContent = BUTTONS.aloud;
+    aloud.disabled = true;
+    tell.textContent = '';
+    try {
+      const { words } = await (await ask('POST', '/api/speech/ask', sound)).json();
+      if (signal.aborted) return;
+      box.value = words;
+      tell.textContent = SAYS.written;
+      box.focus();
+    } catch (e) {
+      if (!signal.aborted) tell.textContent = e.code === 400 || e.code === 413 ? SAYS.unheard : e.code === 404 ? SAYS.gone : SAYS.noEar;
+    }
+    aloud.disabled = false;
+  };
+  const aloud = button(BUTTONS.aloud, async () => {
+    if (stop) return stop();
+    quiet();
+    aloud.disabled = true;
+    try {
+      stop = await record(signal, written);
+      aloud.textContent = BUTTONS.spoken;
+      tell.textContent = SAYS.recording;
+    } catch {
+      tell.textContent = SAYS.noMic;
+      box.focus();
+    }
+    aloud.disabled = false;
+  });
+  const examples = h('ul', { class: 'examples' }, SAYS.examples.map((words) => h('li', {}, button(words, () => { box.value = words; look(); }, 'link'))));
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); look(); } });
+  show('ask', h('section', { class: 'slip question' }, h('h1', {}, HEADS.ask), h('p', {}, SAYS.asking), h('label', { for: 'question' }, SAYS.question), box,
+    h('div', { class: 'acts' }, button(BUTTONS.look, look, 'main'), aloud), h('p', { class: 'small' }, SAYS.soundGoes), examples), tell, found, h('div', { class: 'acts' }, toPile(), toMat()));
+  screen.focus({ preventScroll: true });
 }
 
 // Finding the way
@@ -425,6 +505,7 @@ function route() {
   const id = /^#letter\/(\d{1,12})(?:\/reply)?$/.exec(location.hash)?.[1];
   if (id) open(Number(id));
   else if (location.hash === '#pile') pile();
+  else if (location.hash === '#ask') question();
   else mat();
 }
 

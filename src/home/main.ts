@@ -114,7 +114,7 @@ if (import.meta.main) {
   setInterval(look, config.door_look_minutes * 60_000).unref();
   const cameIn = () => door && Date.now() - door.lookedAt() >= config.door_look_again_seconds * 1000 && look();
 
-  const site: Home = { db, dataDir, digs, post, cameIn, day, company, speech: voice && speechFrom(db, dataDir, voice), blackOut: READER_URL ? blackOutAt(READER_URL) : null, pageDir: join(import.meta.dirname, '../../page') };
+  const site: Home = { db, dataDir, digs, post, cameIn, day, company, meaning, speech: voice && speechFrom(db, dataDir, voice), blackOut: READER_URL ? blackOutAt(READER_URL) : null, pageDir: join(import.meta.dirname, '../../page') };
   serve(site).listen(Number(process.env.PORT ?? 8080));
   // The same page with the lasting pile as its own. Only this machine can reach it, so nobody from outside can say yes there.
   if (process.env.PILE_PORT) serve({ ...site, seat: FAMILY }).listen(Number(process.env.PILE_PORT), '127.0.0.1');

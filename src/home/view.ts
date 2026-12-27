@@ -90,6 +90,12 @@ function heard(db: Db, clues: string) {
   });
 }
 
+// A place in one of his papers, the way the page lays it down: a voice note to hear, or a page with the words underlined.
+export function shownAt(db: Db, paper_id: number, pointer: Pointer, quote: string) {
+  const [note] = heard(db, JSON.stringify([{ paper_id, quote }]));
+  return note ? { ...note, voice: true } : { ...proofView(db, paper_id, JSON.stringify(pointer), quote)!, voice: false };
+}
+
 // One letter in the pile: the newest that was read, and how many came.
 export function inThePile(db: Db, row: CaseRow) {
   const letters = db.prepare('SELECT sender, amount, received FROM letters WHERE case_id = ? ORDER BY id DESC').all(row.id) as { sender: string | null; amount: string | null; received: number }[];

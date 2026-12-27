@@ -42,6 +42,9 @@ export const BUTTONS = {
   open: 'Open',
   pile: 'See the pile',
   answer: 'See what they wrote',
+  aloud: 'Ask out loud',
+  spoken: "That's my question",
+  look: 'Look in his papers',
 };
 
 export const STAMPS = { not_owed: 'NOT OWED', owed: 'OWED', cant_tell: "CAN'T TELL" };
@@ -100,10 +103,21 @@ export const SAYS = {
   noLetters: 'No letters yet.',
   times: (n) => `They have written ${n} times.`,
   lasting: 'These came to Walter before today. You can open them and look.',
+  question: 'Your question',
+  asking: 'Type it, or say it out loud. I show you his own words, and you judge.',
+  examples: ['Did he cancel the gym?', 'Who has the water account now?', 'What did he say about the tomatoes?'],
+  recording: 'Listening. Tap when you are done.',
+  written: 'Is this what you said? Mend it if I heard it wrong.',
+  noMic: "I can't hear you on this device. Type your question instead.",
+  noEar: 'My ears are paused. Type your question instead.',
+  unheard: "I couldn't make that out. Try again, or type it.",
+  soundGoes: 'What you say goes to a speech service to be written down. I do not keep the sound.',
+  closest: 'These papers come closest. Read them before you rely on them.',
+  nothingFound: 'I found nothing about that in his papers. Try other words.',
   came: (on) => `Came ${on}`,
 };
 
-export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: 'Our test inbox', wrote: 'They wrote back', play: 'Now you be the company', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'Every time they wrote', read: 'Read the words' };
+export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: 'Our test inbox', wrote: 'They wrote back', play: 'Now you be the company', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'Every time they wrote', read: 'Read the words', ask: 'Ask his papers' };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const day = (iso) => (iso ? `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : '');

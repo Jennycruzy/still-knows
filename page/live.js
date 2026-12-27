@@ -28,7 +28,8 @@ async function whileSlow(words, work) {
 }
 
 async function once(method, path, body, more) {
-  const res = await fetch(path, { method, body: body && JSON.stringify(body), headers: { ...(body && { 'content-type': 'application/json' }), ...more?.headers }, signal: more?.signal });
+  const raw = body instanceof Blob;
+  const res = await fetch(path, { method, body: raw ? body : body && JSON.stringify(body), headers: { ...(body && !raw && { 'content-type': 'application/json' }), ...more?.headers }, signal: more?.signal });
   if (res.ok) return res;
   const why = await res.json().then((b) => b.error, () => 'waking');
   throw new Refused(res.status, why);

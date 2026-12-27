@@ -16,17 +16,20 @@ import { startMailroom } from '../src/home/mail.ts';
 import { startCompany } from '../src/home/play_company.ts';
 import { startPost, TEST_INBOX } from '../src/home/send.ts';
 import { speechFrom } from '../src/home/sound.ts';
+import { shelve } from './shelf.ts';
 import { companyModel, judgedLetter, madeUpMail } from './desk.ts';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'routes-'));
 const db = openDb(dataDir);
 const mail = madeUpMail();
 const spoken: string[] = [];
-const voice = { listen: async () => ({ words: [], seconds: 0 }), speak: async (text: string) => (spoken.push(text), Buffer.from(`sound of ${text}`)) };
+let heardNow = { words: [] as { text: string; ms_start: number; ms_end: number }[], seconds: 1 };
+const listened: Buffer[] = [];
+const voice = { listen: async (sound: Buffer) => (listened.push(sound), heardNow), speak: async (text: string) => (spoken.push(text), Buffer.from(`sound of ${text}`)) };
 const post = startPost({ db, dataDir, mailer: mail.mailer });
 const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask: companyModel });
 const company = startCompany({ db, mailer: { ...mail.mailer, send: async (m) => (mail.write(m.to, m.body), { id: 'played' }) }, inbox: TEST_INBOX });
-const site = { db, dataDir, post, company, day: { db, dataDir, ask: companyModel, post, room }, speech: speechFrom(db, dataDir, voice, 120), blackOut: null, digs: startDigs({ db, dataDir, ask: null }), pageDir: join(import.meta.dirname, '../page') };
+const site = { db, dataDir, post, company, day: { db, dataDir, ask: companyModel, post, room }, speech: speechFrom(db, dataDir, voice, 120, 4), blackOut: null, digs: startDigs({ db, dataDir, ask: null }), pageDir: join(import.meta.dirname, '../page') };
 const server = serve(site);
 await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
 after(() => server.close());
@@ -40,7 +43,7 @@ function call(method: string, path: string, headers: Record<string, string> = {}
       const isJson = res.headers['content-type'] === 'application/json';
       ok({ code: res.statusCode!, body: isJson ? JSON.parse(text) : text, cookie: String(res.headers['set-cookie'] ?? '') });
     });
-    req.on('error', no).end(body === undefined ? undefined : JSON.stringify(body));
+    req.on('error', no).end(body === undefined || Buffer.isBuffer(body) ? body : JSON.stringify(body));
   });
 }
 
@@ -232,6 +235,40 @@ test('only our own answer or reply is read out, and only so much in a day', asyn
   assert.equal((await b.ask('PUT', `/api/replies/${other.reply}`, {}, { body: long })).code, 200);
   assert.equal((await say({ reply_id: other.reply }, b)).code, 503);
   assert.equal(spoken.length, 2);
+});
+
+test('a spoken question comes back as words to mend, and the sound is not kept', async () => {
+  const a = await browser();
+  const say = (sound: Buffer) => a.ask('POST', '/api/speech/ask', {}, sound);
+  heardNow = { words: ['Did', 'he', 'cancel?'].map((text, i) => ({ text, ms_start: i, ms_end: i + 1 })), seconds: 2 };
+  assert.deepEqual([(await say(Buffer.from('her voice'))).body, String(listened.at(-1))], [{ words: 'Did he cancel?' }, 'her voice']);
+  assert.equal((await say(Buffer.alloc(0))).code, 400);
+  assert.equal((await say(Buffer.alloc(2_000_001))).code, 413);
+  assert.equal(listened.length, 1);
+  heardNow = { words: [], seconds: 2 };
+  assert.equal((await say(Buffer.from('a cough'))).code, 400);
+  heardNow = { words: [{ text: 'On', ms_start: 0, ms_end: 1 }], seconds: 61 };
+  assert.equal((await say(Buffer.from('a long story'))).code, 400);
+  heardNow = { words: [{ text: 'Yes.', ms_start: 0, ms_end: 1 }], seconds: 1 };
+  assert.equal((await say(Buffer.from('fourth'))).code, 200);
+  const last = await say(Buffer.from('one too many today'));
+  assert.deepEqual([last.code, last.body.error, listened.length], [503, 'resting', 4]);
+});
+
+test('a question finds his own words and nobody else\'s, and is never answered with a stamp', async () => {
+  const [a, b] = [await browser(), await browser()];
+  const put = (who: string, name: string, text: string, role = 'paper') => shelve(db, { name, text, role, archive: who === FAMILY ? FAMILY : who, visit: who });
+  const letter = put(FAMILY, 'rowing club.doc', 'Dear Secretary:\nPlease end my rowing club membership.\nWalter Pruett');
+  put(FAMILY, 'rowing demand.jpg', 'You owe the rowing club $40.', 'demand');
+  put(b.id, 'secret rowing.txt', 'My own rowing club papers.');
+  db.prepare('INSERT INTO pages(paper_id, page, lines, picture) VALUES (?, 1, ?, 0)').run(letter, JSON.stringify([{ start: 0, end: 15, box: [0.1, 0.1, 0.5, 0.12] }, { start: 16, end: 53, box: [0.1, 0.2, 0.9, 0.22] }, { start: 54, end: 67, box: [0.1, 0.3, 0.5, 0.32] }]));
+  const ask = (words: unknown, more = {}) => a.ask('POST', '/api/questions', {}, { words, ...more });
+  const { body } = await ask('Did he end the rowing club?');
+  assert.deepEqual(body.papers.map((p: any) => [p.paper_id, p.says, p.voice, p.marks.length]), [[letter, 'Please end my rowing club membership.', false, 1]]);
+  assert.deepEqual(Object.keys(body), ['papers']);
+  assert.deepEqual((await ask('zeppelin')).body.papers, []);
+  for (const bad of ['', '  ', 7, 'x'.repeat(401)]) assert.equal((await ask(bad)).code, 400);
+  assert.equal((await ask('rowing', { archive_id: b.id })).code, 400);
 });
 
 test('a visitor can play the company and run the daily job early, for a letter of theirs that is waiting, and nothing else', async () => {
