@@ -1,0 +1,203 @@
+// Plain facts read out of plain text: dates, money, months billed, and whether two texts say the same thing.
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b\\.?';
+const DAY = '(\\d{1,2})(?:st|nd|rd|th)?\\b';
+const YEAR = '((?:19|20)\\d\\d)\\b';
+const TO = '\\s*(?:\\bto\\b|\\buntil\\b|\\bthrough\\b|\\band\\b|-|–|—)\\s*';
+
+const monthNumber = (name: string) => MONTHS.findIndex((m) => m.startsWith(name.toLowerCase().slice(0, 3))) + 1;
+const two = (n: number) => String(n).padStart(2, '0');
+const lastDay = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+export function isoOf(year: number, month: number, day: number): string | null {
+  if (month < 1 || month > 12 || day < 1 || day > lastDay(year, month)) return null;
+  return `${year}-${two(month)}-${two(day)}`;
+}
+
+export const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) && isoOf(+s.slice(0, 4), +s.slice(5, 7), +s.slice(8)) === s;
+
+export function addMonths(iso: string, months: number): string {
+  const count = +iso.slice(0, 4) * 12 + +iso.slice(5, 7) - 1 + months;
+  const [year, month] = [Math.floor(count / 12), (count % 12) + 1];
+  return `${year}-${two(month)}-${two(Math.min(+iso.slice(8), lastDay(year, month)))}`;
+}
+
+export const addDays = (iso: string, days: number) => new Date(Date.parse(iso) + days * 86_400_000).toISOString().slice(0, 10);
+
+export const inWords = (iso: string) => `${+iso.slice(8)} ${MONTHS[+iso.slice(5, 7) - 1].replace(/^./, (c) => c.toUpperCase())} ${iso.slice(0, 4)}`;
+
+export type FoundDate = { iso: string; start: number; end: number; unsure: boolean };
+
+// 03/04/2015 is two different days. Only another date on the same paper, such as 03/25/2015, can say which.
+export function datesIn(text: string): FoundDate[] {
+  const found: FoundDate[] = [];
+  const add = (m: RegExpExecArray, iso: string | null, unsure = false) => {
+    if (iso && !found.some((f) => m.index < f.end && f.start < m.index + m[0].length)) found.push({ iso, start: m.index, end: m.index + m[0].length, unsure });
+  };
+  const all = (pattern: string) => text.matchAll(new RegExp(pattern, 'gi'));
+  for (const m of all(`\\b${DAY}(?:\\s+of)?\\s+(${MONTH}),?\\s+${YEAR}`)) add(m, isoOf(+m[3], monthNumber(m[2]), +m[1]));
+  for (const m of all(`\\b(${MONTH})\\s+${DAY},?\\s+${YEAR}`)) add(m, isoOf(+m[3], monthNumber(m[1]), +m[2]));
+  for (const m of all(`\\b${YEAR}-(\\d\\d)-(\\d\\d)\\b`)) add(m, isoOf(+m[1], +m[2], +m[3]));
+
+  const digits = [...all('(?<![\\d/.-])(\\d{1,2})([/.-])(\\d{1,2})\\2(\\d{4}|\\d{2})(?![\\d/-]|\\.\\d)')].map((m) => ({ m, a: +m[1], b: +m[3], year: +m[4] < 100 ? +m[4] + (+m[4] < 50 ? 2000 : 1900) : +m[4] }));
+  const dayFirst = digits.some((d) => d.a > 12 && d.b <= 12);
+  const monthFirst = digits.some((d) => d.b > 12 && d.a <= 12);
+  for (const { m, a, b, year } of digits) {
+    const settled = dayFirst !== monthFirst;
+    const iso = (settled ? monthFirst : b > 12) ? isoOf(year, a, b) : isoOf(year, b, a);
+    add(m, iso, a !== b && a <= 12 && b <= 12 && !settled);
+  }
+  return found.sort((x, y) => x.start - y.start);
+}
+
+// The day a paper was written: a date standing alone near the top, then one in a short heading such as
+// "Statement, 1 July 2016", and last of all the latest day it speaks of.
+export function writtenOn(text: string): string | null {
+  const dates = datesIn(text);
+  let heading: FoundDate | undefined;
+  let at = 0;
+  for (const line of text.split('\n').slice(0, 14)) {
+    const inLine = dates.find((d) => d.start >= at && d.end <= at + line.length);
+    if (inLine) {
+      const rest = (text.slice(at, inLine.start) + text.slice(inLine.end, at + line.length)).replace(/\b(date|dated|mon|tues?|wed(nes)?|thu(rs)?|fri|sat(ur)?|sun)(day)?\b/gi, '').replace(/\d\d:\d\d(:\d\d)?( ?[+-]\d{4})?|\b(GMT|UTC)\b/g, '');
+      if (!/[a-z0-9]/i.test(rest)) return inLine.unsure ? null : inLine.iso;
+      if (wordsIn(rest) <= 4 && !/\d|\b(by|due|to|until|before|after|for|from|on|ends?|period)\b/i.test(rest)) heading ??= inLine;
+    }
+    at += line.length + 1;
+  }
+  if (heading && !heading.unsure) return heading.iso;
+  if (!dates.length || dates.some((d) => d.unsure)) return null;
+  return dates.map((d) => d.iso).sort().at(-1)!;
+}
+
+export type Period = [from: string, to: string];
+
+// The months a bill is for. More than one answer is no answer.
+export function periodIn(text: string): Period | null {
+  let rest = text;
+  const take = (pattern: string, read: (m: RegExpExecArray) => [string | null, string | null]): Period[] => {
+    const got: Period[] = [];
+    rest = rest.replace(new RegExp(pattern, 'gi'), (...args) => {
+      const [from, to] = read(args as unknown as RegExpExecArray);
+      if (from && to && from <= to) got.push([from, to]);
+      return ' # ';
+    });
+    return got;
+  };
+  const month = (year: number, name: string): Period => [isoOf(year, monthNumber(name), 1)!, isoOf(year, monthNumber(name), lastDay(year, monthNumber(name)))!];
+  const only = (list: Period[]) => (new Set(list.map(String)).size === 1 ? list[0] : null);
+
+  const quarters = take(`\\bquarter (?:beginning|starting|from)\\s+${DAY}\\s+(${MONTH}),?\\s+${YEAR}`, (m) => {
+    const from = isoOf(+m[3], monthNumber(m[2]), +m[1]);
+    return [from, from && addDays(addMonths(from, 3), -1)];
+  });
+  const ranges = [
+    ...quarters,
+    ...take(`\\b${DAY}(?:\\s+(${MONTH}))?(?:,?\\s+${YEAR})?${TO}${DAY}\\s+(${MONTH}),?\\s+${YEAR}`, (m) => [isoOf(+(m[3] ?? m[6]), monthNumber(m[2] ?? m[5]), +m[1]), isoOf(+m[6], monthNumber(m[5]), +m[4])]),
+    ...take(`\\b(${MONTH})\\s+${DAY}(?:,?\\s+${YEAR})?${TO}(?:(${MONTH})\\s+)?${DAY},?\\s+${YEAR}`, (m) => [isoOf(+(m[3] ?? m[6]), monthNumber(m[1]), +m[2]), isoOf(+m[6], monthNumber(m[4] ?? m[1]), +m[5])]),
+  ];
+  const numeric = datesIn(rest).filter((d) => /^[\d/.-]+$/.test(rest.slice(d.start, d.end)));
+  numeric.forEach((d, i) => {
+    const next = numeric[i + 1];
+    if (next && new RegExp(`^${TO}$`, 'i').test(rest.slice(d.end, next.start)) && !d.unsure && !next.unsure && d.iso <= next.iso) ranges.push([d.iso, next.iso]);
+  });
+  ranges.push(...take(`(?<!\\d\\s{1,3})\\b(${MONTH})(?:\\s+${YEAR})?${TO}(${MONTH})\\s+${YEAR}`, (m) => [month(+(m[2] ?? m[4]), m[1])[0], month(+m[4], m[3])[1]]));
+  if (ranges.length) return only(ranges);
+  for (const d of datesIn(rest).reverse()) rest = `${rest.slice(0, d.start)} # ${rest.slice(d.end)}`;
+  const months = take(`\\b(${MONTH}),?\\s+${YEAR}`, (m) => month(+m[2], m[1]));
+  if (months.length) return only(months);
+  return only(take(`\\b(?:for|your|year)\\s+(?:the\\s+)?(?:year\\s+)?${YEAR}|\\b${YEAR}\\s+(?:renewal|subscription|membership|premium|season|dues)`, (m) => [`${m[1] ?? m[2]}-01-01`, `${m[1] ?? m[2]}-12-31`]));
+}
+
+// Every sum of money in the text, in cents.
+export function moneyIn(text: string): number[] {
+  const out: number[] = [];
+  for (const m of text.matchAll(/(?:([$£€]|\bUSD)\s?)?(?<![\d.,/-])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d\d))?(?![\d/-]|[.,]\d)(\s*(?:dollars|pounds)\b)?(?!\s*(?:%|kwh|kilowatt|units?|gallons?|inch|inches|hours?|miles)\b)/gi)) {
+    if (m[1] || m[3] || m[4]) out.push(Number(m[2].replace(/,/g, '')) * 100 + Number(m[3] ?? 0));
+  }
+  return out;
+}
+
+export const asMoney = (cents: number) => `$${(cents / 100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}`;
+
+export const squash = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Is this name or number printed here, whatever its case, spaces and dashes? "OD-2290" is not in "FOOD-2290".
+export function holds(text: string, what: string | null): boolean {
+  const letters = squash(what ?? '');
+  if (letters.length < 2) return false;
+  return new RegExp(`(?<![a-z0-9])${[...letters].map(escape).join('[^a-z0-9]*')}(?![a-z0-9])`).test(text.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, ''));
+}
+
+// "Walter Pruett" is also "W. Pruett" and "Walter J. Pruett", but never "Walt Pruitt".
+export function holdsName(text: string, name: string): boolean {
+  const parts = name.replace(/^(mr|mrs|ms|miss|dr)\b\.?\s*/i, '').split(/[\s.]+/).filter(Boolean);
+  if (parts.length < 2) return holds(text, name);
+  const [first, last] = [parts[0], parts.at(-1)!];
+  const start = first.length === 1 ? `${escape(first)}[a-z]*` : `(?:${escape(first)}|${escape(first[0])})`;
+  return new RegExp(`(?<![a-z])${start}\\.?\\s+(?:[a-z]\\.?\\s+)?${escape(last)}(?![a-z])`, 'i').test(text);
+}
+
+const plain = (s: string) => s.replace(/[‘’`]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-');
+
+// Finds the quote on a page, ignoring only how lines were broken. It must touch the place that was pointed at.
+export function findQuote(page: string, quote: string, from = 0, to = page.length): { start: number; end: number } | null {
+  const words = plain(quote).trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  for (const m of plain(page).matchAll(new RegExp(`(?<![A-Za-z0-9])${words.map(escape).join('\\s+')}(?![A-Za-z0-9])`, 'g'))) {
+    if (m.index < to && m.index + m[0].length > from) return { start: m.index, end: m.index + m[0].length };
+  }
+  return null;
+}
+
+export const wordsIn = (s: string) => (s.match(/[A-Za-z0-9$£€][^\s]*/g) ?? []).length;
+
+// From where the quote starts, out to whole sentences.
+export function widen(page: string, at: { start: number; end: number }): { start: number; end: number } {
+  const before = page.slice(0, at.start);
+  const stops = [...before.matchAll(/[.!?]["')]?\s+(?=[A-Z$"'(])|\n/g)];
+  const start = stops.length ? stops.at(-1)!.index + stops.at(-1)![0].length : 0;
+  const after = /[.!?]["')]?(?=\s|$)|\n/.exec(page.slice(Math.max(at.start, at.end - 1)));
+  const end = after ? Math.max(at.end, Math.max(at.start, at.end - 1) + after.index + after[0].trimEnd().length) : page.length;
+  return { start: Math.min(start, at.start), end };
+}
+
+const TITLE = (month: number) => MONTHS[month - 1].replace(/^./, (c) => c.toUpperCase());
+
+// "January to March 2010", "July 2010", "2026", or the two days in full.
+export function periodInWords([from, to]: Period): string {
+  const [y1, m1, y2, m2] = [+from.slice(0, 4), +from.slice(5, 7), +to.slice(0, 4), +to.slice(5, 7)];
+  const wholeMonths = from.endsWith('-01') && +to.slice(8) === lastDay(y2, m2);
+  if (!wholeMonths) return `${inWords(from)} to ${inWords(to)}`;
+  if (y1 !== y2) return `${TITLE(m1)} ${y1} to ${TITLE(m2)} ${y2}`;
+  if (m1 === 1 && m2 === 12) return String(y1);
+  return m1 === m2 ? `${TITLE(m1)} ${y1}` : `${TITLE(m1)} to ${TITLE(m2)} ${y1}`;
+}
+
+const SMALL = new Set(['the', 'of', 'and', 'for', 'at', 'in', 'a', 'co', 'inc', 'ltd', 'company']);
+
+export const nameWords = (company: string) => [...new Set((company.toLowerCase().replace(/['’]/g, '').match(/[a-z0-9]{2,}/g) ?? []).filter((w) => !SMALL.has(w)))];
+
+const PLACE = /\bp\.?\s?o\.?\s?box\s+\w+|\b\d{1,5}\s+(?:[A-Z][a-z]+\s+){1,4}(?:Street|St|Road|Rd|Lane|Ln|Way|Yard|Avenue|Ave|Drive|Dr|Court|Ct|Row|Square|Alley|Terrace|Place|Highway|Hwy)\b/gi;
+
+// Everything on a bill that says where the money should go or whom to ring.
+export function payDetails(text: string): Map<string, string> {
+  const found = new Map<string, string>();
+  const add = (kind: string, value: string) => { if (squash(value)) found.set(`${kind}:${squash(value)}`, value.trim()); };
+  for (const m of text.matchAll(/\b(?:pay(?:able)?|payments?|cheques?|checks?|money)(?: only)? to:?\s+([^\n]+?)(?=\.(?:\s|$)|\n|$)/gi)) add('pay to', m[1]);
+  for (const m of text.matchAll(PLACE)) add('address', m[0].replace(/\bRd$/i, 'Road').replace(/\bSt$/i, 'Street').replace(/\bLn$/i, 'Lane').replace(/\bAve$/i, 'Avenue'));
+  for (const m of text.matchAll(/(?<![\w-])(?:\(?\d{3}\)?[ -])?\d{3}[ -]\d{4}(?![\w-])/g)) add('phone', m[0]);
+  for (const m of text.matchAll(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b(?:https?:\/\/|www\.)\S+/gi)) add('online address', m[0].replace(/[.,;]+$/, ''));
+  for (const m of text.matchAll(/\b(gift cards?|prepaid cards?|wire transfer|money order|bank transfer|cash only|bitcoin|crypto\w*|sort code|routing number|account name)\b/gi)) add('way to pay', m[1]);
+  return found;
+}
+
+// Numbers that a paper itself calls an account, a membership and so on.
+export function accountsIn(text: string): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/\b(?:account|membership|member|policy|customer|subscriber|subscription|unit|tenant|patient|number)\b[^\n.;$]{0,40}?\b([A-Z]{1,4}-?\d{3,}(?:-\d+)*|\d{2,}-\d{2,}(?:-\d+)*)\b/gi)) out.add(m[1]);
+  return [...out];
+}
