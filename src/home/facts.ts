@@ -200,10 +200,13 @@ export function payDetails(text: string): Map<string, string> {
   // An email address for questions is no place to pay. Any other address online counts, and so does every web address.
   const online = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b(?:https?:\/\/|www\.)\S+/gi;
   const toPay = /\b(pay\w*|settle\w*|send(?:ing)? (?:the |your |us )?(?:money|sum|amount|cheque|check)|transfer\w*|deposit\w*|remit\w*|bank|account details)\b/i;
-  const toAsk = /\b(questions?|quer(?:y|ies)|help|mistake|dispute|disagree|not agree|write to us)\b/i;
-  for (const line of text.split(/\n|(?<=[.!?])\s+/)) {
+  const toAsk = /\b(questions?|quer(?:y|ies)|help|mistake|dispute|disagree|not agree|not right|wrong|write to us)\b/i;
+  const lines = text.split(/\n|(?<=[.!?])\s+/);
+  for (const [i, line] of lines.entries()) {
     for (const m of line.matchAll(online)) {
-      if (m[0].includes('@') && !/^(?:https?:|www\.)/i.test(m[0]) && toAsk.test(line.replace(m[0], '')) && !toPay.test(line)) continue;
+      const before = lines[i - 1] ?? '';
+      const around = `${before.endsWith('?') ? before : ''} ${line}`.replace(m[0], '');
+      if (m[0].includes('@') && !/^(?:https?:|www\.)/i.test(m[0]) && toAsk.test(around) && !toPay.test(around)) continue;
       add('online address', m[0].replace(/[.,;]+$/, ''));
     }
   }

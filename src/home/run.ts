@@ -5,7 +5,7 @@ import { getCase, moveCase } from './cases.ts';
 import { inOneGo, logLine, type Db } from './db.ts';
 import { centsOf, decide, papersReach, quoteAt, saysCleared, type Decision } from './decide.ts';
 import { shortAccount, tell } from './events.ts';
-import { holds, inWords, isDate, squash, type Period } from './facts.ts';
+import { addMonths, holds, inWords, isDate, squash, type Period } from './facts.ts';
 import { fromFile, READ_LETTER, TRY_AGAIN } from './prompts.ts';
 import { cancelledReply, detailsReply, replyProblem, saveDraft, withSignOff, type Facts, type Proof } from './replies.ts';
 import { textOf, type PaperRow, type Scope } from './search.ts';
@@ -115,7 +115,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
     let proposal_id = 0;
     let body: string | null = null;
     const { proposal, steps } = await lookThrough({
-      db, scope, case_id, ask: meter.ask, letter: text, picture: run.picture, today: inWords(today), papers_reach: reach.last ? inWords(reach.last) : 'no dated paper yet',
+      db, scope, case_id, ask: meter.ask, letter: text, picture: run.picture, today: inWords(today), bill_since: addMonths(letter.period_start ?? today, -config.owed_lookback_months), papers_reach: reach.last ? inWords(reach.last) : 'no dated paper yet',
       steps_max: limits.steps, signal: run.signal,
       pastCases: (company) => pastCases(db, scope, company),
       proposed: (p) => { proposal_id = saveProposal(db, letter.id, p); },

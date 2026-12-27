@@ -151,6 +151,7 @@ const needsWords = (p: Proposal) => p.answer === 'not_owed' && p.reason !== 'can
 export type Desk = {
   db: DatabaseSync; scope: Scope; case_id: number; ask: Ask;
   letter: string; picture?: Buffer; today: string; papers_reach: string;
+  bill_since?: string; // an earlier bill older than this is too old to compare with
   steps_max?: number; signal?: AbortSignal;
   pastCases: (company: string) => PastCase[];
   proposed: (p: Proposal) => void;
@@ -167,6 +168,7 @@ export async function lookThrough(desk: Desk): Promise<Found> {
   let drafted = false;
   let steps = 0;
   const faults = { propose: 0, draft: 0, silent: 0 };
+  let askedForNewer = false;
 
   function use(name: string, given: any): string {
     const tool = TOOLS.find((t) => t.name === name);
@@ -192,6 +194,11 @@ export async function lookThrough(desk: Desk): Promise<Found> {
     }
     if (name === 'list_cases') return JSON.stringify({ cases: desk.pastCases(args.company) });
     if (name === 'propose') {
+      const since = desk.bill_since;
+      if (!proposal && !askedForNewer && args.answer === 'owed' && since && (paperInScope(db, scope, args.proof_paper_id)?.doc_date ?? since) < since) {
+        askedForNewer = true;
+        return `not accepted yet: that bill is too old to compare. Search the account number with year_from ${since.slice(0, 4)} for his newest bill, then propose again`;
+      }
       if (!proposal) desk.proposed((proposal = tidy(args)));
       return 'received';
     }

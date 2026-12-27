@@ -154,3 +154,12 @@ test('words that are not in the paper, or stand there twice, are given no place'
   shelve(twice.d.db, { name: 'two.txt', text: 'Please cancel it.\nI have changed my mind about this:\nPlease cancel it.' });
   await assert.rejects(lookThrough(twice.d), Stuck);
 });
+
+test('a bill too old to compare is sent back once, and then taken as it is', async () => {
+  const owed: Proposal = { ...NOTHING, answer: 'owed', proof_paper_id: 1, pointer: CLEARED.pointer, quote: QUOTE };
+  const { d, kept, shown } = desk([[['propose', owed]], [['propose', owed]]], { bill_since: '2025-05-01' });
+  d.db.prepare("UPDATE papers SET doc_date = '2009-11-03'").run();
+  assert.equal((await lookThrough(d)).proposal.answer, 'owed');
+  assert.match(shown[1], /too old to compare.*year_from 2025/);
+  assert.equal(kept.proposals.length, 1);
+});

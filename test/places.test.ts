@@ -12,7 +12,8 @@ test('an address stops at the end of its line, and an address for questions is n
   const bill = 'Walter Pruett, 118 Tamarack Road\n\nAccount CT-22075\nPay to: Copperfinch Telephone, 33 Exchange Row.\nQuestions can be sent to help@copperfinch.example.';
   assert.deepEqual([...payDetails(bill).keys()], ['pay to:copperfinchtelephone33exchangerow', 'address:118tamarackroad', 'address:33exchangerow']);
   assert.ok([...payDetails('You can now pay at www.copperfinch-pay.example instead.').keys()].some((k) => k.startsWith('online address')));
-  for (const line of ['See www.copperfinch-new.example for more.', 'Our new address is desk@else.example.', 'Questions about payment go to desk@else.example.', 'Questions? www.else.example'])
+  assert.equal(payDetails('Is something not right? Email desk@copperfinch.example and we will look into it.').size, 0);
+  for (const line of ['We have a new way to pay. Email desk@else.example.', 'See www.copperfinch-new.example for more.', 'Our new address is desk@else.example.', 'Questions about payment go to desk@else.example.', 'Questions? www.else.example'])
     assert.ok([...payDetails(line).keys()].some((k) => k.startsWith('online address')), line);
   assert.ok([...payDetails('Send the money to pay@else.example.').keys()].some((k) => k.startsWith('online address')));
 });
