@@ -7,6 +7,7 @@ import { readWaiting, shelveFamily } from './intake.ts';
 import { clearSpaces, MeaningAway, meaningFromStart, placeNew } from './meaning.ts';
 import { blackOutAt, readerAt } from './reader_client.ts';
 import { serve } from './routes.ts';
+import { speechFrom } from './sound.ts';
 import { startPost } from './send.ts';
 import { clearOldVisits } from './visits.ts';
 import { hearWaiting, voiceFromStart } from './voice.ts';
@@ -62,5 +63,5 @@ if (import.meta.main) {
   const digs = startDigs({ db, dataDir, ask: modelFromStart(process.env), meaning });
   const post = startPost({ db, dataDir, mailer: null, family: process.env.FAMILY_MODE !== undefined });
   post.settle().catch((e) => console.error(e));
-  serve({ db, dataDir, digs, post, blackOut: READER_URL ? blackOutAt(READER_URL) : null, pageDir: join(import.meta.dirname, '../../page') }).listen(Number(process.env.PORT ?? 8080));
+  serve({ db, dataDir, digs, post, speech: voice && speechFrom(db, dataDir, voice), blackOut: READER_URL ? blackOutAt(READER_URL) : null, pageDir: join(import.meta.dirname, '../../page') }).listen(Number(process.env.PORT ?? 8080));
 }

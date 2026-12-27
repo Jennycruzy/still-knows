@@ -32,6 +32,8 @@ export const BUTTONS = {
   attached: 'See the page that goes with it',
   keepPage: 'Keep this page',
   posted: 'I posted it',
+  hear: 'Hear him say it',
+  quiet: 'Stop the sound',
 };
 
 export const STAMPS = { not_owed: 'NOT OWED', owed: 'OWED', cant_tell: "CAN'T TELL" };
@@ -48,6 +50,8 @@ export const SAYS = {
   check: 'Worth checking:',
   letter: 'The letter says…',
   hisPaper: 'His paper says…',
+  heSaid: (on) => (on ? `He said it out loud, ${on}…` : 'He said it out loud…'),
+  madeUp: 'Made-up family. Synthetic voice.',
   theirPaper: 'Their paper says…',
   many: (n) => `${n} of them, going back years`,
   confirm: 'By his own papers. The reply asks them to confirm.',
@@ -70,6 +74,7 @@ export const SAYS = {
   notShown: "I couldn't show this just now. Try again.",
   notKept: "I couldn't keep that change. The words are as they were.",
   noVoice: 'My voice is paused. All the words are here on the page.',
+  noSound: "I couldn't play this just now. His words are here on the page.",
   putAway: 'Put away. If they write again, this comes back out.',
 };
 

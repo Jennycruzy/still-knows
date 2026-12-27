@@ -51,6 +51,7 @@ export const config = {
   voice_pause_ms: 1500,
   spoken_question_seconds: 60,
   read_aloud_chars: 1500,
+  spoken_chars_per_day: 30_000,
   zip_files: 20,
   zip_unpacked_mb: 25,
   zip_inside_zip: 0,

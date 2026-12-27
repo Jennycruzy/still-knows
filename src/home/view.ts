@@ -1,5 +1,5 @@
 import type { CaseRow } from './cases.ts';
-import type { Db } from './db.ts';
+import { FAMILY, type Db } from './db.ts';
 import { stepsSince } from './events.ts';
 import { findQuote, moneyIn } from './facts.ts';
 import { subjectOf } from './replies.ts';
@@ -80,6 +80,16 @@ function proofView(db: Db, paper_id: number | null, pointer: string | null, quot
   return { ...about(paper), page, says: quote, marks: found ? underline(linesOf(db, paper.id, page), [found], paper.how === 'ocr') : [] };
 }
 
+// What he said out loud, long ago. It is a clue she can hear for herself, never the proof.
+function heard(db: Db, clues: string) {
+  return (JSON.parse(clues) as { paper_id: number; quote: string }[]).flatMap(({ paper_id, quote }) => {
+    const paper = paperRow(db, paper_id);
+    const at = paper?.how === 'speech' ? findQuote(pagesOf(db, paper_id).get(1) ?? '', quote) : null;
+    const said = at && (db.prepare('SELECT ms_start FROM chunks WHERE paper_id = ? AND char_start <= ? ORDER BY char_start DESC LIMIT 1').get(paper_id, at.start) as { ms_start: number } | undefined);
+    return said ? [{ ...about(paper!), says: quote, ms_start: said.ms_start, made_up: paper!.visit_id === FAMILY }] : [];
+  });
+}
+
 export function caseView(db: Db, row: CaseRow) {
   const letters = db.prepare('SELECT * FROM letters WHERE case_id = ? ORDER BY id DESC').all(row.id) as Record<string, any>[];
   const put = db.prepare('SELECT p.* FROM proposals p JOIN letters l ON l.id = p.letter_id WHERE l.case_id = ? AND EXISTS (SELECT 1 FROM checks c WHERE c.proposal_id = p.id) ORDER BY p.id DESC LIMIT 1').get(row.id) as Record<string, any> | undefined;
@@ -103,6 +113,7 @@ export function caseView(db: Db, row: CaseRow) {
     checks: checks.map((c) => ({ check: c.check_id, passed: c.passed === 1, words: c.detail })),
     proof: judged ? proofView(db, put.proof_paper_id, put.pointer, put.quote) : null,
     proof2: judged ? proofView(db, put.proof2_paper_id, put.pointer2, put.quote2) : null,
+    heard: judged ? heard(db, put.clues) : [],
     doubt_paper: doubted ? { ...about(doubted), page: 1, says: null, marks: [] } : null,
     reply: reply ? { ...reply, subject: subjectOf(row.account), attached_pages: JSON.parse(reply.attached_pages) } : null,
     late,

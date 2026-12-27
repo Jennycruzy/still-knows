@@ -24,7 +24,7 @@ const LIMITS = { steps: 25, spend: 0.2, seconds: 30 };
 let digs: Digs;
 const fresh = (more = {}) => { digs = startDigs({ db, dataDir, ask: house.ask, limits: LIMITS, day: 100, page_wait: 0.1, ...more }); };
 fresh();
-const server = serve({ post: startPost({ db, dataDir, mailer: null }), blackOut: null, db, dataDir, pageDir: join(import.meta.dirname, '../page'), get digs() { return digs; } });
+const server = serve({ post: startPost({ db, dataDir, mailer: null }), speech: null, blackOut: null, db, dataDir, pageDir: join(import.meta.dirname, '../page'), get digs() { return digs; } });
 await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
 after(() => { server.close(); server.closeAllConnections(); });
 const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;

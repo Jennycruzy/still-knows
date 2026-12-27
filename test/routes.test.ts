@@ -1,23 +1,27 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { config } from '../src/config.ts';
 import { openCase } from '../src/home/cases.ts';
 import { FAMILY, logLine, openDb } from '../src/home/db.ts';
+import { soundOf } from '../src/home/intake.ts';
 import { tidyAfterSleep } from '../src/home/main.ts';
 import { startDigs } from '../src/home/digs.ts';
 import { serve } from '../src/home/routes.ts';
 import { startPost } from '../src/home/send.ts';
+import { speechFrom } from '../src/home/sound.ts';
 import { judgedLetter, madeUpMail } from './desk.ts';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'routes-'));
 const db = openDb(dataDir);
 const mail = madeUpMail();
-const server = serve({ db, dataDir, post: startPost({ db, dataDir, mailer: mail.mailer }), blackOut: null, digs: startDigs({ db, dataDir, ask: null }), pageDir: join(import.meta.dirname, '../page') });
+const spoken: string[] = [];
+const voice = { listen: async () => ({ words: [], seconds: 0 }), speak: async (text: string) => (spoken.push(text), Buffer.from(`sound of ${text}`)) };
+const server = serve({ db, dataDir, post: startPost({ db, dataDir, mailer: mail.mailer }), speech: speechFrom(db, dataDir, voice, 120), blackOut: null, digs: startDigs({ db, dataDir, ask: null }), pageDir: join(import.meta.dirname, '../page') });
 await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
 after(() => server.close());
 const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -150,4 +154,56 @@ test('no answer holds a token except the one for her own yes', async () => {
   for (const path of ['/', '/api/cases', '/api/log', '/api/papers']) assert.ok(!JSON.stringify((await a.ask('GET', path)).body).includes(token), path);
   const { token: _, ...rest } = (await a.ask('GET', `/api/cases/${case_id}`)).body;
   assert.doesNotMatch(JSON.stringify(rest), /token|full_hash/);
+});
+
+function voiceNote(visit_id: string) {
+  const id = Number(db.prepare("INSERT INTO papers(archive_id, visit_id, sha256, name, bytes, state, how, pages, role, added, doc_date) VALUES (?, ?, 'note', 'note.wav', 1, 'done', 'speech', 1, 'paper', 0, '2009-11-03')").run(visit_id, visit_id).lastInsertRowid);
+  const says = ['So it is.', 'I have told Pinefield I am finished with it.'];
+  let at = 0;
+  for (const [i, text] of says.entries()) {
+    db.prepare('INSERT INTO chunks(paper_id, page, char_start, char_end, ms_start, ms_end, text) VALUES (?,1,?,?,?,?,?)').run(id, at, at + text.length, i * 1500, i * 1500 + 1000, text);
+    at += text.length + 1;
+  }
+  db.prepare("INSERT INTO pages(paper_id, page, lines, picture) VALUES (?, 1, '[]', 0)").run(id);
+  const path = soundOf(dataDir, { visit_id, sha256: 'note' });
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, '0123456789');
+  return id;
+}
+
+test('an old voice note plays only for the visit that may hear it, from any point', async () => {
+  const [a, b] = [await browser(), await browser()];
+  const id = voiceNote(a.id);
+  const sound = (range?: string, who = a) => who.ask('GET', `/api/papers/${id}/sound`, range ? { range } : {});
+  assert.deepEqual([(await sound()).code, (await sound()).body], [200, '0123456789']);
+  for (const [range, part] of [['bytes=0-3', '0123'], ['bytes=7-', '789'], ['bytes=-2', '89'], ['bytes=4-99', '456789']]) assert.deepEqual([(await sound(range)).code, (await sound(range)).body], [206, part]);
+  assert.equal((await sound('bytes=10-')).code, 416);
+  assert.equal((await sound(undefined, b)).code, 404);
+});
+
+test('a clue he spoke is shown with the moment he says it', async () => {
+  const a = await browser();
+  const { case_id } = judgedLetter(db, a.id);
+  const id = voiceNote(a.id);
+  const quote = 'told Pinefield I am finished with it.';
+  db.prepare("INSERT INTO proposals(letter_id, answer, clues) SELECT id, 'cant_tell', ? FROM letters WHERE case_id = ?").run(JSON.stringify([{ paper_id: id, pointer: {}, quote }, { paper_id: id, pointer: {}, quote: 'words he never said' }]), case_id);
+  db.prepare("INSERT INTO checks(proposal_id, check_id, passed, detail, at) SELECT max(id), 'letter_read', 1, '', 0 FROM proposals").run();
+  const { heard } = (await a.ask('GET', `/api/cases/${case_id}`)).body;
+  assert.deepEqual(heard.map((n: any) => [n.paper_id, n.says, n.ms_start, n.made_up]), [[id, quote, 1500, false]]);
+});
+
+test('only our own answer or reply is read out, and only so much in a day', async () => {
+  const [a, b] = [await browser(), await browser()];
+  const { case_id, reply: reply_id } = judgedLetter(db, a.id);
+  const say = (what: unknown, who = a) => who.ask('POST', '/api/speech', {}, what);
+  assert.deepEqual([(await say({ reply_id })).code, (await say({ reply_id })).body], [200, 'sound of Nothing is owed on account PF-20417.']);
+  assert.match((await say({ case_id })).body, /^sound of Not owed\./);
+  assert.equal(spoken.length, 2, 'the same words are bought once');
+  assert.equal((await say({ reply_id }, b)).code, 404);
+  for (const bad of [{ text: 'Say this.' }, { reply_id, text: 'Say this.' }, { reply_id: 'x' }, {}]) assert.equal((await say(bad)).code, 400);
+  const other = judgedLetter(db, b.id);
+  const long = 'Nothing is owed. '.repeat(8);
+  assert.equal((await b.ask('PUT', `/api/replies/${other.reply}`, {}, { body: long })).code, 200);
+  assert.equal((await say({ reply_id: other.reply }, b)).code, 503);
+  assert.equal(spoken.length, 2);
 });

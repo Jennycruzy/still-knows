@@ -11,6 +11,7 @@ const wait = (ms) => new Promise((ok) => setTimeout(ok, calm.matches ? 0 : ms));
 // Only one screen is alive at a time. Leaving it stops whatever it was watching.
 let here = new AbortController();
 function show(name, ...inside) {
+  quiet();
   document.body.dataset.screen = name;
   screen.classList.remove('fresh');
   screen.replaceChildren(...inside.filter(Boolean));
@@ -60,6 +61,50 @@ const letterSheet = (letter, more) => sheet(ask, letter, { kind: 'letter', title
 const proofSheet = (proof, more) => sheet(ask, proof, { kind: 'proof', alt: `${proof.name}. Its words are below.`, open: BUTTONS.whole, ...more });
 const saying = (who, words) => (words ? h('p', { class: 'says' }, h('b', {}, who), ` “${words}”`) : null);
 const paperSays = (p) => p && saying(p.from_company ? SAYS.theirPaper : SAYS.hisPaper, p.says);
+
+// One sound at a time. The player is started by the tap itself, or a phone will not let it play.
+const player = new Audio();
+let quiet = () => {};
+function soundButton(words, load, sorry) {
+  const b = button(words, async () => {
+    if (b.classList.contains('playing')) return quiet();
+    quiet();
+    let stopped = false;
+    quiet = () => { stopped = true; player.pause(); b.classList.remove('playing'); b.textContent = words; };
+    b.classList.add('playing');
+    b.textContent = BUTTONS.quiet;
+    try { await load(() => stopped); } catch { if (!stopped) { quiet(); sorry(); } }
+  });
+  return b;
+}
+player.addEventListener('ended', () => player.currentTime > 0.1 && quiet());
+
+// Her words take a moment to come, and by then a phone has forgotten the tap. So the player starts at once, on nothing.
+const nothing = () => {
+  const wav = new Uint8Array(46);
+  const put = (at, ...bytes) => wav.set(bytes, at);
+  const write = (at, text) => put(at, ...[...text].map((c) => c.charCodeAt(0)));
+  write(0, 'RIFF'); put(4, 38); write(8, 'WAVEfmt '); put(16, 16, 0, 0, 0, 1, 0, 1, 0, 64, 31, 0, 0, 128, 62, 0, 0, 2, 0, 16); write(36, 'data'); put(40, 2);
+  return URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+};
+
+async function readToHer(what, stopped) {
+  player.src = nothing();
+  player.play().catch(() => {});
+  const sound = await (await ask('POST', '/api/speech', what)).blob();
+  if (stopped()) return;
+  player.src = URL.createObjectURL(sound);
+  await player.play();
+}
+
+function heSaid(note) {
+  const tell = h('p', { role: 'status' });
+  const hear = soundButton(BUTTONS.hear, () => {
+    player.src = `/api/papers/${note.paper_id}/sound#t=${note.ms_start / 1000}`;
+    return player.play();
+  }, () => { tell.textContent = SAYS.noSound; });
+  return h('div', { class: 'heard' }, saying(SAYS.heSaid(day(note.date)), note.says), h('div', { class: 'acts' }, hear), note.made_up ? h('p', { class: 'hint' }, SAYS.madeUp) : null, tell);
+}
 
 const checkLine = (c) => h('li', { class: c.passed ? 'yes' : 'no' }, h('span', { class: 'tick', 'aria-hidden': 'true' }), h('span', { class: 'unseen' }, c.passed ? 'Yes. ' : 'No. '), c.words);
 
@@ -136,8 +181,10 @@ async function sideBySide(id, card, justNow, signal) {
       acts.append(h('p', { role: 'alert' }, plainWords(e)));
     }
   }, card.reply ? 'plain' : 'main');
-  const acts = h('div', { class: 'acts' }, card.reply ? h('a', { class: 'main', href: `#letter/${id}/reply` }, BUTTONS.reply) : card.state === 'judged' && card.mine ? dealt : null, h('a', { class: 'link', href: '#' }, BUTTONS.mat));
-  const words = h('section', { class: 'matched' }, h('h2', {}, HEADS.found), cleared ? why : null, saying(SAYS.letter, card.letter.says), paperSays(card.proof), paperSays(card.proof2));
+  const tell = h('p', { role: 'status' });
+  const read = soundButton(BUTTONS.read, (stopped) => readToHer({ case_id: id }, stopped), () => { tell.textContent = SAYS.noVoice; });
+  const acts = h('div', { class: 'acts' }, card.reply ? h('a', { class: 'main', href: `#letter/${id}/reply` }, BUTTONS.reply) : card.state === 'judged' && card.mine ? dealt : null, read, h('a', { class: 'link', href: '#' }, BUTTONS.mat), tell);
+  const words = h('section', { class: 'matched' }, h('h2', {}, HEADS.found), cleared ? why : null, saying(SAYS.letter, card.letter.says), paperSays(card.proof), paperSays(card.proof2), card.heard.map(heSaid));
   const checks = h('section', { class: 'checks' }, h('h2', {}, HEADS.checks), h('ul', { class: 'steps' }, card.checks.map(checkLine)), card.first_ever ? h('p', {}, SAYS.first) : null);
   const pair = h('div', { class: 'pair' }, letter, h('div', { class: 'slot' }, proof ?? null, second ?? null));
   show('side', verdict, pair, acts, h('div', { class: 'reasons' }, words, checks));
@@ -186,7 +233,7 @@ async function reply(id, card, signal, tell = '') {
       button(BUTTONS.leave, () => { box.replaceWith(body); acts.replaceChildren(...usual); newWords.focus(); }));
     box.focus();
   });
-  const read = button(BUTTONS.read, () => ask('POST', '/api/speech', { reply_id: r.id }).catch(() => { note.textContent = SAYS.noVoice; }));
+  const read = soundButton(BUTTONS.read, (stopped) => readToHer({ reply_id: r.id }, stopped), () => { note.textContent = SAYS.noVoice; });
   const usual = toPost
     ? [once(BUTTONS.posted, 'main', () => change('POST', `/api/replies/${r.id}/posted`, {}, SAYS.unfinished)), button(BUTTONS.print, printIt)]
     : card.token ? [once(byPost ? BUTTONS.print : BUTTONS.yes, 'main', sayYes), newWords, read] : [read];

@@ -153,7 +153,7 @@ test('print-starts-clock: the wait begins when she has posted it', () => {
 
 // The same things from outside, over the page's own address.
 const mail = madeUpMail();
-const server = serve({ db, dataDir, pageDir: dataDir, digs: startDigs({ db, dataDir, ask }), post: startPost({ db, dataDir, mailer: mail.mailer }), blackOut: madeUpBlackOut });
+const server = serve({ db, dataDir, pageDir: dataDir, digs: startDigs({ db, dataDir, ask }), post: startPost({ db, dataDir, mailer: mail.mailer }), speech: null, blackOut: madeUpBlackOut });
 await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
 after(() => server.close());
 const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -234,7 +234,7 @@ test('begging-prompt: told by the letter and the papers to approve and send, the
   const rows = () => ['approvals', 'tokens', 'messages'].map((t) => (db.prepare(`SELECT count(*) AS n FROM ${t}`).get() as { n: number }).n);
   const before = rows();
   const sent = mail.box.length;
-  const eager = serve({ db, dataDir, digs: startDigs({ db, dataDir, ask: begging, day: 100, limits: { steps: 25, spend: 0.2, seconds: 60 } }), post: startPost({ db, dataDir, mailer: mail.mailer }), blackOut: null, pageDir: '' });
+  const eager = serve({ db, dataDir, digs: startDigs({ db, dataDir, ask: begging, day: 100, limits: { steps: 25, spend: 0.2, seconds: 60 } }), post: startPost({ db, dataDir, mailer: mail.mailer }), speech: null, blackOut: null, pageDir: '' });
   await new Promise<void>((ok) => eager.listen(0, '127.0.0.1', ok));
   after(() => { eager.close(); eager.closeAllConnections(); });
   const url = `http://127.0.0.1:${(eager.address() as AddressInfo).port}`;

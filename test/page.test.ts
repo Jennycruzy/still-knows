@@ -18,7 +18,7 @@ const servers: { close(): void }[] = [];
 
 async function site(ask: any) {
   const { db, dataDir } = house!;
-  const server = serve({ post: startPost({ db, dataDir, mailer: mail.mailer }), blackOut: madeUpBlackOut, db, dataDir, digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }), pageDir });
+  const server = serve({ post: startPost({ db, dataDir, mailer: mail.mailer }), speech: null, blackOut: madeUpBlackOut, db, dataDir, digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }), pageDir });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   servers.push(server);
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;

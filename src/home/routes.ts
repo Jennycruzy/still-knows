@@ -6,15 +6,16 @@ import { config } from '../config.ts';
 import { getCase, listCases, moveCase, openCase, seeCase, WrongState, type CaseRow } from './cases.ts';
 import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
 import type { Digs } from './digs.ts';
-import { attachedPicture, handSample, keepCovered, pictureOf, SAMPLES, type SampleId } from './intake.ts';
+import { attachedPicture, handSample, keepCovered, pictureOf, SAMPLES, soundOf, type SampleId } from './intake.ts';
 import type { BlackOut } from './reader_client.ts';
 import { changeReply, isOpen, replyOf, type Page, type ReplyRow } from './replies.ts';
 import { pagesOf, type PaperRow } from './search.ts';
 import type { Post } from './send.ts';
+import { SaidEnough, type Speech } from './sound.ts';
 import { caseView, linesOf } from './view.ts';
 import { deleteVisit, findVisit, forgetCookie, startVisit, type Visit } from './visits.ts';
 
-export type Home = { db: Db; dataDir: string; pageDir: string; digs: Digs; post: Post; blackOut: BlackOut | null };
+export type Home = { db: Db; dataDir: string; pageDir: string; digs: Digs; post: Post; speech: Speech | null; blackOut: BlackOut | null };
 
 type Call = { home: Home; visit: Visit; req: IncomingMessage; res: ServerResponse; url: URL; id: number; n: number };
 
@@ -167,6 +168,45 @@ function onePage({ home, visit, res, url, id, n }: Call) {
   json(res, 200, { name, folder, date: doc_date, how, pages, page: n, text, lines: lines.map((l) => l.box), says: lines.map((l) => text.slice(l.start, l.end)), picture: existsSync(picture) });
 }
 
+// An old voice note, from the start or from the moment a browser asks for.
+function paperSound({ home, visit, req, res, id }: Call) {
+  const paper = home.db.prepare("SELECT * FROM papers WHERE id = ? AND visit_id IN (?, ?) AND state = 'done' AND how = 'speech'").get(id, visit.id, FAMILY) as PaperRow | undefined;
+  const path = paper && soundOf(home.dataDir, paper);
+  const size = path && statSync(path, { throwIfNoEntry: false })?.size;
+  if (!path || !size) throw new Refused(404);
+  const type = { 'content-type': 'audio/wav', 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=600' };
+  const [, first, last] = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '') ?? [];
+  if (!first && !last) {
+    res.writeHead(200, { ...type, 'content-length': size });
+    return void createReadStream(path).pipe(res);
+  }
+  const start = first ? Number(first) : Math.max(0, size - Number(last));
+  const end = first && last ? Math.min(Number(last), size - 1) : size - 1;
+  if (start > end) {
+    res.writeHead(416, { 'content-range': `bytes */${size}` });
+    return void res.end();
+  }
+  res.writeHead(206, { ...type, 'content-length': end - start + 1, 'content-range': `bytes ${start}-${end}/${size}` });
+  createReadStream(path, { start, end }).pipe(res);
+}
+
+const ALOUD = { not_owed: 'Not owed.', owed: 'Owed.', cant_tell: "I can't tell." };
+
+// Only an answer or a reply can be read out, found by its number. Words sent by the browser never are.
+async function readOut({ home, visit, req, res }: Call) {
+  const body = await bodyOf(req);
+  const [[what, id], ...more] = Object.entries(body).length ? Object.entries(body) : [['', 0]];
+  if (more.length || !['case_id', 'reply_id'].includes(what) || !Number.isSafeInteger(id)) throw new Refused(400);
+  const reply = what === 'reply_id' ? replyOf(home.db, id as number, visit.id) ?? replyOf(home.db, id as number, FAMILY) : undefined;
+  const row = what === 'case_id' ? seeCase(home.db, id as number, visit.id) : undefined;
+  const words = reply?.body ?? (row?.answer && `${ALOUD[row.answer as keyof typeof ALOUD]} ${caseView(home.db, row).words ?? ''}`.trim());
+  if (!words) throw new Refused(404);
+  if (!home.speech) throw new Refused(503);
+  const sound = await home.speech.say(visit.id, words).catch((e) => { throw e instanceof SaidEnough ? new Refused(503, 'resting') : e; });
+  res.writeHead(200, { 'content-type': 'audio/mpeg', 'content-length': sound.length, 'cache-control': 'no-store' });
+  res.end(sound);
+}
+
 function papers({ home, visit, res }: Call) {
   const count = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper'");
   const locked = home.db.prepare("SELECT name FROM papers WHERE archive_id = ? AND visit_id = ? AND state = 'locked' ORDER BY name").all(visit.id, visit.id) as { name: string }[];
@@ -201,6 +241,8 @@ const ROUTES: [method: string, path: RegExp, run: (call: Call) => void | Promise
   ['POST', /^\/api\/replies\/(\d{1,12})\/posted$/, postedIt],
   ['GET', /^\/api\/replies\/(\d{1,12})\/picture$/, replyPicture],
   ['GET', /^\/api\/papers\/(\d{1,12})\/pages\/(\d{1,4})$/, onePage],
+  ['GET', /^\/api\/papers\/(\d{1,12})\/sound$/, paperSound],
+  ['POST', /^\/api\/speech$/, readOut],
   ['GET', /^\/api\/papers$/, papers],
   ['GET', /^\/api\/log$/, publicLog],
   ['DELETE', /^\/api\/visit$/, removeVisit],
