@@ -182,6 +182,7 @@ const MIGRATIONS = [
   CREATE INDEX log_case ON log(case_id);
   CREATE TRIGGER log_is_final BEFORE UPDATE ON log BEGIN SELECT RAISE(ABORT, 'log lines are never edited'); END;
   `,
+  `ALTER TABLE messages ADD COLUMN paper_id INTEGER REFERENCES papers(id) ON DELETE SET NULL;`,
 ];
 
 export function openDb(dataDir: string): Db {

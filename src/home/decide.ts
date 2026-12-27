@@ -1,0 +1,306 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { config } from '../config.ts';
+import type { Ask } from '../connectors/model.ts';
+import { accountsIn, addDays, addMonths, asMoney, datesIn, findQuote, holds, holdsName, inWords, isDate, moneyIn, nameWords, payDetails, periodIn, squash, widen, wordsIn, type Period } from './facts.ts';
+import { CLAIMS, fill, fromFile, SECOND_READER, TRY_AGAIN } from './prompts.ts';
+import { allPapers, pagesOf, paperInScope, papersThatMatter, textOf, type PaperRow, type Pointer, type Scope, type Whole } from './search.ts';
+
+// Plain code decides. A proposal can be stopped here and it can never be raised.
+
+export type Answer = 'not_owed' | 'owed' | 'cant_tell';
+export type Reason = 'cancelled' | 'paid' | 'not_his' | 'company_cleared';
+type Row = Reason | 'owed';
+
+export type Put = {
+  answer: Answer; reason: Reason | null; ruled_out: Row | null;
+  proof_paper_id: number | null; pointer: Pointer | null; quote: string | null;
+  proof2_paper_id: number | null; pointer2: Pointer | null; quote2: string | null;
+  clues: { paper_id: number; pointer: Pointer; quote: string }[];
+};
+export type Letter = {
+  text: string; sender: string | null; creditor: string | null; amount: string | null; account: string | null; name: string | null;
+  period_start: string | null; period_end: string | null;
+};
+export type CheckName = 'letter_read' | 'proof_exists' | 'quote_real' | 'same_account' | 'dates_fit' | 'no_doubt' | 'right_source' | 'bill_fits' | 'papers_reach';
+export type Checked = { check: CheckName; passed: boolean; words: string };
+export type Doubt = { author: string; author2: string | null; period: Period | null; end: string | null; doubt: 'yes' | 'no'; paper: string | null; paper_id: number | null; why: string; papers_given: number[]; model: string; cost: number; seconds: number };
+export type Decision = {
+  answer: Answer; reason: Reason | null; words: string; failed_check: CheckName | null; checks: Checked[]; doubt: Doubt | null; clues: Put['clues'];
+  his_paper: boolean; // one of his papers may go with a reply that asks for details
+  he_ended_it: boolean; // and it is his cancellation
+};
+
+export type Question = {
+  db: DatabaseSync; scope: Scope; letter: Letter; put: Put; ask: Ask;
+  papers_reach: string | null;
+  unchanged: (paper: PaperRow) => boolean; // the stored file still has the hash it came with
+  approved_domain?: string | null; // where her approved reply on this account went
+  told?: (paper: PaperRow) => string | null; // the domain a company's message came from
+  found?: (paper: PaperRow, quote: string, pointer: Pointer) => void;
+  signal?: AbortSignal;
+};
+
+const ALL: CheckName[] = ['letter_read', 'proof_exists', 'quote_real', 'same_account', 'dates_fit', 'no_doubt'];
+export const MUST_PASS: Record<Row, CheckName[]> = {
+  cancelled: [...ALL, 'papers_reach'],
+  not_his: [...ALL, 'papers_reach'],
+  paid: [...ALL, 'right_source'],
+  company_cleared: [...ALL, 'right_source'],
+  owed: [...ALL, 'right_source', 'bill_fits'],
+};
+
+const PASSED: Record<CheckName, string> = {
+  letter_read: 'I could read the letter.',
+  proof_exists: 'The paper is there, just as it was saved.',
+  quote_real: 'The words are in the paper.',
+  same_account: 'It is about the same account.',
+  dates_fit: 'The dates line up.',
+  no_doubt: 'A second look found nothing against it.',
+  right_source: "It is the company's own word.",
+  bill_fits: 'It matches his last bill.',
+  papers_reach: 'His papers cover those months.',
+};
+
+const NO_MONTHS = 'The letter does not say which months it is for.';
+
+export const centsOf = (amount: string | null) => (amount && /^\d+\.\d\d$/.test(amount) ? Math.round(Number(amount) * 100) : null);
+const same = (a: Period | null, b: Period | null) => String(a) === String(b);
+const readPeriod = (l: Letter): Period | null => (isDate(l.period_start) && isDate(l.period_end) && l.period_start <= l.period_end ? [l.period_start, l.period_end] : null);
+const unique = <T>(list: T[]) => [...new Set(list)];
+
+// How far his papers go. The walk stops at the first long gap, so one new bill never stretches it.
+export function papersReach(db: DatabaseSync, scope: Scope, letter: { name: string | null; creditor: string | null }, opened: number, today: string): { last: string | null; paper_id: number | null } {
+  const kept = new Map((db.prepare(`SELECT l.paper_id, l.creditor FROM letters l JOIN papers p ON p.id = l.paper_id WHERE p.archive_id = ?`).all(scope.archive_id) as { paper_id: number; creditor: string | null }[]).map((k) => [k.paper_id, k.creditor]));
+  const dated = allPapers(db, scope)
+    .filter((p) => p.role === 'paper' && p.doc_date && p.doc_date <= today && p.added <= opened && letter.name && holdsName(p.text, letter.name))
+    .filter((p) => !kept.has(p.id) || squash(kept.get(p.id) ?? '') === squash(letter.creditor ?? ''))
+    .sort((a, b) => a.doc_date!.localeCompare(b.doc_date!));
+  let last: Whole | null = null;
+  for (const paper of dated) {
+    if (last && paper.doc_date! >= addMonths(last.doc_date!, config.coverage_gap_years * 12)) break;
+    last = paper;
+  }
+  return { last: last?.doc_date ?? null, paper_id: last?.id ?? null };
+}
+
+export function quoteAt(pages: Map<number, string>, pointer: Pointer | null, quote: string | null, account: string | null): string | null {
+  const page = pointer && pages.get(pointer.page ?? 0);
+  if (!page || !quote || pointer.page === undefined) return null;
+  const at = findQuote(page, quote, pointer.char_start, pointer.char_end);
+  if (!at) return null;
+  if (wordsIn(quote) < config.quote_min_words) {
+    const row = page.slice(page.lastIndexOf('\n', at.start - 1) + 1, `${page}\n`.indexOf('\n', at.end));
+    if (squash(row) !== squash(quote) || !(holds(row, account) || accountsIn(row).length || moneyIn(row).length)) return null;
+  }
+  const { start, end } = widen(page, at);
+  return page.slice(start, end);
+}
+
+function readDoubt(text: string): Pick<Doubt, 'author' | 'author2' | 'period' | 'end' | 'doubt' | 'paper' | 'why'> | null {
+  let v: any;
+  try {
+    v = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+  } catch {
+    return null;
+  }
+  const authors = ['company', 'bank', 'him', 'other_person', 'unclear'];
+  const period = v?.period ?? null;
+  if (!authors.includes(v?.author) || (v.author2 != null && !authors.includes(v.author2)) || !['yes', 'no'].includes(v.doubt)) return null;
+  if (period !== null && !(Array.isArray(period) && period.length === 2 && period.every(isDate) && period[0] <= period[1])) return null;
+  if (v.end != null && !isDate(v.end)) return null;
+  const why = typeof v.why === 'string' ? v.why.replace(/\s+/g, ' ').trim().slice(0, config.why_max_chars) : '';
+  return { author: v.author, author2: v.author2 ?? null, period, end: v.end ?? null, doubt: v.doubt, paper: typeof v.paper === 'string' ? v.paper : null, why };
+}
+
+async function secondReader(q: Question, row: Row, proofs: Whole[]): Promise<Doubt | string> {
+  const cents = centsOf(q.letter.amount);
+  const { always, perhaps } = papersThatMatter(allPapers(q.db, q.scope), { creditor: q.letter.creditor, account: q.letter.account, cents });
+  const given = [...proofs, ...always.filter((p) => !proofs.some((o) => o.id === p.id))];
+  const size = (list: Whole[]) => list.reduce((n, p) => n + p.text.length, 0);
+  if (given.length > config.second_reader_papers_max || size(given) > config.second_reader_chars_max) return 'There is too much here for me to be sure.';
+  for (const p of perhaps) {
+    if (given.length === config.second_reader_papers_max) break;
+    if (!given.some((g) => g.id === p.id) && size(given) + p.text.length <= config.second_reader_chars_max) given.push(p);
+  }
+  const system = fill(SECOND_READER, { name: q.letter.name ?? 'him', claim: CLAIMS[row] });
+  const text = [
+    `THE LETTER:\n${fromFile(q.letter.text)}`,
+    `PAPER PUT FORWARD: ${proofs[0].name}`,
+    ...(proofs[1] ? [`SECOND PAPER PUT FORWARD: ${proofs[1].name}`] : []),
+    'THE PAPERS:',
+    ...given.map((p) => `[${p.name}] ${p.doc_date ? `dated ${inWords(p.doc_date)}` : 'no date'}${p.role === 'company_message' ? ', a message from the company' : ''}\n${fromFile(p.text)}`),
+    `Answer with one JSON object with exactly these keys: author, author2, period, end, doubt, paper, why. Dates as YYYY-MM-DD. period is a list of two dates or null. doubt is "yes" or "no".`,
+  ].join('\n\n');
+  const spent = { cost: 0, seconds: 0 };
+  for (let turn = 0; turn <= config.second_reader_retries; turn++) {
+    try {
+      const said = await q.ask({ job: 'doubt', system, messages: [{ role: 'user', text: turn ? `${text}\n\n${TRY_AGAIN}` : text }], max_tokens: config.second_reader_tokens, signal: q.signal });
+      spent.cost += said.cost;
+      spent.seconds += said.seconds;
+      const read = readDoubt(said.text);
+      if (!read) continue;
+      const named = given.find((p) => p.name === read.paper) ?? null;
+      return { ...read, paper: named?.name ?? null, paper_id: named?.id ?? null, papers_given: given.map((p) => p.id), model: said.model, ...spent };
+    } catch (e) {
+      if (q.signal?.aborted) throw e;
+      break; // the caller has already tried twice
+    }
+  }
+  return 'I could not take a second look at this.';
+}
+
+export async function decide(q: Question): Promise<Decision> {
+  const { db, scope, letter, put } = q;
+  const claimed = put.answer === 'owed' ? 'owed' : put.answer === 'not_owed' ? put.reason : put.ruled_out;
+  const row: Row | null = claimed && Object.hasOwn(MUST_PASS, claimed) ? claimed : null;
+  const checks: Checked[] = [];
+  const add = (check: CheckName, wrong: string | null) => checks.push({ check, passed: wrong === null, words: wrong ?? PASSED[check] });
+
+  // Look the papers up again. Nothing the agent said about them is believed.
+  const look = (id: number | null): Whole | null => {
+    const paper = id === null ? undefined : paperInScope(db, scope, id);
+    if (!paper || paper.state !== 'done' || !['text', 'converted', 'ocr'].includes(paper.how ?? '') || !q.unchanged(paper)) return null;
+    return { ...paper, text: textOf(db, paper.id) };
+  };
+  const needsTwo = row === 'not_his';
+  const proof = look(put.proof_paper_id);
+  const proof2 = needsTwo ? look(put.proof2_paper_id) : null;
+  const papersFound = !!proof && (!needsTwo || (!!proof2 && proof2.id !== proof.id));
+  const words = papersFound ? quoteAt(pagesOf(db, proof.id), put.pointer?.paper_id === proof.id ? put.pointer : null, put.quote, letter.account) : null;
+  const words2 = papersFound && proof2 ? quoteAt(pagesOf(db, proof2.id), put.pointer2?.paper_id === proof2.id ? put.pointer2 : null, put.quote2, null) : null;
+  const quoted = !!words && (!needsTwo || !!words2);
+  if (papersFound && quoted) q.found?.(proof, words, put.pointer!);
+
+  const clues = put.clues.filter((c) => {
+    const paper = paperInScope(db, scope, c.paper_id);
+    return paper?.state === 'done' && c.pointer.paper_id === paper.id && !!quoteAt(pagesOf(db, paper.id), c.pointer, c.quote, letter.account);
+  });
+
+  const read = row && papersFound ? await secondReader(q, row, proof2 ? [proof, proof2] : [proof]) : null;
+  const second = read && typeof read !== 'string' ? read : null;
+  const period = readPeriod(letter);
+  const cents = centsOf(letter.amount);
+
+  add('letter_read', letterWrong());
+  if (row || put.proof_paper_id !== null) {
+    add('proof_exists', papersFound ? null : 'I could not find the paper again.');
+    add('quote_real', quoted ? null : 'The words I quoted are not in the paper.');
+  }
+  if (!row) {
+    if (put.answer !== 'cant_tell') add('same_account', 'The paper may be about a different account.');
+    return finish();
+  }
+
+  add('same_account', accountFits() ? null : 'The paper may be about a different account.');
+  add('dates_fit', datesWrong());
+  add('no_doubt', second?.doubt === 'no' ? null : doubtWords());
+  if (MUST_PASS[row].includes('right_source')) add('right_source', rightSource() ? null : "I need the company's own word for this.");
+  if (MUST_PASS[row].includes('bill_fits')) {
+    const changed = billChanged();
+    add('bill_fits', changed && `This does not match his last bill: ${changed}.`);
+  }
+  if (MUST_PASS[row].includes('papers_reach')) {
+    const reach = q.papers_reach;
+    const stop = reach ? `His papers stop in ${reach.slice(0, 4)}, so I can't see what came later.` : "I have no dated papers of his yet, so I can't see what came later.";
+    add('papers_reach', !period ? NO_MONTHS : reach && period[1] <= reach ? null : stop);
+  }
+  return finish();
+
+  function letterWrong(): string | null {
+    const unsure = 'I could not read the letter for sure.';
+    for (const field of [letter.sender, letter.creditor, letter.name]) if (!holds(letter.text, field)) return unsure;
+    if (letter.account !== null && !holds(letter.text, letter.account)) return unsure;
+    const sums = unique(moneyIn(letter.text));
+    if (sums.length > 1) return 'There is more than one amount here.';
+    if (cents === null || sums[0] !== cents) return 'I could not read the amount for sure.';
+    if (!row) return null;
+    if (!same(period, second?.period ?? null)) return unsure;
+    return period && !letter.text.includes(period[1].slice(0, 4)) ? unsure : null;
+  }
+
+  function accountFits(): boolean {
+    if (!proof || !letter.account || squash(letter.account).length < 2) return false;
+    if (row !== 'not_his') return holds(proof.text, letter.account);
+    const his = proof2 && letter.name && holdsName(proof2.text, letter.name) && !holds(proof2.text, letter.account)
+      && holds(proof2.text, letter.creditor) && accountsIn(proof2.text).some((a) => squash(a) !== squash(letter.account!));
+    return second?.author === 'other_person' && holds(proof.text, letter.account) && second.author2 === 'company' && !!his;
+  }
+
+  function datesWrong(): string | null {
+    const wrong = 'The dates do not line up.';
+    if (!period) return NO_MONTHS;
+    if (!proof || [letter.text, proof.text, proof2?.text ?? ''].some((t) => datesIn(t).some((d) => d.unsure))) return wrong;
+    const [from, to] = period;
+    if (row === 'cancelled') {
+      const end = second?.end ?? null;
+      if (end && !datesIn(proof.text).some((d) => d.iso === end)) return wrong;
+      if (!end && !proof.doc_date) return wrong;
+      const earliest = end ?? addDays(proof.doc_date!, config.cancel_no_end_min_days);
+      return from >= earliest && to <= addMonths(end ?? proof.doc_date!, config.cancel_max_gap_months) ? null : wrong;
+    }
+    if (row === 'paid' || row === 'company_cleared') return proof.doc_date && proof.doc_date > from ? null : wrong;
+    return null;
+  }
+
+  function doubtWords(): string {
+    if (typeof read === 'string') return read;
+    if (!second) return "I'm not sure: I could not take a second look at this.";
+    const why = second.why.replace(/[.\s]+$/, '') || 'something here does not settle it';
+    return `I'm not sure: ${why}${second.paper && !why.includes(second.paper) ? ` (${second.paper})` : ''}.`;
+  }
+
+  function rightSource(): boolean {
+    if (!proof || !second) return false;
+    if (row === 'paid') return ['company', 'bank'].includes(second.author) && cents !== null && moneyIn(proof.text).includes(cents);
+    if (row === 'company_cleared') {
+      const domain = q.told?.(proof) ?? null;
+      const mailed = proof.role === 'company_message' && !!domain && !!q.approved_domain && domain.toLowerCase() === q.approved_domain.toLowerCase();
+      return second.author === 'company' && (mailed || (proof.role === 'paper' && proof.how === 'ocr'));
+    }
+    const sender = squash(letter.sender ?? '');
+    return proof.role === 'paper' && second.author === 'company' && sender !== '' && sender === squash(letter.creditor ?? '') && proof.text.split('\n').some((line) => squash(line) === sender);
+  }
+
+  function billChanged(): string | null {
+    if (!proof || !period || cents === null) return 'I could not compare them';
+    const last = periodIn(proof.text);
+    const sums = unique(moneyIn(proof.text));
+    if (!last || sums.length !== 1) return 'I could not read his last bill for sure';
+    if (period[0] <= last[1] || period[0] > addMonths(last[1], config.owed_lookback_months)) return 'the months do not follow on';
+    if (Math.abs(cents - sums[0]) > sums[0] * config.owed_amount_tolerance) return `the amount was ${asMoney(sums[0])} and is now ${asMoney(cents)}`;
+    const [before, now] = [payDetails(proof.text), payDetails(letter.text)];
+    // Where he lives is printed on some bills and not on others. It is not a place to pay.
+    const his = (value: string) => holds(proof.text, `${letter.name}${value}`);
+    for (const [key, value] of now) if (!his(value) && !before.has(key)) return `the ${key.split(':')[0]} is new, ${value}`;
+    for (const [key, value] of before) if (!his(value) && !now.has(key)) return `the ${key.split(':')[0]} is missing, ${value}`;
+    return null;
+  }
+
+  function finish(): Decision {
+    const failed = (name: CheckName) => checks.find((c) => c.check === name && !c.passed);
+    const first = failed('papers_reach') ?? failed('no_doubt') ?? checks.find((c) => !c.passed) ?? null;
+    const stands = !first && put.answer !== 'cant_tell';
+    const answer = stands ? put.answer : 'cant_tell';
+    const reason = stands && answer === 'not_owed' ? put.reason : null;
+    const his_paper = row !== null && row !== 'owed' && checks.slice(0, 4).every((c) => c.passed);
+    // The second reader may doubt the claim because of the very paper put forward. Then it is not called a cancellation.
+    const he_ended_it = his_paper && row === 'cancelled' && !!second && (second.doubt === 'no' || (second.paper_id !== null && second.paper_id !== proof!.id));
+    return { answer, reason, words: lineFor(answer, first, he_ended_it), failed_check: first?.check ?? null, checks, doubt: second, clues, his_paper, he_ended_it };
+  }
+
+  function lineFor(answer: Answer, first: Checked | null, he_ended_it: boolean): string {
+    const year = proof?.doc_date?.slice(0, 4);
+    if (answer === 'owed') return `This one looks right. It is his account, and the last bill you kept was ${asMoney(moneyIn(proof!.text)[0])}. I found nothing showing this one was paid.`;
+    if (answer === 'not_owed') {
+      if (put.reason === 'cancelled') return `He cancelled this${year ? ` in ${year}` : ''}, before the months they are charging for. Here is ${second!.author === 'him' ? 'his letter' : 'the letter that says so'}.`;
+      if (put.reason === 'paid') return `This was paid. Here is the ${second!.author === 'bank' ? "bank's" : "company's"} own paper that says so.`;
+      if (put.reason === 'not_his') return 'This account is not his. Here is the paper that says whose it is, and one with his own number.';
+      return 'They have already said nothing is owed for this. Here are their own words.';
+    }
+    if (first?.check === 'papers_reach' && he_ended_it && period && year && q.papers_reach) {
+      const company = nameWords(letter.creditor ?? '')[0]?.replace(/^./, (c) => c.toUpperCase());
+      return `He cancelled in ${year}. But his papers stop in ${q.papers_reach.slice(0, 4)}, so I can't see if he joined again. Check: any ${company} card in his wallet, or a payment on a recent bank statement.`;
+    }
+    return first?.words ?? 'His papers do not settle this.';
+  }
+}
