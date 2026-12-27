@@ -9,11 +9,12 @@ import { config } from '../src/config.ts';
 import { openCase } from '../src/home/cases.ts';
 import { FAMILY, logLine, openDb } from '../src/home/db.ts';
 import { tidyAfterSleep } from '../src/home/main.ts';
+import { startDigs } from '../src/home/digs.ts';
 import { serve } from '../src/home/routes.ts';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'routes-'));
 const db = openDb(dataDir);
-const server = serve({ db, dataDir, pageDir: join(import.meta.dirname, '../page') });
+const server = serve({ db, dataDir, digs: startDigs({ db, dataDir, ask: null }), pageDir: join(import.meta.dirname, '../page') });
 await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
 after(() => server.close());
 const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;

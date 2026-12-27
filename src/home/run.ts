@@ -21,6 +21,9 @@ export type Run = {
   picture?: Buffer; limits?: Limits; signal?: AbortSignal; now?: number;
 };
 
+// The page went away, which is not the same as her pressing "Stop".
+export const CUT_SHORT = 'nobody is watching';
+
 type LetterRow = {
   id: number; paper_id: number; sender: string | null; creditor: string | null; amount: string | null; account: string | null; name: string | null;
   period_start: string | null; period_end: string | null; letter_date: string | null; printed_email: string | null;
@@ -89,7 +92,8 @@ export async function runLetter(run: Run): Promise<Outcome> {
   const row = getCase(db, case_id, visit_id);
   if (!row) throw new Error('no such case');
   const scope: Scope = { archive_id: row.archive_id, visit_id };
-  moveCase(db, case_id, visit_id, 'dig', 'her');
+  // A new letter about an old matter wakes the old case.
+  moveCase(db, case_id, visit_id, ['new', 'stuck'].includes(row.state) ? 'dig' : 'new_letter', 'her');
   const limits = run.limits ?? usualLimits();
   const meter = metered(run.ask, limits, run.signal);
   const done = (state: Outcome['state'], decision?: Decision): Outcome => ({ state, decision, cost: meter.spent.cost, seconds: meter.seconds() });
@@ -154,7 +158,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
     return done('judged', decision);
   } catch (e) {
     if (run.signal?.aborted) {
-      tell(db, case_id, 'stopped');
+      if (run.signal.reason !== CUT_SHORT) tell(db, case_id, 'stopped');
       return done('stopped');
     }
     if (getCase(db, case_id, visit_id)?.state === 'digging') moveCase(db, case_id, visit_id, 'give_up', 'code');

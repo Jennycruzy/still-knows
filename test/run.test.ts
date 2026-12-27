@@ -1,56 +1,28 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SAMPLES } from '../fixtures/family.ts';
-import type { Ask, Said } from '../src/connectors/model.ts';
+import type { Ask } from '../src/connectors/model.ts';
 import { ModelFailed } from '../src/connectors/model.ts';
 import { getCase, openCase } from '../src/home/cases.ts';
 import { FAMILY } from '../src/home/db.ts';
 import { stepsSince } from '../src/home/events.ts';
 import { runLetter, type Limits } from '../src/home/run.ts';
-import { datesIn } from '../src/home/facts.ts';
-import { pointAt, readAs, says } from './letters.ts';
+import { letterText, PLAN, sampleModel, type Id } from './desk.ts';
 import { freshDb, shelve, shelveWalter, visitArchive } from './shelf.ts';
 
 // The whole way from a letter to an answer and a draft, with a made-up model in the middle.
 
 const LIMITS: Limits = { steps: 25, spend: 1, seconds: 30 };
 const NOW = Date.parse('2026-12-20T12:00:00Z');
-const PLAN = {
-  pinefield: { sender: 'Brindlemoth Accounts', creditor: 'Pinefield Health Club', answer: 'not_owed', reason: 'cancelled', ruled_out: null, proof: 'cancel pinefield.doc', quote: 'Please cancel my membership, account PF-20417, from 30 November 2009.', author: 'him' },
-  water: { sender: 'Tarnbeck Water', creditor: 'Tarnbeck Water', answer: 'owed', reason: null, ruled_out: null, proof: 'water apr-jun 2026.jpg', quote: '$44.10 is due for water at 118 Tamarack Road, account 3381-07', author: 'company' },
-  evergreen: { sender: 'Evergreen Motor Club', creditor: 'Evergreen Motor Club', answer: 'cant_tell', reason: null, ruled_out: 'cancelled', proof: 'evergreen cancel.doc', quote: 'Please cancel membership EM-5530. Do not renew it in April.', author: 'him' },
-} as const;
-type Id = keyof typeof PLAN;
 
 function setUp(id: Id, dear = 0.01) {
   const db = freshDb();
   const papers = shelveWalter(db);
   const visit = visitArchive(db);
-  const text = SAMPLES.find((s) => s.id === id)!.text.join('\n');
-  const letterPaper = shelve(db, { name: 'the letter', text, how: 'ocr', role: 'demand', visit });
+  const letterPaper = shelve(db, { name: 'the letter', text: letterText(id), how: 'ocr', role: 'demand', visit });
   const case_id = openCase(db, FAMILY, visit);
   db.prepare('INSERT INTO letters(case_id, visit_id, paper_id, received) VALUES (?,?,?,?)').run(case_id, visit, letterPaper, NOW);
-  const plan = PLAN[id];
-  const read = readAs(text, plan.sender, plan.creditor);
-  const proof = papers.get(plan.proof)!;
-  const call = (name: string, args: unknown): Said => says('', [{ id: name, name, args: args as Said['calls'][number]['args'] }], dear);
-  const turns = [
-    () => call('search_papers', { words: `${plan.creditor} cancel` }),
-    () => call('open_paper', { paper_id: proof }),
-    () => call('propose', { answer: plan.answer, reason: plan.reason, proof_paper_id: proof, pointer: pointAt(db, proof, plan.quote), quote: plan.quote, proof2_paper_id: null, pointer2: null, quote2: null, ruled_out: plan.ruled_out, clues: [], what_to_check: 'His wallet.' }),
-    () => call('draft_reply', { case_id, body: 'Nothing is owed. You received his letter and this is a scam.' }),
-  ];
-  const asked: string[] = [];
-  let turn = 0;
-  const ask: Ask = async ({ job }) => {
-    asked.push(job);
-    if (job === 'read') {
-      const date = datesIn(text)[0].iso;
-      return says(JSON.stringify({ sender: read.sender, creditor: read.creditor, amount: read.amount, account: read.account, name: read.name, period_start: read.period_start, period_end: read.period_end, letter_date: date, printed_email: id === 'pinefield' ? 'accounts@brindlemoth.example' : 'made@up.example' }), [], dear);
-    }
-    if (job === 'doubt') return says(JSON.stringify({ author: plan.author, author2: null, period: [read.period_start, read.period_end], end: id === 'pinefield' ? '2009-11-30' : null, doubt: 'no', paper: null, why: '' }), [], dear);
-    return turns[turn++]();
-  };
+  const { ask, asked } = sampleModel(db, (name) => papers.get(name)!, id, case_id, dear);
   const go = (more: object = {}) => runLetter({ db, ask, case_id, visit_id: visit, unchanged: () => true, limits: LIMITS, now: NOW, ...more });
   return { db, visit, case_id, ask, asked, go, state: () => getCase(db, case_id, visit)!, reply: () => db.prepare('SELECT * FROM replies WHERE case_id = ?').get(case_id) as Record<string, any> | undefined };
 }

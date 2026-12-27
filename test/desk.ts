@@ -1,0 +1,81 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { everyday } from '../fixtures/everyday.ts';
+import { PAPERS, SAMPLES } from '../fixtures/family.ts';
+import type { Ask, Said } from '../src/connectors/model.ts';
+import { FAMILY, openDb, type Db } from '../src/home/db.ts';
+import { datesIn } from '../src/home/facts.ts';
+import { readWaiting, shelveFamily } from '../src/home/intake.ts';
+import type { ReadFile } from '../src/home/reader_client.ts';
+import { chunksOf, layOut } from '../src/reader/pages.ts';
+import { pointAt, readAs, says } from './letters.ts';
+
+// A made-up model that answers the three sample letters well, and a made-up reader that knows the words of every paper.
+
+export const PLAN = {
+  pinefield: { sender: 'Brindlemoth Accounts', creditor: 'Pinefield Health Club', answer: 'not_owed', reason: 'cancelled', ruled_out: null, proof: 'cancel pinefield.doc', quote: 'Please cancel my membership, account PF-20417, from 30 November 2009.', author: 'him' },
+  water: { sender: 'Tarnbeck Water', creditor: 'Tarnbeck Water', answer: 'owed', reason: null, ruled_out: null, proof: 'water apr-jun 2026.jpg', quote: '$44.10 is due for water at 118 Tamarack Road, account 3381-07', author: 'company' },
+  evergreen: { sender: 'Evergreen Motor Club', creditor: 'Evergreen Motor Club', answer: 'cant_tell', reason: null, ruled_out: 'cancelled', proof: 'evergreen cancel.doc', quote: 'Please cancel membership EM-5530. Do not renew it in April.', author: 'him' },
+} as const;
+export type Id = keyof typeof PLAN;
+
+export const letterText = (id: Id) => SAMPLES.find((s) => s.id === id)!.text.join('\n');
+
+export function sampleModel(db: Db, proofId: (name: string) => number, id: Id, case_id: number, dear = 0.01) {
+  const text = letterText(id);
+  const plan = PLAN[id];
+  const read = readAs(text, plan.sender, plan.creditor);
+  const proof = proofId(plan.proof);
+  const call = (name: string, args: unknown): Said => says('', [{ id: name, name, args: args as Said['calls'][number]['args'] }], dear);
+  const turns = [
+    () => call('search_papers', { words: `${plan.creditor} cancel` }),
+    () => call('open_paper', { paper_id: proof }),
+    () => call('propose', { answer: plan.answer, reason: plan.reason, proof_paper_id: proof, pointer: pointAt(db, proof, plan.quote), quote: plan.quote, proof2_paper_id: null, pointer2: null, quote2: null, ruled_out: plan.ruled_out, clues: [], what_to_check: 'His wallet.' }),
+    () => call('draft_reply', { case_id, body: 'Nothing is owed. You received his letter and this is a scam.' }),
+  ];
+  const asked: string[] = [];
+  let turn = 0;
+  const ask: Ask = async ({ job }) => {
+    asked.push(job);
+    if (job === 'read') {
+      const date = datesIn(text)[0].iso;
+      return says(JSON.stringify({ sender: read.sender, creditor: read.creditor, amount: read.amount, account: read.account, name: read.name, period_start: read.period_start, period_end: read.period_end, letter_date: date, printed_email: id === 'pinefield' ? 'accounts@brindlemoth.example' : 'made@up.example' }), [], dear);
+    }
+    if (job === 'doubt') return says(JSON.stringify({ author: plan.author, author2: null, period: [read.period_start, read.period_end], end: id === 'pinefield' ? '2009-11-30' : null, doubt: 'no', paper: null, why: '' }), [], dear);
+    return turns[turn++]();
+  };
+  return { ask, asked };
+}
+
+export const madeUpReader: ReadFile = async (_, name) => {
+  const paper = [...PAPERS, ...everyday()].find((p) => p.name === name);
+  if (paper?.locked) return { how: 'locked' };
+  const text = paper?.text.join('\n') ?? SAMPLES.find((s) => name === `${s.id}.jpg`)?.text.join('\n');
+  if (text === undefined) return { how: 'unopened', why: 'an everyday picture' };
+  const pages = layOut(text).map((s) => ({ ...s.page, png: Buffer.from(`picture of ${name}`).toString('base64') }));
+  return { how: 'ocr', pages, chunks: chunksOf(pages), more_pages: 0 };
+};
+
+// Walter's whole computer put away the way the real server does it.
+export async function wholeHouse() {
+  const dataDir = mkdtempSync(join(tmpdir(), 'house-'));
+  const db = openDb(dataDir);
+  const count = shelveFamily(db, dataDir, join(import.meta.dirname, '../fixtures'));
+  await readWaiting(db, dataDir, madeUpReader);
+  const proofId = (name: string) => (db.prepare('SELECT id FROM papers WHERE name = ? AND visit_id = ?').get(name, FAMILY) as { id: number }).id;
+  // Each letter gets its own model with its own memory, found by the case the question is about.
+  const models = new Map<number, Ask>();
+  let pace = 0;
+  let calls = 0;
+  const ask: Ask = async (q) => {
+    calls++;
+    if (pace) await new Promise<void>((ok, no) => { const t = setTimeout(ok, pace); q.signal?.addEventListener('abort', () => { clearTimeout(t); no(q.signal!.reason); }, { once: true }); });
+    const row = db.prepare("SELECT c.id, p.name FROM cases c JOIN letters l ON l.case_id = c.id JOIN papers p ON p.id = l.paper_id WHERE c.state = 'digging' ORDER BY c.id DESC").all() as { id: number; name: string }[];
+    const words = JSON.stringify(q.messages) + (q.system ?? '');
+    const mine = row.find((r) => row.length === 1 || words.includes(letterText(r.name.replace('.jpg', '') as Id).split('\n')[0])) ?? row[0];
+    if (q.job === 'read' || !models.has(mine.id)) models.set(mine.id, sampleModel(db, proofId, mine.name.replace('.jpg', '') as Id, mine.id).ask);
+    return models.get(mine.id)!(q);
+  };
+  return { db, dataDir, count, ask, proofId, setPace: (ms: number) => { pace = ms; }, calls: () => calls };
+}

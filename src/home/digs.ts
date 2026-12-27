@@ -1,0 +1,219 @@
+import type { ServerResponse } from 'node:http';
+import { config } from '../config.ts';
+import { modelAt, ModelFailed, type Ask, type Said } from '../connectors/model.ts';
+import { getCase, moveCase, WrongState } from './cases.ts';
+import { logLine, type Db } from './db.ts';
+import { LAST, latestTry, startSteps, stepsSince, tell } from './events.ts';
+import { bytesOf, SAMPLES, unchanged, type SampleId } from './intake.ts';
+import { CUT_SHORT, runLetter, usualLimits, type Limits } from './run.ts';
+import type { PaperRow } from './search.ts';
+
+// Who is digging, who is waiting, who is watching, and whether there is money left for today.
+
+export type DigsOptions = { db: Db; dataDir: string; ask: Ask | null; limits?: Limits; day?: number; at_once?: number; page_wait?: number };
+
+type Dig = { case_id: number; visit_id: string; hand: AbortController; watchers: Set<ServerResponse>; running: boolean; done?: Promise<void>; leave?: NodeJS.Timeout; recorded?: Recording };
+type Recording = { run_at: number; case_id: number; said: Said[] };
+
+export type Digs = ReturnType<typeof startDigs>;
+
+const pause = (seconds: number, signal?: AbortSignal) =>
+  new Promise<void>((ok, no) => {
+    const timer = setTimeout(ok, seconds * 1000);
+    signal?.addEventListener('abort', () => { clearTimeout(timer); no(signal.reason); }, { once: true });
+  });
+
+// Where the model is and which ones to use is told at start. Without it nothing is asked.
+export function modelFromStart(env: NodeJS.ProcessEnv): Ask | null {
+  const { MODEL_URL, MODEL, SECOND_MODEL, SMALL_MODEL } = env;
+  return MODEL_URL && MODEL ? modelAt(MODEL_URL, { read: MODEL, propose: MODEL, doubt: SECOND_MODEL ?? MODEL, small: SMALL_MODEL ?? MODEL }) : null;
+}
+
+// Gives back what the model really said that day, at the pace it said it. All the checks run again for real.
+export function playBack({ said, case_id: then }: Recording, now: number): Ask {
+  let turn = 0;
+  return async ({ signal }) => {
+    const next = said[turn++];
+    if (!next) throw new ModelFailed('the recording has ended');
+    await pause(next.seconds, signal);
+    const calls = next.calls.map((c) => ({ ...c, args: (c.args as { case_id?: number } | null)?.case_id === then ? { ...(c.args as object), case_id: now } : c.args }));
+    return { ...next, calls, cost: 0 };
+  };
+}
+
+export function startDigs(o: DigsOptions) {
+  const { db, dataDir, ask } = o;
+  const limits = () => o.limits ?? usualLimits();
+  const day = o.day ?? config.spend_per_day_public;
+  const atOnce = o.at_once ?? config.digs_at_once;
+  const digs = new Map<number, Dig>();
+  const running = () => [...digs.values()].filter((d) => d.running);
+  const queue = () => [...digs.values()].filter((d) => !d.running);
+
+  const letterOf = (case_id: number) => db.prepare('SELECT l.id AS letter_id, p.* FROM letters l JOIN papers p ON p.id = l.paper_id WHERE l.case_id = ? ORDER BY l.id DESC LIMIT 1').get(case_id) as (PaperRow & { letter_id: number }) | undefined;
+  const sampleOf = (case_id: number): SampleId | null => {
+    const paper = letterOf(case_id);
+    return (paper?.folder === 'letters' && SAMPLES.find((s) => paper.name === `${s}.jpg`)) || null;
+  };
+  const recordingOf = (sample: SampleId | null): Recording | undefined => {
+    const row = sample && (db.prepare('SELECT * FROM recordings WHERE sample = ?').get(sample) as { run_at: number; case_id: number; said: string } | undefined);
+    return row ? { ...row, said: JSON.parse(row.said) } : undefined;
+  };
+
+  // Kept without a case, so that clearing a visit away never hands its money back.
+  function spentToday(own: boolean): number {
+    const midnight = new Date().setUTCHours(0, 0, 0, 0);
+    const rows = db.prepare("SELECT text FROM log WHERE kind = 'spent' AND at >= ?").all(midnight) as { text: string }[];
+    return rows.map((r) => JSON.parse(r.text) as { cost: number; own: boolean }).reduce((sum, r) => sum + (own && !r.own ? 0 : r.cost), 0);
+  }
+
+  // Letters being worked on count as if they will cost the most they may.
+  function resting(own: boolean, but?: Dig): boolean {
+    const most = limits().spend;
+    if (!ask || most <= 0) return true;
+    const held = running().filter((d) => d !== but && !d.recorded && (!own || !sampleOf(d.case_id))).length * most;
+    const over = (spent: number, cap: number) => spent + held + most > cap + 1e-9;
+    return over(spentToday(false), day) || (own && over(spentToday(true), day * (1 - config.sample_share_of_day)));
+  }
+
+  const canStart = (sample: SampleId | null) => !resting(!sample) || !!recordingOf(sample);
+
+  function send(dig: Dig) {
+    for (const res of dig.watchers) flush(dig.case_id, res);
+  }
+
+  const lastSeen = new WeakMap<ServerResponse, number>();
+  function flush(case_id: number, res: ServerResponse) {
+    for (const s of stepsSince(db, case_id, lastSeen.get(res) ?? 0)) {
+      res.write(`id: ${s.seq}\nevent: ${s.event}\ndata: ${JSON.stringify({ seq: s.seq, case_id, ...s.data })}\n\n`);
+      lastSeen.set(res, s.seq);
+    }
+  }
+
+  function end(dig: Dig) {
+    send(dig);
+    clearTimeout(dig.leave);
+    if (digs.get(dig.case_id) === dig) digs.delete(dig.case_id);
+    for (const res of dig.watchers) res.end();
+    dig.watchers.clear();
+    next();
+  }
+
+  function next() {
+    for (const dig of queue()) {
+      if (running().length >= atOnce) break;
+      dig.running = true;
+      dig.done = work(dig).catch((e) => console.error(e)).finally(() => end(dig));
+    }
+    queue().forEach((dig, i) => {
+      const told = stepsSince(db, dig.case_id, latestTry(db, dig.case_id)).at(-1);
+      if (told?.event !== 'queued' || told.data.place !== i + 1) tell(db, dig.case_id, 'queued', { place: i + 1 });
+      send(dig);
+    });
+  }
+
+  async function work(dig: Dig) {
+    const { case_id, visit_id } = dig;
+    const paper = letterOf(case_id)!;
+    const sample = sampleOf(case_id);
+    if (resting(!sample, dig)) {
+      dig.recorded = recordingOf(sample);
+      if (!dig.recorded) {
+        tell(db, case_id, 'stuck', { words: "I've done all I can for today. I'm resting until tomorrow. Nothing was sent." });
+        return;
+      }
+      tell(db, case_id, 'recorded', { run_at: dig.recorded.run_at });
+    }
+    const said: Said[] = [];
+    const real = dig.recorded ? playBack(dig.recorded, case_id) : ask!;
+    const kept: Ask = async (q) => {
+      const one = await real(q);
+      said.push(one);
+      return one;
+    };
+    const ticking = setInterval(() => send(dig), 150);
+    const beat = setInterval(() => dig.watchers.forEach((res) => res.write(': still here\n\n')), 15_000);
+    try {
+      const out = await runLetter({
+        db, ask: kept, case_id, visit_id, signal: dig.hand.signal,
+        limits: dig.recorded ? { ...limits(), spend: Infinity } : limits(),
+        picture: paper.how === 'ocr' ? bytesOf(dataDir, paper) : undefined,
+        unchanged: (p) => unchanged(dataDir, p),
+      });
+      if (!dig.recorded) {
+        logLine(db, { kind: 'spent', text: JSON.stringify({ cost: out.cost, own: !sample }), public: false });
+        if (sample && out.state === 'judged') db.prepare('INSERT OR REPLACE INTO recordings(sample, run_at, case_id, said) VALUES (?,?,?,?)').run(sample, Date.now(), case_id, JSON.stringify(said));
+      }
+    } finally {
+      clearInterval(ticking);
+      clearInterval(beat);
+    }
+  }
+
+  // Lets go of a dig. The case goes back to where it can be started again.
+  function letGo(dig: Dig, why: 'stop' | 'cut_short') {
+    const digging = getCase(db, dig.case_id, dig.visit_id)?.state === 'digging';
+    if (digging) moveCase(db, dig.case_id, dig.visit_id, why, why === 'stop' ? 'her' : 'code');
+    if (dig.running) dig.hand.abort(why === 'stop' ? undefined : CUT_SHORT);
+    else {
+      if (why === 'stop') tell(db, dig.case_id, 'stopped');
+      end(dig);
+    }
+  }
+
+  return {
+    canStart,
+    resting: () => resting(false),
+
+    // Starts a dig, joins the one going on, or shows what already happened.
+    async watch(case_id: number, visit_id: string, mine: boolean, after: number, res: ServerResponse) {
+      const row = mine ? getCase(db, case_id, visit_id) : undefined;
+      let dig = mine ? digs.get(case_id) : undefined;
+      if (dig?.hand.signal.aborted) {
+        await dig.done;
+        dig = undefined;
+      }
+      const from = latestTry(db, case_id);
+      const letter = letterOf(case_id);
+      const read = letter && db.prepare('SELECT 1 FROM proposals WHERE letter_id = ?').get(letter.letter_id);
+      const ready = row && (['new', 'stuck'].includes(row.state) || (['judged', 'closed', 'needs_you'].includes(row.state) && !read));
+      // A browser that lost the line comes back by itself. It must not start again what had already ended.
+      const ended = after > from && LAST.includes(stepsSince(db, case_id, from).at(-1)?.event ?? 'search');
+      const start = !dig && ready && !ended;
+      if (start && !canStart(sampleOf(case_id))) return false;
+
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
+      if (start) {
+        startSteps(db, case_id);
+        dig = { case_id, visit_id, hand: new AbortController(), watchers: new Set(), running: false };
+        digs.set(case_id, dig);
+      }
+      lastSeen.set(res, Math.max(after, latestTry(db, case_id)));
+      if (!dig) {
+        flush(case_id, res);
+        res.end();
+        return true;
+      }
+      const joined = dig;
+      clearTimeout(joined.leave);
+      joined.watchers.add(res);
+      res.on('close', () => {
+        joined.watchers.delete(res);
+        if (!joined.watchers.size && digs.get(case_id) === joined) joined.leave = setTimeout(() => letGo(joined, 'cut_short'), (o.page_wait ?? config.dig_waits_for_page_seconds) * 1000);
+      });
+      if (start) next();
+      flush(case_id, res);
+      return true;
+    },
+
+    stop(case_id: number) {
+      const dig = digs.get(case_id);
+      if (!dig || dig.hand.signal.aborted) throw new WrongState('nothing to stop');
+      letGo(dig, 'stop');
+    },
+
+    dropVisit(visit_id: string) {
+      for (const dig of [...digs.values()]) if (dig.visit_id === visit_id) letGo(dig, 'cut_short');
+    },
+  };
+}

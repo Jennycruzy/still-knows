@@ -2,6 +2,9 @@ import { join } from 'node:path';
 import { config } from '../config.ts';
 import { moveCase } from './cases.ts';
 import { openDb, type Db } from './db.ts';
+import { modelFromStart, startDigs } from './digs.ts';
+import { readWaiting, shelveFamily } from './intake.ts';
+import { readerAt } from './reader_client.ts';
 import { serve } from './routes.ts';
 import { clearOldVisits } from './visits.ts';
 
@@ -19,5 +22,20 @@ if (import.meta.main) {
   const clear = () => clearOldVisits(db, dataDir);
   clear();
   setInterval(clear, config.clear_out_minutes * 60_000).unref();
-  serve({ db, dataDir, pageDir: join(import.meta.dirname, '../../page') }).listen(Number(process.env.PORT ?? 8080));
+
+  shelveFamily(db, dataDir, join(import.meta.dirname, '../../fixtures'));
+  const { READER_URL } = process.env;
+  const readAll = async () => {
+    try {
+      const count = await readWaiting(db, dataDir, readerAt(READER_URL!));
+      if (count) console.log(`read ${count} papers`);
+    } catch {
+      console.error('the reader cannot be reached; the papers wait');
+      setTimeout(readAll, config.reader_away_minutes * 60_000).unref();
+    }
+  };
+  if (READER_URL) readAll();
+
+  const digs = startDigs({ db, dataDir, ask: modelFromStart(process.env) });
+  serve({ db, dataDir, digs, pageDir: join(import.meta.dirname, '../../page') }).listen(Number(process.env.PORT ?? 8080));
 }

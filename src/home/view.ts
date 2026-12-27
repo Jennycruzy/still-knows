@@ -1,0 +1,87 @@
+import type { CaseRow } from './cases.ts';
+import type { Db } from './db.ts';
+import { stepsSince } from './events.ts';
+import { findQuote, moneyIn } from './facts.ts';
+import { pagesOf, type PaperRow, type Pointer } from './search.ts';
+
+// Everything one screen needs about a case, and where on each picture the pencil goes.
+
+type Line = { start: number; end: number; box: [number, number, number, number] | null };
+type Range = { start: number; end: number };
+
+export function linesOf(db: Db, paper_id: number, page: number): Line[] {
+  const row = db.prepare('SELECT lines FROM pages WHERE paper_id = ? AND page = ?').get(paper_id, page) as { lines: string } | undefined;
+  return row ? JSON.parse(row.lines) : [];
+}
+
+// A line's box is cut down to the words we mean, by how far along the line they are.
+function underline(lines: Line[], ranges: Range[]): number[][] {
+  return ranges.flatMap(({ start, end }) =>
+    lines.flatMap(({ start: from, end: to, box }) => {
+      if (!box || to <= start || from >= end || to === from) return [];
+      const [left, top, right, bottom] = box;
+      const at = (n: number) => left + ((right - left) * (Math.min(Math.max(n, from), to) - from)) / (to - from);
+      return [[at(start), top, at(end), bottom].map((n) => Math.round(n * 10000) / 10000)];
+    }),
+  );
+}
+
+const about = (p: PaperRow) => ({ paper_id: p.id, name: p.name, folder: p.folder, date: p.doc_date, how: p.how, pages: p.pages, from_company: p.role === 'company_message' });
+const paperRow = (db: Db, id: number) => db.prepare('SELECT * FROM papers WHERE id = ?').get(id) as PaperRow | undefined;
+
+const MONTH = '(?:January|February|March|April|May|June|July|August|September|October|November|December)';
+const MONTHS = new RegExp(`(?:\\d{1,2}\\s+)?${MONTH}(?:\\s+\\d{4})?\\s+to\\s+(?:\\d{1,2}\\s+)?${MONTH}\\s+\\d{4}|\\b\\d{4}(?=\\s+(?:renewal|dues|fee))`, 'gi');
+
+function letterView(db: Db, l: Record<string, any>) {
+  const paper = paperRow(db, l.paper_id)!;
+  const pages = pagesOf(db, paper.id);
+  const [page, text] = [...pages].find(([, t]) => l.account && findQuote(t, l.account)) ?? [...pages][0] ?? [1, ''];
+  const ranges: Range[] = [];
+  if (l.account) ranges.push(...[findQuote(text, l.account)].filter((r) => r !== null));
+  const cents = l.amount && moneyIn(l.amount)[0];
+  for (const m of text.matchAll(/[$£€]\s?[\d,]+(?:\.\d\d)?/g)) if (cents && moneyIn(m[0])[0] === cents) ranges.push({ start: m.index, end: m.index + m[0].length });
+  for (const m of text.matchAll(MONTHS)) ranges.push({ start: m.index, end: m.index + m[0].length });
+  const lines = linesOf(db, paper.id, page);
+  const touched = lines.filter((line) => ranges.some((r) => line.start < r.end && line.end > r.start));
+  return {
+    ...about(paper), page, received: l.received,
+    sender: l.sender, creditor: l.creditor, amount: l.amount, account: l.account, letter_date: l.letter_date,
+    marks: underline(lines, ranges),
+    says: touched.length ? text.slice(touched[0].start, touched.at(-1)!.end).replace(/\s+/g, ' ') : null,
+  };
+}
+
+function proofView(db: Db, paper_id: number | null, pointer: string | null, quote: string | null) {
+  const paper = paper_id === null ? undefined : paperRow(db, paper_id);
+  if (!paper) return null;
+  const at = (pointer ? JSON.parse(pointer) : {}) as Partial<Pointer>;
+  const page = at.page ?? 1;
+  const found = quote ? findQuote(pagesOf(db, paper.id).get(page) ?? '', quote, at.char_start, at.char_end) : null;
+  return { ...about(paper), page, says: quote, marks: found ? underline(linesOf(db, paper.id, page), [found]) : [] };
+}
+
+export function caseView(db: Db, row: CaseRow) {
+  const letters = db.prepare('SELECT * FROM letters WHERE case_id = ? ORDER BY id DESC').all(row.id) as Record<string, any>[];
+  const put = db.prepare('SELECT p.* FROM proposals p JOIN letters l ON l.id = p.letter_id WHERE l.case_id = ? AND EXISTS (SELECT 1 FROM checks c WHERE c.proposal_id = p.id) ORDER BY p.id DESC LIMIT 1').get(row.id) as Record<string, any> | undefined;
+  const second = put && (db.prepare('SELECT doubt, paper_id, why FROM doubts WHERE proposal_id = ?').get(put.id) as { doubt: string; paper_id: number | null } | undefined);
+  const judged = row.answer !== null && put;
+  const verdict = judged ? stepsSince(db, row.id, 0).filter((s) => s.event === 'verdict').at(-1)?.data : undefined;
+  const reply = db.prepare('SELECT id, kind, body, attached_pages, send_to, how, drafted, posted_at FROM replies WHERE case_id = ? ORDER BY id DESC LIMIT 1').get(row.id) as Record<string, any> | undefined;
+  const checks = judged ? (db.prepare('SELECT check_id, passed, detail FROM checks WHERE proposal_id = ? ORDER BY id').all(put.id) as { check_id: string; passed: number; detail: string }[]) : [];
+  const from_company = db.prepare("SELECT id, received, class, quote, body FROM messages WHERE case_id = ? AND direction = 'in' ORDER BY id").all(row.id) as { class: string }[];
+  const doubted = judged && second?.doubt === 'yes' && second.paper_id !== null && second.paper_id !== put.proof_paper_id ? paperRow(db, second.paper_id) : undefined;
+  return {
+    letter: letters.length ? letterView(db, letters[0]) : null,
+    words: verdict?.words ?? null,
+    failed_check: verdict?.failed_check ?? null,
+    checks: checks.map((c) => ({ check: c.check_id, passed: c.passed === 1, words: c.detail })),
+    proof: judged ? proofView(db, put.proof_paper_id, put.pointer, put.quote) : null,
+    proof2: judged ? proofView(db, put.proof2_paper_id, put.pointer2, put.quote2) : null,
+    doubt_paper: doubted ? { ...about(doubted), page: 1, says: null, marks: [] } : null,
+    reply: reply ? { ...reply, attached_pages: JSON.parse(reply.attached_pages) } : null,
+    said_no_before: from_company.some((m) => m.class === 'refused'),
+    first_ever: (db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id IN (?, ?) AND role IN ('paper','company_message')").get(row.archive_id, row.archive_id, row.visit_id) as { n: number }).n === 0,
+    history: letters.map((l) => ({ received: l.received, sender: l.sender, amount: l.amount })),
+    messages: from_company,
+  };
+}

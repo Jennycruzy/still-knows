@@ -3,7 +3,7 @@ import { config } from '../config.ts';
 import { holds, moneyIn, nameWords, squash } from './facts.ts';
 
 export type Pointer = { paper_id: number; page?: number; char_start?: number; char_end?: number; box?: number[]; ms_start?: number; ms_end?: number };
-export type PaperRow = { id: number; archive_id: string; visit_id: string; sha256: string; name: string; state: string; how: string | null; doc_date: string | null; role: string; pages: number; added: number };
+export type PaperRow = { id: number; archive_id: string; visit_id: string; sha256: string; folder: string; name: string; state: string; how: string | null; doc_date: string | null; role: string; pages: number; added: number };
 export type Hit = { paper_id: number; name: string; doc_date: string | null; snippet: string; pointer: Pointer };
 
 // Where one case may look: its archive, plus what the company has written to this same visit.

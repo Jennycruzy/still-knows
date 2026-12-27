@@ -183,6 +183,17 @@ const MIGRATIONS = [
   CREATE TRIGGER log_is_final BEFORE UPDATE ON log BEGIN SELECT RAISE(ABORT, 'log lines are never edited'); END;
   `,
   `ALTER TABLE messages ADD COLUMN paper_id INTEGER REFERENCES papers(id) ON DELETE SET NULL;`,
+  `
+  ALTER TABLE papers ADD COLUMN folder TEXT NOT NULL DEFAULT '';
+  CREATE TABLE pages (
+    paper_id INTEGER NOT NULL REFERENCES papers(id) ON DELETE CASCADE,
+    page INTEGER NOT NULL,
+    lines TEXT NOT NULL,
+    picture INTEGER NOT NULL CHECK (picture IN (0,1)),
+    PRIMARY KEY (paper_id, page)
+  ) STRICT;
+  CREATE TABLE recordings (sample TEXT PRIMARY KEY, run_at INTEGER NOT NULL, case_id INTEGER NOT NULL, said TEXT NOT NULL) STRICT;
+  `,
 ];
 
 export function openDb(dataDir: string): Db {

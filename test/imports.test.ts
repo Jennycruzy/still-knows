@@ -46,6 +46,8 @@ const BANS: [file: string, never: string[], except: string[], deep: boolean][] =
   ['src/home/mail.ts', [APPROVE, ...home('agent')], [], false],
   ['src/home/daily.ts', home('agent'), [], false],
   ['src/home/events.ts', [CONNECTORS], [], false],
+  ['src/home/digs.ts', [APPROVE, CONNECTORS, ...home('agent', 'send', 'routes')], [MODEL], false],
+  ['src/home/view.ts', [APPROVE, CONNECTORS, ...home('agent', 'send', 'run')], [], false],
   ['src/home/familycopy.ts', [APPROVE, ...home('agent')], [], false],
   ...files.filter((f) => f.startsWith(CONNECTORS)).map((f): [string, string[], string[], boolean] => [f, [CONNECTORS, APPROVE, ...home('agent')], [], false]),
   ...files.filter((f) => f.startsWith('src/reader/')).map((f): [string, string[], string[], boolean] => [f, ['src/home/', APPROVE, CONNECTORS], [], true]),

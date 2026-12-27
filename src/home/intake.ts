@@ -1,0 +1,127 @@
+import { createHash } from 'node:crypto';
+import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative } from 'node:path';
+import { config } from '../config.ts';
+import { FAMILY, inOneGo, type Db } from './db.ts';
+import { writtenOn } from './facts.ts';
+import type { Read, ReadFile } from './reader_client.ts';
+import type { PaperRow } from './search.ts';
+import { papersFolder } from './visits.ts';
+
+// Keeps the bytes of every paper under the hash of what is in it. Nothing here looks inside a file.
+
+const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+const fileOf = (dataDir: string, p: { visit_id: string; sha256: string }) => join(papersFolder(dataDir, p.visit_id), p.sha256);
+export const pictureOf = (dataDir: string, p: { visit_id: string; sha256: string }, page: number) => `${fileOf(dataDir, p)}.${page}.png`;
+
+export const bytesOf = (dataDir: string, paper: PaperRow) => readFileSync(fileOf(dataDir, paper));
+
+// Proof must still be the same bytes that were put in.
+export function unchanged(dataDir: string, paper: PaperRow): boolean {
+  try {
+    return sha(bytesOf(dataDir, paper)) === paper.sha256;
+  } catch {
+    return false;
+  }
+}
+
+// Written beside its place and then moved in, so a file is either whole or not there.
+function putDown(path: string, bytes: Buffer) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(`${path}.part`, bytes);
+  renameSync(`${path}.part`, path);
+}
+
+export type NewFile = { archive_id: string; visit_id: string; folder: string; name: string; bytes: Buffer; role: 'paper' | 'demand' };
+
+export function keepFile(db: Db, dataDir: string, f: NewFile): { id: number; fresh: boolean } {
+  const sha256 = sha(f.bytes);
+  const had = db.prepare('SELECT id FROM papers WHERE archive_id = ? AND visit_id = ? AND sha256 = ?').get(f.archive_id, f.visit_id, sha256) as { id: number } | undefined;
+  if (had) return { id: had.id, fresh: false };
+  putDown(fileOf(dataDir, { visit_id: f.visit_id, sha256 }), f.bytes);
+  const done = db.prepare("INSERT INTO papers(archive_id, visit_id, sha256, folder, name, bytes, state, role, added) VALUES (?,?,?,?,?,?,'waiting',?,?)")
+    .run(f.archive_id, f.visit_id, sha256, f.folder, f.name, f.bytes.length, f.role, Date.now());
+  return { id: Number(done.lastInsertRowid), fresh: true };
+}
+
+function keepWords(db: Db, dataDir: string, paper: PaperRow, read: Read) {
+  if (!('pages' in read)) {
+    const state = read.how === 'locked' ? 'locked' : read.how === 'sound' ? 'sound_waiting' : 'unopened';
+    db.prepare('UPDATE papers SET state = ? WHERE id = ?').run(state, paper.id);
+    return;
+  }
+  for (const p of read.pages) if (p.png) putDown(pictureOf(dataDir, paper, p.page), Buffer.from(p.png, 'base64'));
+  inOneGo(db, () => {
+    db.prepare('DELETE FROM chunks WHERE paper_id = ?').run(paper.id);
+    db.prepare('DELETE FROM pages WHERE paper_id = ?').run(paper.id);
+    const chunk = db.prepare('INSERT INTO chunks(paper_id, page, char_start, char_end, box, text) VALUES (?,?,?,?,?,?)');
+    for (const c of read.chunks) chunk.run(paper.id, c.page, c.char_start, c.char_end, c.box && JSON.stringify(c.box), c.text);
+    const page = db.prepare('INSERT INTO pages(paper_id, page, lines, picture) VALUES (?,?,?,?)');
+    for (const p of read.pages) page.run(paper.id, p.page, JSON.stringify(p.lines), p.png ? 1 : 0);
+    const text = read.pages.map((p) => p.text).join('\n');
+    db.prepare("UPDATE papers SET state = 'done', how = ?, pages = ?, doc_date = ? WHERE id = ?").run(read.how, read.pages.length, writtenOn(text), paper.id);
+  });
+}
+
+// One at a time, oldest first. If the reader cannot be reached the paper waits for next time.
+export async function readWaiting(db: Db, dataDir: string, read: ReadFile): Promise<number> {
+  let count = 0;
+  for (;;) {
+    const paper = db.prepare("SELECT * FROM papers WHERE state = 'waiting' ORDER BY id LIMIT 1").get() as PaperRow | undefined;
+    if (!paper) return count;
+    db.prepare("UPDATE papers SET state = 'reading' WHERE id = ?").run(paper.id);
+    try {
+      const pages = config.ocr_pages_per_file[paper.visit_id === FAMILY ? 'family' : 'visit'];
+      keepWords(db, dataDir, paper, await read(bytesOf(dataDir, paper), paper.name, pages));
+      count++;
+    } catch (e) {
+      db.prepare("UPDATE papers SET state = 'waiting' WHERE id = ? AND state = 'reading'").run(paper.id);
+      throw e;
+    }
+  }
+}
+
+const NOT_HIS = /^(MADE-UP FAMILY\.txt|Thumbs\.db|.*\.lnk)$/;
+
+// Walter's whole computer and the three sample letters. Running it again adds nothing twice.
+export function shelveFamily(db: Db, dataDir: string, fixtures: string): number {
+  const put = (path: string, folder: string, role: NewFile['role']) =>
+    keepFile(db, dataDir, { archive_id: FAMILY, visit_id: FAMILY, folder, name: basename(path), bytes: readFileSync(path), role }).fresh;
+  const letters = join(fixtures, 'letters');
+  let fresh = 0;
+  for (const name of readdirSync(letters).sort()) if (put(join(letters, name), 'letters', 'demand')) fresh++;
+  const walter = join(fixtures, 'walter');
+  for (const e of readdirSync(walter, { recursive: true, withFileTypes: true }).sort((a, b) => join(a.parentPath, a.name).localeCompare(join(b.parentPath, b.name)))) {
+    if (!e.isFile() || NOT_HIS.test(e.name)) continue;
+    if (put(join(e.parentPath, e.name), relative(walter, e.parentPath), 'paper')) fresh++;
+  }
+  return fresh;
+}
+
+export const SAMPLES = ['pinefield', 'water', 'evergreen'] as const;
+export type SampleId = (typeof SAMPLES)[number];
+
+const sampleLetter = (db: Db, id: SampleId, visit: string) =>
+  db.prepare("SELECT * FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'demand' AND folder = 'letters' AND name = ? AND state = 'done'").get(FAMILY, visit, `${id}.jpg`) as PaperRow | undefined;
+
+// Gives a visit its own copy of a sample letter, already read. Null when the sample is not ready yet.
+export function handSample(db: Db, dataDir: string, id: SampleId, visit: string): PaperRow | null {
+  const mine = sampleLetter(db, id, visit);
+  if (mine) return mine;
+  const ours = sampleLetter(db, id, FAMILY);
+  if (!ours) return null;
+  mkdirSync(papersFolder(dataDir, visit), { recursive: true });
+  const copy = (path: (p: { visit_id: string; sha256: string }) => string) => {
+    const [from, to] = [path(ours), path({ visit_id: visit, sha256: ours.sha256 })];
+    if (existsSync(from) && !existsSync(to)) linkSync(from, to);
+  };
+  copy((p) => fileOf(dataDir, p));
+  for (let n = 1; n <= ours.pages; n++) copy((p) => pictureOf(dataDir, p, n));
+  inOneGo(db, () => {
+    const id = Number(db.prepare(`INSERT INTO papers(archive_id, visit_id, sha256, folder, name, bytes, state, how, doc_date, role, pages, added)
+      SELECT archive_id, ?, sha256, folder, name, bytes, state, how, doc_date, role, pages, ? FROM papers WHERE id = ?`).run(visit, Date.now(), ours.id).lastInsertRowid);
+    db.prepare('INSERT INTO chunks(paper_id, page, char_start, char_end, box, text) SELECT ?, page, char_start, char_end, box, text FROM chunks WHERE paper_id = ? ORDER BY id').run(id, ours.id);
+    db.prepare('INSERT INTO pages(paper_id, page, lines, picture) SELECT ?, page, lines, picture FROM pages WHERE paper_id = ?').run(id, ours.id);
+  });
+  return sampleLetter(db, id, visit)!;
+}
