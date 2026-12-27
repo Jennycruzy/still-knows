@@ -23,7 +23,7 @@ export type Ask = { words: string; year_from?: number; year_to?: number; kind?: 
 
 export function searchPapers(db: DatabaseSync, scope: Scope, { words, year_from, year_to, kind }: Ask): Hit[] {
   // Each word is quoted, so nothing typed here can be read as a search command. "PF-20417" stays together.
-  const terms = [...new Set(words.match(/[\p{L}\p{N}]+(?:[-'’./][\p{L}\p{N}]+)*/gu) ?? [])].slice(0, 20);
+  const terms = [...new Set(words.match(/[\p{L}\p{N}]+(?:[-'’./][\p{L}\p{N}]+)*/gu) ?? [])].slice(0, config.search_words_max);
   if (!terms.length) return [];
   const rows = db.prepare(`
     SELECT c.*, p.name, p.doc_date, bm25(chunks_fts) AS score

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { config } from '../src/config.ts';
 import { FAMILY } from '../src/home/db.ts';
 import { allPapers, openPaper, pagesOf, papersThatMatter, searchPapers } from '../src/home/search.ts';
+import { letterText } from './desk.ts';
 import { freshDb, shelve, shelveWalter, visitArchive } from './shelf.ts';
 
 const db = freshDb();
@@ -63,4 +64,11 @@ test('the papers for the second reader hold the account, the company, and then r
   for (const letter of [{ creditor: 'Fernbrake Cable', account: 'FC-88213', cents: 3150 }, { creditor: 'Tarnbeck Water', account: '3381-07', cents: 4620 }]) {
     assert.ok(papersThatMatter(all, letter).always.length <= config.second_reader_papers_max);
   }
+});
+
+test('a whole letter is searched past its address lines', () => {
+  const db = freshDb();
+  shelveWalter(db);
+  const names = searchPapers(db, { archive_id: FAMILY, visit_id: FAMILY }, { words: letterText('pinefield') }).map((h) => h.name);
+  assert.ok(names.slice(0, 3).includes('cancel pinefield.doc'), names.join(', '));
 });

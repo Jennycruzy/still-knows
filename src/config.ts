@@ -12,6 +12,7 @@ export const config = {
   cost_when_not_told: 0.1,
   retries_on_failure: 1,
   search_hits_max: 10,
+  search_words_max: 100, // a whole letter: its first lines are only addresses
   papers_to_start: 3,
   papers_to_start_chars: 6000,
   meaning_seconds_per_call: 15,
