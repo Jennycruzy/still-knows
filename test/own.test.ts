@@ -21,7 +21,7 @@ import { serve } from '../src/home/routes.ts';
 import { startPost, TEST_INBOX } from '../src/home/send.ts';
 import { chunksOf, layOut } from '../src/reader/pages.ts';
 import { unzip, ZipRefused } from '../src/reader/zip.ts';
-import { companyModel, letterText, madeUpBlackOut, madeUpMail, madeUpReader, sampleModel } from './desk.ts';
+import { companyModel, letterText, plainBlackOut, localMail, plainReader, sampleModel } from './desk.ts';
 import { pointAt, readAs, says } from './letters.ts';
 import { makeZip } from './make.ts';
 
@@ -30,9 +30,9 @@ import { makeZip } from './make.ts';
 const dataDir = mkdtempSync(join(tmpdir(), 'own-'));
 const db = openDb(dataDir);
 shelveFamily(db, dataDir, join(import.meta.dirname, '../fixtures'));
-await readWaiting(db, dataDir, madeUpReader);
+await readWaiting(db, dataDir, plainReader);
 
-// The made-up reader takes the bytes as the words of a photo. Walter's own papers it knows by name.
+// The plain reader takes the bytes as the words of a photo. Walter's own papers it knows by name.
 const opened: { name: string; wipe?: boolean; sound?: number }[] = [];
 let readerIs: 'there' | 'slow' = 'there';
 const picture = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
@@ -57,13 +57,13 @@ const meaning: Meaning = {
 
 let model: Ask = async () => { throw new Error('nobody asked for this'); };
 const ask: Ask = (q) => (q.job === 'small' ? companyModel(q) : model(q));
-const mail = madeUpMail();
+const mail = localMail();
 const post = startPost({ db, dataDir, mailer: mail.mailer });
 const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask });
 const digs = startDigs({ db, dataDir, ask, limits: { steps: 25, spend: 0.2, seconds: 30 }, day: 1000 });
 const company = startCompany({ db, mailer: mail.mailer, inbox: TEST_INBOX });
 const server = serve({
-  db, dataDir, post, digs, company, speech: null, blackOut: madeUpBlackOut, meaning, day: { db, dataDir, ask, post, room }, pageDir: join(import.meta.dirname, '../page'),
+  db, dataDir, post, digs, company, speech: null, blackOut: plainBlackOut, meaning, day: { db, dataDir, ask, post, room }, pageDir: join(import.meta.dirname, '../page'),
   read, cleared: () => void clearSpaces(db, meaning),
   unzip: async (bytes) => {
     try {
@@ -171,7 +171,7 @@ test('marker-string-gone: his files, his letter, the reply and their answer all 
   assert.deepEqual([card.failed_check, card.answer], [null, 'not_owed']);
   assert.match(card.reply.body, new RegExp(marker));
 
-  // Her yes, and what the pretend company says, all stay in the visit.
+  // Her yes, and what the sample company says, all stay in the visit.
   const before = mail.box.length;
   const put = await a.ask('PUT', `/api/replies/${card.reply.id}`, {});
   assert.equal((await a.ask('POST', `/api/replies/${card.reply.id}/approve`, { token: put.body.token })).code, 200);
@@ -311,7 +311,7 @@ test('a letter that cannot be read says so and may be tried again; locked files 
   assert.equal((db.prepare("SELECT folder FROM papers WHERE visit_id = ? AND name = 'locked.doc'").get(a.id) as { folder: string }).folder, 'brought in/etc');
 });
 
-test("marker-gone: the reader is wiped before another visit's file is opened there", async () => {
+test("marker-gone: the reader is wiped after every file a visitor sent", async () => {
   await reading;
   const [a, b] = [await browser(), await browser()];
   readerIs = 'slow';
@@ -322,13 +322,11 @@ test("marker-gone: the reader is wiped before another visit's file is opened the
   await b.paper('second of b', 'b2.txt');
   await reading;
   readerIs = 'there';
-  let holds: string | null = null;
   for (const o of opened) {
-    assert.ok(!holds || holds === o.name[0], `${o.name} was opened beside another visit's file`);
-    holds = o.wipe ? null : o.name[0];
+    assert.equal(o.wipe, true, `${o.name} was left on the reader`);
     assert.equal(o.sound, config.sound_minutes.visit * 60);
   }
-  assert.deepEqual([opened.length, holds], [4, null]);
+  assert.equal(opened.length, 4);
 
   // She clears everything away while her file is being read. It is wiped there all the same, and not put back here.
   readerIs = 'slow';

@@ -6,7 +6,7 @@ import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
 import { shortAccount } from './events.ts';
 import { inWords, isDate, periodInWords } from './facts.ts';
 
-// For the public page only. A visitor can play the company, and then one of these fixed mails goes from the test inbox to that visit's own case.
+// For the public page only. A visitor can play the company, and then one of these fixed mails goes from the sample company's inbox to that visit's own case.
 
 export const PLAYS = ['ignore', 'looking', 'mistake'] as const;
 export type PlayId = (typeof PLAYS)[number];

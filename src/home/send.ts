@@ -10,7 +10,7 @@ import { hashOf, onePageOnly, replyOf, saveDraft, subjectOf, type ReplyRow } fro
 
 // The only file that sends mail. It needs her yes to these very words, and on the public page it can write to one place only.
 
-// Where the pretend company reads its mail when no other inbox is named at the start.
+// Where the sample company reads its mail when no other inbox is named at the start.
 export const TEST_INBOX = 'company@still-knows.example';
 
 export class NotAllowed extends WrongState {}

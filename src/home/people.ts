@@ -1,6 +1,6 @@
 import { FAMILY } from './db.ts';
 
-// Who a reply is about and who writes it. Walter and Carol are only ever in the made-up family's own letters.
+// Who a reply is about and who writes it. Walter and Carol are only ever in the sample family's own letters.
 
 export type Who = { name: string; first: string; sign: string; again: string };
 

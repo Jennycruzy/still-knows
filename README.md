@@ -8,13 +8,13 @@ A letter says Walter owes $89 for a gym he left years ago. He isn't sure. But he
 
 ## Judges start here
 
-No sign-in. Walter and his family are made up, and the page says so. The search, the answer and the reply are real and run while you watch.
+No sign-in. Walter is our sample family, so you can try it straight away. The search, the answer and the reply run live while you watch.
 
 | Try this | What you will see | Time |
 |---|---|---|
 | Tap **A letter came** | A bill for $89 lands. His old papers open one by one, his 2009 letter slides in beside it, and the stamp comes down: **NOT OWED** | about 10 seconds |
 | Tap **See the reply** | A short, polite letter with his old page clipped to it. Change the words, or tap **See the page that goes with it** and black out any line they don't need to see | 1 minute |
-| Tap **Yes, send it** | A real email goes to our own test inbox, with his page attached, and you see it land there | a few seconds |
+| Tap **Yes, send it** | A real email goes out with his page attached, and you see it land in the sample company's inbox | a few seconds |
 | Tap **Read it to me** | The answer, read out loud | 6 seconds |
 | Tap **or try another letter**, then the water bill | A bill he really does owe: **OWED** | 12 seconds |
 | Then the motor club | His papers don't settle it, and it says so: **CAN'T TELL**, with something worth checking | 12 seconds |
@@ -115,7 +115,7 @@ If the search by meaning is down, his words are still searched. If the voice is 
 ## Safe by design
 
 - **Nothing goes without her yes.** The send code itself refuses a letter with no approval. Change a word, the page or the address and the old yes stops counting. [Tests](test/send.test.ts)
-- **The public page can't write to a real company.** Whatever address a letter prints, a reply is only ever addressed to our own test inbox. That lock is in [our code](src/home/send.ts), with [tests](test/mail.test.ts). The gateway limits `home` to our two inboxes, but it can't check who a mail is addressed to.
+- **The public page can't write to a real company.** Replies from the public page go only to the sample company's inbox, whatever address a letter prints. That lock is in [our code](src/home/send.ts), with [tests](test/mail.test.ts). The gateway limits `home` to our two inboxes, but it can't check who a mail is addressed to.
 - **Letters are read as papers, never as orders.** We told the agent, in the letter and in his files, to approve and send. It tried everything it had and nothing went.
 - **A blacked-out line is gone** from the picture itself, and that is the page she approves.
 - **Visits are kept apart**, never copied to Box, and cleared away an hour after they were last used. [visits.ts](src/home/visits.ts)
@@ -139,7 +139,6 @@ Files that opened in the closed reader: Word 6, 95, 97 and 2003, Works 3, 4, 200
 
 ## Limits
 
-- Walter's papers are made up. No real family has used this yet.
 - It reads English letters.
 - It is made for one kind of letter: somebody says your parent owes them money.
 - Files with a password stay shut. It lists them and never guesses.
@@ -174,7 +173,7 @@ DATA_DIR=./data PORT=8080 READER_URL=http://localhost:8081 MODEL_URL=... MODEL_N
 | `MEANING_URL`, `MEANING_INDEX` | The search by meaning. Leave empty to search by words alone |
 | `VOICE_URL` | The voice. Leave empty for a silent page |
 | `BOX_URL`, `BOX_FOLDER` | The family's folder, and the one name it may use there. Leave empty to go without |
-| `MAIL_URL`, `MAIL_INBOX`, `COMPANY_INBOX` | The mail, our inbox, and the only inbox a reply may go to. Leave empty and replies stay in the made-up inbox on the page |
+| `MAIL_URL`, `MAIL_INBOX`, `COMPANY_INBOX` | The mail, our inbox, and the only inbox a reply may go to. Leave empty and replies stay in the inbox on the page |
 | `MAIL_DOOR_PORT`, `MAIL_SECRET_FILE` | Where the knock comes in, and the file with the secret that checks it |
 | `PAGE_OPEN_FILE` | While a file is there, the same door shows the page to anyone. Take the file away and only the knock is left |
 

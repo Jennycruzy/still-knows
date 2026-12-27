@@ -19,7 +19,7 @@ import { joinCases, mightBelong, openLetter, toRead } from '../src/home/repeats.
 import { replyOf } from '../src/home/replies.ts';
 import { startPost } from '../src/home/send.ts';
 import { caseView } from '../src/home/view.ts';
-import { letterText, madeUpMail, wholeHouse } from './desk.ts';
+import { letterText, localMail, wholeHouse } from './desk.ts';
 
 // After the reply has gone: waiting, writing again, what the company answers, and what happens when they write again.
 
@@ -37,7 +37,7 @@ function startVisit() {
 }
 
 async function walk({ visit = startVisit(), go = true } = {}) {
-  const mail = madeUpMail();
+  const mail = localMail();
   const ask: Ask = house.ask;
   const post = startPost({ db, dataDir, mailer: mail.mailer });
   const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask });

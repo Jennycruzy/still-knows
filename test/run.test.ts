@@ -11,7 +11,7 @@ import { runLetter, type Limits } from '../src/home/run.ts';
 import { letterText, PLAN, sampleModel, type Id } from './desk.ts';
 import { freshDb, shelve, shelveWalter, visitArchive } from './shelf.ts';
 
-// The whole way from a letter to an answer and a draft, with a made-up model in the middle.
+// The whole way from a letter to an answer and a draft, with a scripted model in the middle.
 
 const LIMITS: Limits = { steps: 25, spend: 1, seconds: 30 };
 const NOW = Date.parse('2026-12-20T12:00:00Z');

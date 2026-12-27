@@ -14,7 +14,7 @@ const QUOTE = 'Please cancel my membership, account PF-20417, from 30 November 2
 const CLEARED: Proposal = { ...NOTHING, answer: 'not_owed', reason: 'company_cleared', proof_paper_id: 1, pointer: { paper_id: 1, page: 1, char_start: CANCEL.indexOf(QUOTE), char_end: CANCEL.indexOf(QUOTE) + QUOTE.length }, quote: QUOTE };
 
 type Call = [name: string, args: any];
-// A made-up model that makes these calls in turn and keeps what it was shown.
+// A scripted model that makes these calls in turn and keeps what it was shown.
 function script(turns: (Call[] | string)[]) {
   const shown: string[] = [];
   let turn = 0;

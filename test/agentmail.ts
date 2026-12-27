@@ -1,11 +1,11 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-// A small made-up AgentMail with a few inboxes. It answers in the shape the real one was seen to answer in.
+// A small AgentMail with a few inboxes. It answers in the shape the real one was seen to answer in.
 
 const FOOT = '\n\n--\nSent via AgentMail';
 
-export function madeUpAgentMail(...inboxes: string[]) {
+export function localAgentMail(...inboxes: string[]) {
   const all: any[] = [];
   const calls: string[] = [];
   const names = new Map<string, any>();

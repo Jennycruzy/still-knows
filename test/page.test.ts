@@ -8,7 +8,7 @@ import { startCompany } from '../src/home/play_company.ts';
 import { openLetter } from '../src/home/repeats.ts';
 import { serve } from '../src/home/routes.ts';
 import { startPost } from '../src/home/send.ts';
-import { letterText, madeUpBlackOut, madeUpMail, wholeHouse } from './desk.ts';
+import { letterText, plainBlackOut, localMail, wholeHouse } from './desk.ts';
 
 // These walk the real page in a real browser. BROWSER_KIT is the path to Playwright's index.mjs; without it they are skipped.
 const kit = process.env.BROWSER_KIT;
@@ -16,7 +16,7 @@ const skip = kit ? false : 'no browser here';
 const browser = kit ? await (await import(kit)).chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }) : null;
 const house = kit ? await wholeHouse() : null;
 const pageDir = join(import.meta.dirname, '../page');
-const mail = madeUpMail();
+const mail = localMail();
 const servers: { close(): void }[] = [];
 
 async function site(ask: any, speech: any = null) {
@@ -24,7 +24,7 @@ async function site(ask: any, speech: any = null) {
   const post = startPost({ db, dataDir, mailer: mail.mailer });
   const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask: house!.ask });
   const company = startCompany({ db, mailer: { ...mail.mailer, send: async (m) => (mail.write(m.to, m.body), { id: 'played' }) }, inbox: 'company@still-knows.example' });
-  const server = serve({ post, room, company, day: { db, dataDir, ask: house!.ask, post, room }, speech, blackOut: madeUpBlackOut, db, dataDir, digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }), pageDir });
+  const server = serve({ post, room, company, day: { db, dataDir, ask: house!.ask, post, room }, speech, blackOut: plainBlackOut, db, dataDir, digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }), pageDir });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   servers.push(server);
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;

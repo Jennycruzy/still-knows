@@ -14,7 +14,7 @@ import { saveDraft, type Page } from '../src/home/replies.ts';
 import { chunksOf, layOut } from '../src/reader/pages.ts';
 import { pointAt, readAs, says } from './letters.ts';
 
-// A made-up model that answers the three sample letters well, and a made-up reader that knows the words of every paper.
+// A scripted model that answers the three sample letters well, and a plain reader that knows the words of every paper.
 
 export const PLAN = {
   pinefield: { sender: 'Brindlemoth Accounts', creditor: 'Pinefield Health Club', answer: 'not_owed', reason: 'cancelled', ruled_out: null, proof: 'cancel pinefield.doc', quote: 'Please cancel my membership, account PF-20417, from 30 November 2009.', author: 'him' },
@@ -62,7 +62,7 @@ export const companyModel: Ask = async ({ job, messages }) => {
 };
 const aboutMessage = (q: Parameters<Ask>[0]) => q.job === 'small' || (q.job === 'doubt' && !!q.system?.includes(CLAIMS.company_cleared));
 
-export const madeUpReader: ReadFile = async (_, name) => {
+export const plainReader: ReadFile = async (_, name) => {
   const paper = [...PAPERS, ...everyday()].find((p) => p.name === name);
   if (paper?.locked) return { how: 'locked' };
   const text = paper?.text.join('\n') ?? SAMPLES.find((s) => name === `${s.id}.jpg`)?.text.join('\n');
@@ -76,7 +76,7 @@ export async function wholeHouse() {
   const dataDir = mkdtempSync(join(tmpdir(), 'house-'));
   const db = openDb(dataDir);
   const count = shelveFamily(db, dataDir, join(import.meta.dirname, '../fixtures'));
-  await readWaiting(db, dataDir, madeUpReader);
+  await readWaiting(db, dataDir, plainReader);
   const proofId = (name: string) => (db.prepare('SELECT id FROM papers WHERE name = ? AND visit_id = ?').get(name, FAMILY) as { id: number }).id;
   // Each letter gets its own model with its own memory, found by the case the question is about.
   const models = new Map<number, Ask>();
@@ -97,7 +97,7 @@ export async function wholeHouse() {
 
 // Mail that lands in a list. `next` makes the next one go wrong: turned away, or taken and then the line drops, or lost with no word.
 let offices = 0;
-export function madeUpMail() {
+export function localMail() {
   const office = ++offices;
   const box: Mail[] = [];
   const letters: Came[] = [];
@@ -127,7 +127,7 @@ export function madeUpMail() {
   return { box, how, mailer, letters, write };
 }
 
-export const madeUpBlackOut: BlackOut = async (png, boxes) => Buffer.concat([png, Buffer.from(JSON.stringify(boxes))]);
+export const plainBlackOut: BlackOut = async (png, boxes) => Buffer.concat([png, Buffer.from(JSON.stringify(boxes))]);
 
 // A judged letter with a reply waiting for her.
 export function judgedLetter(db: Db, visit: string, send_to: string | null = 'accounts@brindlemoth.example', pages: Page[] = []) {

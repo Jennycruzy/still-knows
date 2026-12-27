@@ -301,14 +301,14 @@ test('no model means resting, never an answer', async () => {
 
 test('the reader is waited for when busy, tried twice when away, and a bad file is only a bad file', async () => {
   const codes = [429, 429, 200, 504, 500, 500];
-  const fake = createServer((req, res) => { req.resume(); const code = codes.shift()!; res.writeHead(code); res.end(code === 200 ? '{"how":"locked"}' : ''); });
-  await new Promise<void>((ok) => fake.listen(0, '127.0.0.1', ok));
-  const read = readerAt(`http://127.0.0.1:${(fake.address() as AddressInfo).port}`, 0.01);
+  const door = createServer((req, res) => { req.resume(); const code = codes.shift()!; res.writeHead(code); res.end(code === 200 ? '{"how":"locked"}' : ''); });
+  await new Promise<void>((ok) => door.listen(0, '127.0.0.1', ok));
+  const read = readerAt(`http://127.0.0.1:${(door.address() as AddressInfo).port}`, 0.01);
   assert.deepEqual(await read(Buffer.from('x'), 'a.doc', 1), { how: 'locked' });
   assert.equal((await read(Buffer.from('x'), 'a.doc', 1)).how, 'unopened');
   await assert.rejects(read(Buffer.from('x'), 'a.doc', 1), ReaderAway);
-  fake.close();
-  fake.closeAllConnections();
+  door.close();
+  door.closeAllConnections();
   await assert.rejects(read(Buffer.from('x'), 'a.doc', 1), ReaderAway);
   assert.ok(config.reader_busy_tries > 1);
 });

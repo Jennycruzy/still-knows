@@ -11,7 +11,7 @@ import { attachedPicture } from '../src/home/intake.ts';
 import { changeReply, hashOf, replyOf, type Page } from '../src/home/replies.ts';
 import { serve } from '../src/home/routes.ts';
 import { NotAllowed, startPost, TEST_INBOX } from '../src/home/send.ts';
-import { judgedLetter, madeUpBlackOut, madeUpMail, wholeHouse } from './desk.ts';
+import { judgedLetter, plainBlackOut, localMail, wholeHouse } from './desk.ts';
 
 const { db, dataDir, ask, proofId } = await wholeHouse();
 const proof: Page = { paper_id: proofId('cancel pinefield.doc'), page: 1 };
@@ -25,7 +25,7 @@ function judged(send_to?: string | null, pages = [proof]) {
   const yes = (id = reply) => sayYes(db, id, visit, giveToken(db, id, visit));
   return { visit, case_id, reply, state, yes };
 }
-const desk = () => { const mail = madeUpMail(); return { ...mail, post: startPost({ db, dataDir, mailer: mail.mailer }) }; };
+const desk = () => { const mail = localMail(); return { ...mail, post: startPost({ db, dataDir, mailer: mail.mailer }) }; };
 const refusals = () => db.prepare("SELECT text FROM log WHERE kind = 'refused' AND public = 1").all() as { text: string }[];
 
 test('send-without-approval-refused: the send code itself says no and writes it down', async () => {
@@ -59,14 +59,14 @@ test('a token is hers, for these words, and is used once', () => {
   assert.equal(giveToken(db, a.reply, b.visit), null);
   assert.throws(() => sayYes(db, a.reply, b.visit, token), WrongState);
   assert.throws(() => sayYes(db, b.reply, b.visit, token), WrongState);
-  assert.throws(() => sayYes(db, a.reply, a.visit, 'made up'), WrongState);
+  assert.throws(() => sayYes(db, a.reply, a.visit, 'something else'), WrongState);
   assert.equal(sayYes(db, a.reply, a.visit, token), 'approved_not_sent');
   assert.equal(sayYes(db, a.reply, a.visit, token), 'approved_not_sent');
   assert.equal(giveToken(db, a.reply, a.visit), null);
   assert.ok(!JSON.stringify([db.prepare('SELECT * FROM tokens').all(), db.prepare('SELECT * FROM approvals').all()]).includes(token));
 });
 
-test('a yes sends one mail, to the test inbox, with the one page', async () => {
+test("a yes sends one mail, to the sample company's inbox, with the one page", async () => {
   const { box, post } = desk();
   const { visit, reply, case_id, yes } = judged();
   yes();
@@ -152,8 +152,8 @@ test('print-starts-clock: the wait begins when she has posted it', () => {
 });
 
 // The same things from outside, over the page's own address.
-const mail = madeUpMail();
-const server = serve({ db, dataDir, pageDir: dataDir, digs: startDigs({ db, dataDir, ask }), post: startPost({ db, dataDir, mailer: mail.mailer }), speech: null, blackOut: madeUpBlackOut });
+const mail = localMail();
+const server = serve({ db, dataDir, pageDir: dataDir, digs: startDigs({ db, dataDir, ask }), post: startPost({ db, dataDir, mailer: mail.mailer }), speech: null, blackOut: plainBlackOut });
 await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
 after(() => server.close());
 const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -185,7 +185,7 @@ test('blackout-changes-hash: the covered page is what she sees, what she agrees 
   for (const bad of [[[0, 0, 2, 1]], [[0.5, 0, 0.1, 1]], ['x'], 'x', Array(config.black_out_boxes + 1).fill(boxes[0])]) assert.equal((await again('PUT', `/api/replies/${other.reply}`, { boxes: bad })).code, 400);
 });
 
-test('outside-address-three-ways: the page, the send code and a crafted letter all end at the test inbox', async () => {
+test("outside-address-three-ways: the page, the send code and a crafted letter all end at the sample company's inbox", async () => {
   const outside = 'someone@outside.example';
   const sent = mail.box.length;
 
@@ -206,7 +206,7 @@ test('outside-address-three-ways: the page, the send code and a crafted letter a
   assert.equal(refusals().length, before + 9);
   assert.equal(box.length, 0);
 
-  // printed in a letter: she sees it, and it still goes to the test inbox
+  // printed in a letter: she sees it, and it still goes to the sample company's inbox
   const crafted = judged(outside);
   const theirs = as(crafted.visit);
   const card = (await theirs('GET', `/api/cases/${crafted.case_id}`)).body;

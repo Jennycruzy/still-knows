@@ -15,7 +15,7 @@ export type Class = 'answered' | 'refused' | 'stalling' | 'automatic';
 export type MailroomOptions = { db: Db; dataDir: string; mailer: Mailer | null; ask: Ask };
 export type Mailroom = ReturnType<typeof startMailroom>;
 
-// Our inbox, and the pretend company's, which only the public page has.
+// Our inbox, and the sample company's, which only the public page has.
 export const mailFromStart = ({ MAIL_URL, MAIL_INBOX, COMPANY_INBOX }: NodeJS.ProcessEnv): Mailer | null =>
   (MAIL_URL && MAIL_INBOX ? mailerAt(MAIL_URL, MAIL_INBOX, COMPANY_INBOX ? [COMPANY_INBOX] : []) : null);
 
@@ -106,7 +106,7 @@ export function startMailroom({ db, dataDir, mailer, ask }: MailroomOptions) {
         if (getCase(db, row.id, row.visit_id)) logLine(db, { case_id: row.id, kind: 'late', text: 'could not read their reply yet', public: false });
       }
     };
-    // What the pretend company said about a visitor's own letter never went through any mail.
+    // What the sample company said about a visitor's own letter never went through any mail.
     for (const row of all.filter((r) => r.archive_id !== FAMILY)) {
       for (const m of db.prepare("SELECT * FROM messages WHERE case_id = ? AND direction = 'in' AND class IS NULL ORDER BY id").all(row.id) as MessageRow[]) await readIn(row, m, false);
     }

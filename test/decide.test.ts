@@ -8,7 +8,7 @@ import { decide, papersReach, type CheckName, type Letter, type Put, type Questi
 import { doubter, dueFor, OPEN, pointAt, putFrom, readAs, says, shelfFor, yesReader } from './letters.ts';
 import { freshDb, shelve, shelveWalter } from './shelf.ts';
 
-// The second reader here is made up. These tests show what the plain code does; how well a real
+// The second reader here is scripted. These tests show what the plain code does; how well a real
 // model reads is a different test.
 
 const scope = { archive_id: FAMILY, visit_id: FAMILY };
@@ -88,8 +88,8 @@ test('same_account stops another number, no number, and a reason nobody knows', 
 
 test('dates_fit stops an end date that is not in the paper, no months, and dates that read two ways', async () => {
   const p = put(CANCELLED);
-  const made_up = async () => says(JSON.stringify({ author: 'him', author2: null, period: months(PINEFIELD), end: '2009-11-15', doubt: 'no', paper: null, why: '' }));
-  assert.deepEqual(failed(await ask(PINEFIELD, p, made_up)), ['dates_fit']);
+  const scripted = async () => says(JSON.stringify({ author: 'him', author2: null, period: months(PINEFIELD), end: '2009-11-15', doubt: 'no', paper: null, why: '' }));
+  assert.deepEqual(failed(await ask(PINEFIELD, p, scripted)), ['dates_fit']);
   const none = { ...PINEFIELD, period_start: null, period_end: null };
   assert.equal((await ask(none, p, yes(none, 'cancelled', CANCELLED.proof))).words, 'The letter does not say which months it is for.');
   const unsure = { ...PINEFIELD, text: `${PINEFIELD.text}\nSent 02/03/2026` };

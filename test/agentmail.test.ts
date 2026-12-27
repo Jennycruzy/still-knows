@@ -6,14 +6,14 @@ import { test, type TestContext } from 'node:test';
 import { config } from '../src/config.ts';
 import { MailAway, mailerAt, NotTaken, type Mail } from '../src/connectors/agentmail.ts';
 import { isSigned, mailDoor } from '../src/home/hook.ts';
-import { madeUpAgentMail } from './agentmail.ts';
+import { localAgentMail } from './agentmail.ts';
 
 const [OURS, COMPANY, PRIVATE] = ['walter@mail.example', 'company@mail.example', 'private@mail.example'];
 const CASE = 'walter+0123456789abcdef@mail.example';
 const mail = (more: Partial<Mail> = {}): Mail => ({ from: CASE, to: COMPANY, subject: 'About account PF-20417', body: 'Nothing is owed.', picture: null, ...more });
 
 async function office(t: TestContext) {
-  const there = await madeUpAgentMail(OURS, COMPANY, PRIVATE);
+  const there = await localAgentMail(OURS, COMPANY, PRIVATE);
   t.after(there.close);
   return { there, mailer: mailerAt(there.url, OURS, [COMPANY]) };
 }

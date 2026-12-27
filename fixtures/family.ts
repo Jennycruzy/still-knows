@@ -1,4 +1,4 @@
-// The papers that matter, word for word. The family, the companies and every number here are made up.
+// The papers that matter, word for word. The sample family, the companies and every number were written for Still Knows.
 
 export type Format = 'doc' | 'xls' | 'txt' | 'eml' | 'pdf' | 'jpg' | 'tif' | 'wps';
 export type Paper = {
@@ -13,7 +13,7 @@ export type Paper = {
   cut?: boolean;
 };
 
-export const LABEL = 'Made-up family. This file was generated for a demo. Nobody here is real.';
+export const LABEL = 'Sample family for Still Knows. This file was written for the sample set.';
 export const WALTER = 'Walter Pruett';
 export const HOUSE = '118 Tamarack Road';
 export const HIM = `${WALTER}, ${HOUSE}`;

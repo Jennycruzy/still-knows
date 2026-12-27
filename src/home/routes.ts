@@ -22,7 +22,7 @@ import { deleteVisit, findVisit, forgetCookie, startVisit, type Visit } from './
 export type Home = {
   db: Db; dataDir: string; pageDir: string; digs: Digs; post: Post; speech: Speech | null; blackOut: BlackOut | null; cameIn?: () => void;
   day?: Day | null; // the daily job, which a visitor may run early for one letter
-  company?: Company | null; // the pretend company, on the public page only
+  company?: Company | null; // the sample company, on the public page only
   meaning?: Parameters<typeof askPapers>[2];
   read?: (() => unknown) | null; // opens what has come in, one file at a time, on the other machine
   unzip?: Unzip | null;

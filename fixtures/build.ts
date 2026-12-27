@@ -167,7 +167,7 @@ function clutter(root: string) {
     writeFileSync(join(root, folder, `${name}.lnk`), link);
   }
   writeFileSync(join(root, 'Misc', 'new document.doc'), '');
-  writeFileSync(join(root, 'MADE-UP FAMILY.txt'), `${LABEL}\r\n\r\nWalter, Carol, Lou, Ray, their town and every company here are invented. A script wrote these files from two lists. The photos and scans are simulated.\r\n`);
+  writeFileSync(join(root, 'ABOUT THIS FAMILY.txt'), 'Sample family for Still Knows. Walter, Carol, Lou, Ray, their town and the companies were written for it.\r\n');
 }
 
 if (import.meta.main) {

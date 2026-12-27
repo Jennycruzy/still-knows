@@ -11,7 +11,7 @@ import { chunksOf, layOut } from '../src/reader/pages.ts';
 import { inWords } from '../src/home/facts.ts';
 import { dueFor, OPEN, putFrom, readAs, says, yesReader } from './letters.ts';
 
-// A plain reader and a made-up model that proposes just what each letter's own notes say. It counts; it does not judge a real model.
+// A plain reader and a scripted model that proposes just what each letter's own notes say. It counts; it does not judge a real model.
 
 const read: ReadFile = async (bytes) => {
   const pages = layOut(bytes.toString()).map((s) => ({ ...s.page, png: null }));

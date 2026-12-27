@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { config } from '../config.ts';
-import { FAMILY, inOneGo, type Db } from './db.ts';
+import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
 import { inWords, writtenOn } from './facts.ts';
 import type { Read, ReadFile } from './reader_client.ts';
 import type { PaperRow } from './search.ts';
@@ -111,31 +111,29 @@ function keepWords(db: Db, dataDir: string, paper: PaperRow, read: Read) {
   });
 }
 
-// Whose files the reader still holds traces of. Nobody else's file is opened there until they are gone.
-let traces: string | null = null;
+// Set while the reader may still hold a visitor's file. Nothing else is opened there until it has been wiped.
+let traces = false;
 
-// One at a time: a letter before his papers, then oldest first, and one visit's files together.
+// One at a time: a letter before his papers, then oldest first. The reader is wiped after every file a visitor sent.
 // If the reader cannot be reached the paper waits for next time.
 export async function readWaiting(db: Db, dataDir: string, read: ReadFile): Promise<number> {
-  const waiting = (visit: string | null) => db.prepare("SELECT * FROM papers WHERE state = 'waiting' AND (:visit IS NULL OR visit_id = :visit) ORDER BY role = 'demand' DESC, id").all({ visit }) as PaperRow[];
   let count = 0;
   for (;;) {
-    const mine = traces ? waiting(traces) : [];
-    const [paper, more] = mine.length ? mine : waiting(null);
-    if (traces && !mine.length) {
+    const paper = db.prepare("SELECT * FROM papers WHERE state = 'waiting' ORDER BY role = 'demand' DESC, id LIMIT 1").get() as PaperRow | undefined;
+    if (traces) {
       await read(Buffer.from('nothing'), 'nothing.txt', 1, { wipe: true });
-      traces = null;
+      traces = false;
     }
     if (!paper) return count;
     const visitor = paper.visit_id !== FAMILY;
-    const last = visitor && more?.visit_id !== paper.visit_id;
     db.prepare("UPDATE papers SET state = 'reading' WHERE id = ?").run(paper.id);
     try {
       const whose = visitor ? 'visit' : 'family';
       const bytes = bytesOf(dataDir, paper);
-      if (visitor) traces = paper.visit_id;
-      const words = await read(bytes, paper.name, config.ocr_pages_per_file[whose], { sound_seconds: config.sound_minutes[whose] * 60, wipe: last });
-      if (last) traces = null;
+      traces = visitor;
+      const words = await read(bytes, paper.name, config.ocr_pages_per_file[whose], { sound_seconds: config.sound_minutes[whose] * 60, wipe: visitor });
+      traces = false;
+      if (visitor) logLine(db, { kind: 'wipe', text: "wiped the machine that opened a visitor's file", public: true });
       // She may have taken it all away while it was being read.
       if (!db.prepare('SELECT 1 FROM papers WHERE id = ?').get(paper.id)) continue;
       keepWords(db, dataDir, paper, words);
@@ -148,7 +146,7 @@ export async function readWaiting(db: Db, dataDir: string, read: ReadFile): Prom
   }
 }
 
-const NOT_HIS = /^(MADE-UP FAMILY\.txt|Thumbs\.db|.*\.lnk)$/;
+const NOT_HIS = /^(ABOUT THIS FAMILY\.txt|Thumbs\.db|.*\.lnk)$/;
 
 // Walter's whole computer and the three sample letters. Running it again adds nothing twice.
 export function shelveFamily(db: Db, dataDir: string, fixtures: string): number {

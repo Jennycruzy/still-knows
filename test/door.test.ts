@@ -18,20 +18,20 @@ import { HER_NOTE } from '../src/home/prompts.ts';
 import type { ReadFile } from '../src/home/reader_client.ts';
 import { startVisit } from '../src/home/visits.ts';
 import { caseView } from '../src/home/view.ts';
-import { madeUpBox } from './box.ts';
-import { madeUpReader, sampleModel, wholeHouse } from './desk.ts';
+import { localBox } from './box.ts';
+import { plainReader, sampleModel, wholeHouse } from './desk.ts';
 
 // The family's folder as a way in: a letter dropped there, her words in the note, and what happens when things are away.
 
 const OURS = 'Still Knows';
 
-async function house(t: TestContext, { day = 100, read = madeUpReader }: { day?: number; read?: ReadFile } = {}) {
+async function house(t: TestContext, { day = 100, read = plainReader }: { day?: number; read?: ReadFile } = {}) {
   const { db, dataDir, proofId } = await wholeHouse();
-  const cloud = madeUpBox();
+  const cloud = localBox();
   t.after(cloud.close);
   const asked: string[] = [];
   let model: Ask;
-  // Each dig gets a fresh made-up model that knows the letter in hand.
+  // Each dig gets a fresh scripted model that knows the letter in hand.
   const ask: Ask = async (q) => {
     asked.push(JSON.stringify(q.messages));
     const { id } = db.prepare("SELECT id FROM cases WHERE state = 'digging'").get() as { id: number };
@@ -135,7 +135,7 @@ test('a letter that cannot be opened is said so once, and one the reader has not
   let away = true;
   const h = await house(t, { read: async (bytes, name, pages) => {
     if (away) throw new Error('away');
-    return name === 'shut.pdf' ? { how: 'locked' } : madeUpReader(bytes, name, pages);
+    return name === 'shut.pdf' ? { how: 'locked' } : plainReader(bytes, name, pages);
   } });
   await h.door.look();
   h.drop('shut.pdf', Buffer.from('shut'));

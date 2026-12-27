@@ -14,7 +14,7 @@ const family = { archive_id: FAMILY, visit_id: FAMILY };
 // Stands in for meaning: two texts are near when they share an idea from this short list.
 const IDEAS = [/gym|fitness|health club|exercise/i, /water|taps|mains/i, /tomato/i];
 const ideas = (t: string) => IDEAS.map((i) => (i.test(t) ? 1 : 0));
-function madeUpMeaning() {
+function localMeaning() {
   const spaces = new Map<string, Map<string, Near & { of: number[] }>>();
   const asked: string[] = [];
   const meaning: Meaning = {
@@ -37,7 +37,7 @@ test('a letter that uses none of his words still finds his paper, and points to 
   const db = freshDb();
   const gym = shelve(db, { name: 'cancel.doc', text: GYM });
   shelve(db, { name: 'water.tif', text: WATER });
-  const { meaning } = madeUpMeaning();
+  const { meaning } = localMeaning();
   assert.equal(await placeNew(db, meaning), 2);
   assert.equal(await placeNew(db, meaning), 0, 'nothing is placed twice');
   const { hits, meaning_used } = await searchBoth(db, family, meaning, 'fitness arrears');
@@ -50,7 +50,7 @@ test('a letter that uses none of his words still finds his paper, and points to 
 test('when it is away, his words are still searched', async () => {
   const db = freshDb();
   const id = shelve(db, { name: 'cancel.doc', text: GYM });
-  const away = { ...madeUpMeaning().meaning, near: async () => { throw new MeaningAway('away'); } };
+  const away = { ...localMeaning().meaning, near: async () => { throw new MeaningAway('away'); } };
   const { hits, meaning_used } = await searchBoth(db, family, away, 'Pinefield');
   assert.deepEqual([hits.map((h) => h.paper_id), meaning_used], [[id], false]);
 });
@@ -59,7 +59,7 @@ test('demands never go in, and what comes back must still be on the shelf', asyn
   const db = freshDb();
   shelve(db, { name: 'demand.jpg', text: 'You owe the gym $89.', role: 'demand' });
   const gym = shelve(db, { name: 'cancel.doc', text: GYM });
-  const { meaning, spaces } = madeUpMeaning();
+  const { meaning, spaces } = localMeaning();
   assert.equal(await placeNew(db, meaning), 1);
   assert.equal(spaces.get(FAMILY)!.size, 1);
   db.prepare('DELETE FROM papers WHERE id = ?').run(gym);
@@ -71,7 +71,7 @@ test("one visit never sees another's papers, and all of it goes when the visit g
   const [a, b] = [visitArchive(db, 'a'.repeat(43)), visitArchive(db, 'b'.repeat(43))];
   const mine = shelve(db, { name: 'mine.txt', text: GYM, archive: a });
   shelve(db, { name: 'ours.txt', text: GYM });
-  const { meaning, spaces, asked } = madeUpMeaning();
+  const { meaning, spaces, asked } = localMeaning();
   await placeNew(db, meaning);
   assert.deepEqual((await searchMeaning(db, { archive_id: a, visit_id: a }, meaning, 'gym')).map((h) => h.paper_id), [mine]);
   assert.deepEqual(await searchMeaning(db, { archive_id: b, visit_id: b }, meaning, 'gym'), []);

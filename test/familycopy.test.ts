@@ -15,8 +15,8 @@ import { saveDraft } from '../src/home/replies.ts';
 import { runLetter } from '../src/home/run.ts';
 import { searchPapers, type PaperRow } from '../src/home/search.ts';
 import { startPost, TEST_INBOX } from '../src/home/send.ts';
-import { madeUpBox } from './box.ts';
-import { companyModel, madeUpMail, madeUpReader, PLAN, sampleModel, wholeHouse } from './desk.ts';
+import { localBox } from './box.ts';
+import { companyModel, localMail, plainReader, PLAN, sampleModel, wholeHouse } from './desk.ts';
 import { visitArchive } from './shelf.ts';
 
 const OURS = "Dad's post";
@@ -26,7 +26,7 @@ const DAY = String.raw`\d{1,2} [A-Z][a-z]+ \d{4}`;
 function house(t: TestContext, at?: { db: Db; dataDir: string }) {
   const dataDir = at?.dataDir ?? mkdtempSync(join(tmpdir(), 'copy-'));
   const db = at?.db ?? openDb(dataDir);
-  const cloud = madeUpBox();
+  const cloud = localBox();
   t.after(cloud.close);
   const box = boxAt(cloud.url, OURS);
   const copy = startFamilyCopy({ db, dataDir, box });
@@ -79,7 +79,7 @@ test('a letter dropped in the family folder gets the same answer as on the page,
   const again = await h.copy.takeIn();
   assert.deepEqual([again.came, again.letters.map((p) => p.id)], [0, [letter.id]], 'each file once, and a letter with no case yet is handed over again');
 
-  await readWaiting(db, dataDir, madeUpReader);
+  await readWaiting(db, dataDir, plainReader);
   const limits = { steps: 25, spend: 1, seconds: 30 };
   const through = async (visit: string, paper_id: number) => {
     const case_id = openCase(db, FAMILY, visit);
@@ -95,7 +95,7 @@ test('a letter dropped in the family folder gets the same answer as on the page,
   assert.equal(door.answer, PLAN.pinefield.answer);
   assert.deepEqual((await h.copy.takeIn()).letters, []);
 
-  // Judged, and the reply not yet agreed to: the letter, his paper and the note.
+  // Judged, and the reply still waiting for a yes: the letter, his paper and the note.
   assert.deepEqual(await h.copy.copyCase(door.case_id), { put: 2, you_changed: false });
   assert.match(h.folderOf(door.case_id).name, new RegExp(`^Pinefield Health Club, ${DAY}, case ${door.case_id}$`));
   assert.deepEqual(h.filesOf(door.case_id).map((f) => f.name), [NOTE, 'From his papers, cancel pinefield.doc, page 1.png', 'Their letter.jpg']);
@@ -107,7 +107,7 @@ test('a letter dropped in the family folder gets the same answer as on the page,
   assert.match(note()[4], new RegExp(`^${DAY}: Not owed\\. He cancelled this in 2009`));
 
   // She says yes, it goes, they answer, and the case closes. Each step is filed as it happens.
-  const mail = madeUpMail();
+  const mail = localMail();
   sayYes(db, door.reply.id, FAMILY, giveToken(db, door.reply.id, FAMILY));
   await startPost({ db, dataDir, mailer: mail.mailer }).send(door.reply.id, FAMILY);
   assert.deepEqual(await h.copy.copyCase(door.case_id), { put: 1, you_changed: false });

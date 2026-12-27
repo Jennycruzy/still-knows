@@ -16,7 +16,7 @@ export const OPEN = JSON.parse(readFileSync(join(import.meta.dirname, '../fixtur
 // The claim fed in is wrong for some letters, one of them a letter whose own answer is clear. A wrong claim has to be stopped.
 export const dueFor = (o: Open) => (o.proposal.answer === o.right_answer ? o.right_answer : 'cant_tell');
 
-export const says = (text: string, calls: Said['calls'] = [], cost = 0.01): Said => ({ text, calls, cost, seconds: 0.1, model: 'made up for a test' });
+export const says = (text: string, calls: Said['calls'] = [], cost = 0.01): Said => ({ text, calls, cost, seconds: 0.1, model: 'scripted' });
 
 // The letter as a careful reader would copy it out.
 export function readAs(text: string, sender: string, creditor: string): Letter {

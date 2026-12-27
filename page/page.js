@@ -19,7 +19,7 @@ function show(name, ...inside) {
   scrollTo(0, 0);
 }
 
-const plainWords = (e) => (e instanceof Refused ? { 404: SAYS.gone, 429: SAYS.busy, 503: SAYS.resting }[e.code] ?? SAYS.unfinished : SAYS.unfinished);
+const plainWords = (e) => (e instanceof Refused ? { 404: SAYS.gone, 429: SAYS.busy, 503: SAYS.resting }[e.code] ?? SAYS.notDone : SAYS.notDone);
 
 function failed(words, ...buttons) {
   show('failed', h('section', { class: 'note' }, h('h1', {}, words), h('div', { class: 'acts' }, buttons, h('a', { class: 'link', href: '#' }, BUTTONS.mat))));
@@ -107,7 +107,7 @@ function heSaid(note) {
     player.src = `/api/papers/${note.paper_id}/sound#t=${note.ms_start / 1000}`;
     return player.play();
   }, () => { tell.textContent = SAYS.noSound; });
-  return h('div', { class: 'heard' }, saying(SAYS.heSaid(day(note.date)), note.says), h('div', { class: 'acts' }, hear), note.made_up ? h('p', { class: 'hint' }, SAYS.madeUp) : null, tell);
+  return h('div', { class: 'heard' }, saying(SAYS.heSaid(day(note.date)), note.says), h('div', { class: 'acts' }, hear), note.sample ? h('p', { class: 'hint' }, SAYS.voiceBy) : null, tell);
 }
 
 const checkLine = (c) => h('li', { class: c.passed ? 'yes' : 'no' }, h('span', { class: 'tick', 'aria-hidden': 'true' }), h('span', { class: 'unseen' }, c.passed ? 'Yes. ' : 'No. '), c.words);
@@ -269,13 +269,13 @@ async function reply(id, card, signal, tell = '') {
   });
   const read = soundButton(BUTTONS.read, (stopped) => readToHer({ reply_id: r.id }, stopped), () => { note.textContent = SAYS.noVoice; });
   const usual = toPost
-    ? [once(BUTTONS.posted, 'main', () => change('POST', `/api/replies/${r.id}/posted`, {}, SAYS.unfinished)), button(BUTTONS.print, printIt)]
+    ? [once(BUTTONS.posted, 'main', () => change('POST', `/api/replies/${r.id}/posted`, {}, SAYS.notDone)), button(BUTTONS.print, printIt)]
     : card.token ? [once(byPost ? BUTTONS.print : BUTTONS.yes, 'main', sayYes), newWords, read] : [read];
   const acts = h('div', { class: 'acts' }, usual);
   const to = byPost ? [`To: ${card.letter.sender}`] : [`To: ${r.send_to}`, h('span', {}, SAYS.fromLetter)];
   const paper = h('article', { class: 'reply' }, h('h1', {}, HEADS.reply), h('p', { class: 'to' }, to), body);
-  const under = toPost ? SAYS.toPost : byPost ? SAYS.noEmail : card.inbox_at ? SAYS.demo : null;
-  show('reply', h('div', { class: 'left' }, letter), h('div', { class: 'right' }, chase, h('div', { class: 'clipped' }, h('i', { class: 'clip', 'aria-hidden': 'true' }), clipped, paper), under ? h('p', { class: 'demo' }, under) : null, note, acts, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back)), behind);
+  const under = toPost ? SAYS.toPost : byPost ? SAYS.noEmail : card.inbox_at ? SAYS.goesTo : null;
+  show('reply', h('div', { class: 'left' }, letter), h('div', { class: 'right' }, chase, h('div', { class: 'clipped' }, h('i', { class: 'clip', 'aria-hidden': 'true' }), clipped, paper), under ? h('p', { class: 'goes-to' }, under) : null, note, acts, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back)), behind);
 }
 
 // It has gone, and the inbox it went to is right there

@@ -86,7 +86,7 @@ function heard(db: Db, clues: string) {
     const paper = paperRow(db, paper_id);
     const at = paper?.how === 'speech' ? findQuote(pagesOf(db, paper_id).get(1) ?? '', quote) : null;
     const said = at && (db.prepare('SELECT ms_start FROM chunks WHERE paper_id = ? AND char_start <= ? ORDER BY char_start DESC LIMIT 1').get(paper_id, at.start) as { ms_start: number } | undefined);
-    return said ? [{ ...about(paper!), says: quote, ms_start: said.ms_start, made_up: paper!.visit_id === FAMILY }] : [];
+    return said ? [{ ...about(paper!), says: quote, ms_start: said.ms_start, sample: paper!.visit_id === FAMILY }] : [];
   });
 }
 

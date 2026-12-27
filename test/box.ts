@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-// A small made-up Box: folders, files with versions, pages of a list, and the same answers the real one gives.
+// A small Box: folders, files with versions, pages of a list, and the same answers the real one gives.
 // Anything we never ask the real one is turned away the way its connector turns it away.
 
 type Thing = { id: string; folder: boolean; name: string; parent: string; versions: Buffer[] };
@@ -20,7 +20,7 @@ function partsOf(body: Buffer, type: string): { name: string; bytes: Buffer }[] 
   return parts;
 }
 
-export function madeUpBox() {
+export function localBox() {
   const things = new Map<string, Thing>([['0', { id: '0', folder: true, name: 'All Files', parent: '', versions: [] }]]);
   let last = 1000;
   const calls: string[] = [];

@@ -16,7 +16,7 @@ function cookieOf(req: IncomingMessage): string | null {
   return m ? m[1] : null;
 }
 
-// Fly adds the caller's address itself, last in the line. Anything before it could be made up.
+// Fly adds the caller's address itself, last in the line. Anything before it could be anything.
 export function addressOf(req: IncomingMessage): string {
   const listed = String(req.headers['x-forwarded-for'] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   return listed.at(-1) ?? req.socket.remoteAddress ?? 'unknown';

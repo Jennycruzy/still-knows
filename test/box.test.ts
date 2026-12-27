@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { config } from '../src/config.ts';
 import { BoxAway, boxAt, BoxRefused, Changed, Outside } from '../src/connectors/box.ts';
-import { madeUpBox } from './box.ts';
+import { localBox } from './box.ts';
 
 const OURS = "Dad's post";
 const ASKED = /^(POST \/2\.0\/folders|GET \/2\.0\/folders\/\d+\/items|POST \/upload\/files\/content|POST \/upload\/files\/\d+\/content|GET \/2\.0\/files\/\d+\/content)$/;
 
 // An account that already holds someone else's folder, which is none of our business.
 function account(t: TestContext) {
-  const box = madeUpBox();
+  const box = localBox();
   t.after(box.close);
   const theirs = box.add('0', 'Someone else', null);
   const secret = box.add(theirs.id, 'private.txt', Buffer.from('not ours to read'));
@@ -38,7 +38,7 @@ test('box-allowed-and-403: our folder is found or made, and all five things we a
   assert.equal(box.inside(ours.id).length, 1);
 
   for (const call of box.calls) assert.match(call, ASKED);
-  assert.equal((await fetch(`${box.url}/2.0/files/${put.id}`, { method: 'DELETE' })).status, 403, 'the made-up Box turns away what the real connector turns away');
+  assert.equal((await fetch(`${box.url}/2.0/files/${put.id}`, { method: 'DELETE' })).status, 403, 'the local Box turns away what the real connector turns away');
 });
 
 test('it cannot reach anything outside its own folder, even when handed the id', async (t) => {

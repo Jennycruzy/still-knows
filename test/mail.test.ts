@@ -6,7 +6,7 @@ import type { Ask } from '../src/connectors/model.ts';
 import { getCase, moveCase } from '../src/home/cases.ts';
 import { isAutomatic, startMailroom } from '../src/home/mail.ts';
 import { startPost } from '../src/home/send.ts';
-import { companyModel, judgedLetter, madeUpMail, wholeHouse } from './desk.ts';
+import { companyModel, judgedLetter, localMail, wholeHouse } from './desk.ts';
 import { says } from './letters.ts';
 
 const { db, dataDir } = await wholeHouse();
@@ -15,7 +15,7 @@ const LOOKING = 'Thank you for your message about account PF-20417. We are looki
 const MISTAKE = 'Sorry, our mistake. Account PF-20417 was cancelled from 30 November 2009. Nothing is owed for January to March 2010.';
 const STILL = 'We have looked again. The amount on account PF-20417 is still due and must be paid now.';
 
-async function sent(ask: Ask = companyModel, mail = madeUpMail()) {
+async function sent(ask: Ask = companyModel, mail = localMail()) {
   const post = startPost({ db, dataDir, mailer: mail.mailer });
   const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask });
   const visit = randomBytes(32).toString('base64url');
@@ -32,7 +32,7 @@ const saying = (said: unknown, doubt: 'yes' | 'no' = 'no'): Ask => async (q) =>
   q.job === 'small' ? says(typeof said === 'string' ? said : JSON.stringify(said)) : says(JSON.stringify({ author: 'company', author2: null, period: null, end: null, doubt, paper: null, why: 'they only say maybe' }));
 
 test('plus-address-match: a message reaches the case it was written to and no other', async () => {
-  const mail = madeUpMail();
+  const mail = localMail();
   const [a, b] = [await sent(companyModel, mail), await sent(companyModel, mail)];
   assert.notEqual(a.address, b.address);
   mail.write(`Walter <${a.address.toUpperCase()}>`, MISTAKE);
@@ -44,7 +44,7 @@ test('plus-address-match: a message reaches the case it was written to and no ot
 });
 
 test('an answer sent to the inbox itself finds its case by the mail it answers', async () => {
-  const mail = madeUpMail();
+  const mail = localMail();
   const [a, b] = [await sent(companyModel, mail), await sent(companyModel, mail)];
   const { remote_id } = db.prepare("SELECT remote_id FROM messages WHERE case_id = ? AND direction = 'out'").get(b.case_id) as { remote_id: string };
   mail.write('walter@still-knows.example', MISTAKE, { answers: ['nobody-knows-this', remote_id] });
@@ -141,7 +141,7 @@ test('when nobody can read it or fetch it, it waits and is read the next time', 
 
 test('an open page looks at most once a minute, unless something is on its way', async () => {
   let looks = 0;
-  const mail = madeUpMail();
+  const mail = localMail();
   const { came } = mail.mailer;
   mail.mailer.came = (since) => { looks++; return came(since); };
   const s = await sent(companyModel, mail);

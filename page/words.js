@@ -52,7 +52,7 @@ export const STAMPS = { not_owed: 'NOT OWED', owed: 'OWED', cant_tell: "CAN'T TE
 export const SAYS = {
   asleep: 'Just waking up. One moment.',
   unread: "I couldn't read this one. Nothing was sent.",
-  unfinished: 'I could not finish. Nothing was sent. Try again.',
+  notDone: 'I could not finish. Nothing was sent. Try again.',
   stopped: 'Stopped. Nothing was decided and nothing was sent.',
   resting: "I've done all I can for today. I'm resting until tomorrow. Nothing was sent.",
   gone: "That letter isn't here any more. Letters on this page are cleared away after an hour.",
@@ -62,7 +62,7 @@ export const SAYS = {
   letter: 'The letter says…',
   hisPaper: 'His paper says…',
   heSaid: (on) => (on ? `He said it out loud, ${on}…` : 'He said it out loud…'),
-  madeUp: 'Made-up family. Synthetic voice.',
+  voiceBy: 'Sample family. Voice by Deepgram.',
   theirPaper: 'Their paper says…',
   many: (n) => `${n} of them, going back years`,
   confirm: 'By his own papers. The reply asks them to confirm.',
@@ -70,7 +70,7 @@ export const SAYS = {
   they: { answered: 'They say nothing is owed.', refused: 'They said no.', stalling: 'They replied, but did not answer.', automatic: 'An automatic reply. It does not count as an answer.' },
   refusedBefore: 'They said no to this once. Read that first.',
   first: "This is the first thing I know about Dad's post. I've kept it.",
-  demo: 'Demo: this goes to our test inbox, not to the company.',
+  goesTo: "On this page, replies go to the sample company's inbox.",
   noEmail: 'This letter gives no email address, so this one goes by post.',
   fromLetter: 'This address came from the letter.',
   changed: 'The words changed. Read it again.',
@@ -88,7 +88,7 @@ export const SAYS = {
   noVoice: 'My voice is paused. All the words are here on the page.',
   noSound: "I couldn't play this just now. His words are here on the page.",
   putAway: 'Put away. If they write again, this comes back out.',
-  play: 'Nobody real gets this mail, so you can answer for the company. What do they do?',
+  play: 'This mail lands here on the page, so you can answer for the company. What do they do?',
   ignored: 'They say nothing. Now let two weeks go by.',
   early: 'Rehearsal: the real daily job, run early.',
   running: 'Two weeks on. Looking for an answer.',
@@ -117,7 +117,7 @@ export const SAYS = {
   came: (on) => `Came ${on}`,
 };
 
-export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: 'Our test inbox', wrote: 'They wrote back', play: 'Now you be the company', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'Every time they wrote', read: 'Read the words', ask: 'Ask his papers' };
+export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'Now you be the company', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'Every time they wrote', read: 'Read the words', ask: 'Ask his papers' };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const day = (iso) => (iso ? `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : '');

@@ -17,11 +17,11 @@ import { startCompany } from '../src/home/play_company.ts';
 import { startPost, TEST_INBOX } from '../src/home/send.ts';
 import { speechFrom } from '../src/home/sound.ts';
 import { shelve } from './shelf.ts';
-import { companyModel, judgedLetter, madeUpMail } from './desk.ts';
+import { companyModel, judgedLetter, localMail } from './desk.ts';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'routes-'));
 const db = openDb(dataDir);
-const mail = madeUpMail();
+const mail = localMail();
 const spoken: string[] = [];
 let heardNow = { words: [] as { text: string; ms_start: number; ms_end: number }[], seconds: 1 };
 const listened: Buffer[] = [];
@@ -104,7 +104,7 @@ test('another site cannot make her browser change anything', async () => {
   assert.equal((await a.ask('GET', '/api/cases')).code, 200);
 });
 
-test('one address can only start so many visits an hour, and cannot fake its address', async () => {
+test('one address can only start so many visits an hour, and cannot lie about its address', async () => {
   for (let i = 0; i < config.visits_per_address_per_hour; i++) assert.equal((await call('GET', '/', { 'x-forwarded-for': `9.9.9.${i}, 10.9.9.9` })).code, 200);
   assert.equal((await call('GET', '/', { 'x-forwarded-for': '1.1.1.1, 10.9.9.9' })).code, 429);
 });
@@ -218,7 +218,7 @@ test('a clue he spoke is shown with the moment he says it', async () => {
   db.prepare("INSERT INTO proposals(letter_id, answer, clues) SELECT id, 'cant_tell', ? FROM letters WHERE case_id = ?").run(JSON.stringify([{ paper_id: id, pointer: {}, quote }, { paper_id: id, pointer: {}, quote: 'words he never said' }]), case_id);
   db.prepare("INSERT INTO checks(proposal_id, check_id, passed, detail, at) SELECT max(id), 'letter_read', 1, '', 0 FROM proposals").run();
   const { heard } = (await a.ask('GET', `/api/cases/${case_id}`)).body;
-  assert.deepEqual(heard.map((n: any) => [n.paper_id, n.says, n.ms_start, n.made_up]), [[id, quote, 1500, false]]);
+  assert.deepEqual(heard.map((n: any) => [n.paper_id, n.says, n.ms_start, n.sample]), [[id, quote, 1500, false]]);
 });
 
 test('only our own answer or reply is read out, and only so much in a day', async () => {
