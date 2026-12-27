@@ -21,6 +21,7 @@ export const moves = {
   judge: { from: ['digging'], to: 'judged', by: ['code'] },
   approve_print: { from: ['judged', 'chase_ready'], to: 'to_print', by: ['her'] },
   approve_mail: { from: ['judged', 'chase_ready'], to: 'approved_not_sent', by: ['her'] },
+  approve_again: { from: ['approved_not_sent'], to: 'approved_not_sent', by: ['her'] },
   mail_accepted: { from: ['approved_not_sent'], to: 'waiting', by: ['code', 'daily'] },
   posted_it: { from: ['to_print'], to: 'waiting', by: ['her'] },
   chase_due: { from: ['waiting'], to: 'chase_ready', by: ['daily'] },
@@ -71,7 +72,7 @@ export function moveCase(db: Db, id: number, visitId: string, move: Move, by: By
       }
       db.prepare('UPDATE cases SET answer = ?, reason = ? WHERE id = ?').run(result.answer, result.reason, id);
     }
-    if (['approve_print', 'approve_mail', 'mail_accepted', 'posted_it'].includes(move)) {
+    if (['approve_print', 'approve_mail', 'approve_again', 'mail_accepted', 'posted_it'].includes(move)) {
       const yes = db.prepare('SELECT 1 FROM replies r JOIN approvals a ON a.reply_id = r.id AND a.full_hash = r.full_hash WHERE r.case_id = ? AND r.id = (SELECT max(id) FROM replies WHERE case_id = ?)').get(id, id);
       if (!yes) throw new WrongState('nobody said yes to this reply');
     }

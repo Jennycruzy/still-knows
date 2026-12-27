@@ -14,6 +14,8 @@ export type ReadFile = (bytes: Buffer, name: string, pages: number) => Promise<R
 
 export class ReaderAway extends Error {}
 
+export type BlackOut = (png: Buffer, boxes: number[][]) => Promise<Buffer>;
+
 const wait = (seconds: number) => new Promise((ok) => setTimeout(ok, seconds * 1000));
 
 export function readerAt(base: string, busyWait = config.reader_busy_wait_seconds): ReadFile {
@@ -37,5 +39,15 @@ export function readerAt(base: string, busyWait = config.reader_busy_wait_second
       else if (away++ >= config.retries_on_failure) throw new ReaderAway();
     }
     throw new ReaderAway();
+  };
+}
+
+export function blackOutAt(base: string): BlackOut {
+  return async (png, boxes) => {
+    const res = await fetch(`${base.replace(/\/$/, '')}/redact`, {
+      method: 'POST', body: JSON.stringify({ png: png.toString('base64'), boxes }), signal: AbortSignal.timeout(config.black_out_seconds * 1000),
+    }).catch(() => null);
+    if (!res?.ok) throw new ReaderAway();
+    return Buffer.from(((await res.json()) as { png: string }).png, 'base64');
   };
 }

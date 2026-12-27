@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { Db } from './db.ts';
+import { WrongState, type CaseState } from './cases.ts';
+import { inOneGo, type Db } from './db.ts';
 import { holds, inWords, periodInWords, squash, asMoney, type Period } from './facts.ts';
 
 export const SIGN_OFF = 'Carol, helping her father Walter with his post.';
@@ -47,13 +48,49 @@ export function detailsReply(facts: Facts, proof: Proof | null, he_ended_it: boo
 
 export const withSignOff = (body: string) => (squash(body).endsWith(squash(SIGN_OFF)) ? body.trim() : `${body.trim()} ${SIGN_OFF}`);
 
-export type Page = { paper_id: number; page: number };
+// Lines she blacked out are burned into a new picture. Its hash is kept, so nothing else can go in its place.
+export type Page = { paper_id: number; page: number; boxes?: number[][]; covered?: string };
 
 // One hash over everything she says yes to: the words, the pages and where it goes.
 export const hashOf = (reply: { body: string; pages: Page[]; send_to: string | null }) =>
-  createHash('sha256').update(JSON.stringify([reply.body, reply.pages.map((p) => [p.paper_id, p.page]), reply.send_to])).digest('hex');
+  createHash('sha256').update(JSON.stringify([reply.body, reply.pages.map((p) => [p.paper_id, p.page, ...(p.covered ? [p.covered] : [])]), reply.send_to])).digest('hex');
+
+export function onePageOnly(pages: Page[]) {
+  if (pages.length > 1) throw new Error('only one page goes with a reply');
+}
 
 export function saveDraft(db: Db, draft: { case_id: number; kind: 'first' | 'chase'; body: string; pages: Page[]; send_to: string | null }): number {
+  onePageOnly(draft.pages);
   return Number(db.prepare('INSERT INTO replies(case_id, kind, body, attached_pages, send_to, how, full_hash, drafted) VALUES (?,?,?,?,?,?,?,?)')
     .run(draft.case_id, draft.kind, draft.body, JSON.stringify(draft.pages), draft.send_to, draft.send_to ? 'mail' : 'print', hashOf(draft), Date.now()).lastInsertRowid);
 }
+
+export type ReplyRow = {
+  id: number; case_id: number; kind: 'first' | 'chase'; body: string; pages: Page[]; send_to: string | null; how: 'mail' | 'print';
+  full_hash: string; posted_at: number | null; visit_id: string; state: CaseState; account: string | null;
+};
+
+export function replyOf(db: Db, id: number, visit_id: string): ReplyRow | undefined {
+  const row = db.prepare('SELECT r.*, c.visit_id, c.state, c.account FROM replies r JOIN cases c ON c.id = r.case_id WHERE r.id = ? AND c.visit_id = ?').get(id, visit_id) as (ReplyRow & { attached_pages: string }) | undefined;
+  return row && { ...row, pages: JSON.parse(row.attached_pages) };
+}
+
+// It can still be changed or agreed to: the newest one, not agreed to yet, on a case that is waiting for her.
+export const isOpen = (db: Db, r: ReplyRow) =>
+  ['judged', 'chase_ready', 'approved_not_sent'].includes(r.state) &&
+  !db.prepare('SELECT 1 FROM replies WHERE case_id = ? AND id > ?').get(r.case_id, r.id) &&
+  !db.prepare('SELECT 1 FROM approvals WHERE reply_id = ?').get(r.id);
+
+export function changeReply(db: Db, was: ReplyRow, to: { body: string; pages: Page[] }): string {
+  onePageOnly(to.pages);
+  return inOneGo(db, () => {
+    const now = replyOf(db, was.id, was.visit_id);
+    if (!now || now.full_hash !== was.full_hash || !isOpen(db, now)) throw new WrongState('the words changed');
+    const full_hash = hashOf({ ...to, send_to: now.send_to });
+    db.prepare('UPDATE replies SET body = ?, attached_pages = ?, full_hash = ? WHERE id = ?').run(to.body, JSON.stringify(to.pages), full_hash, now.id);
+    if (full_hash !== was.full_hash) db.prepare('DELETE FROM tokens WHERE reply_id = ?').run(now.id);
+    return full_hash;
+  });
+}
+
+export const subjectOf = (account: string | null) => (account ? `About account ${account}` : 'About your letter');

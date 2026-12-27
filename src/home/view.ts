@@ -2,6 +2,7 @@ import type { CaseRow } from './cases.ts';
 import type { Db } from './db.ts';
 import { stepsSince } from './events.ts';
 import { findQuote, moneyIn } from './facts.ts';
+import { subjectOf } from './replies.ts';
 import { pagesOf, type PaperRow, type Pointer } from './search.ts';
 
 // Everything one screen needs about a case, and where on each picture the pencil goes.
@@ -86,6 +87,10 @@ export function caseView(db: Db, row: CaseRow) {
   const judged = row.answer !== null && put;
   const verdict = judged ? stepsSince(db, row.id, 0).filter((s) => s.event === 'verdict').at(-1)?.data : undefined;
   const reply = db.prepare('SELECT id, kind, body, attached_pages, send_to, how, drafted, posted_at FROM replies WHERE case_id = ? ORDER BY id DESC LIMIT 1').get(row.id) as Record<string, any> | undefined;
+  const yes = reply && db.prepare('SELECT 1 FROM approvals WHERE reply_id = ?').get(reply.id);
+  const gone = db.prepare("SELECT r.id, r.body, r.posted_at, r.attached_pages, m.remote_id FROM messages m JOIN replies r ON r.id = m.reply_id WHERE m.case_id = ? AND m.direction = 'out' ORDER BY m.id").all(row.id) as Record<string, any>[];
+  // Mail that was agreed to and has not surely gone: ask her again, still finding out, or simply late.
+  const late = row.state !== 'approved_not_sent' ? null : !yes ? 'ask_again' : gone.some((g) => g.id === reply!.id) ? 'unsure' : 'late';
   const checks = judged ? (db.prepare('SELECT check_id, passed, detail FROM checks WHERE proposal_id = ? ORDER BY id').all(put.id) as { check_id: string; passed: number; detail: string }[]) : [];
   const from_company = db.prepare("SELECT id, received, class, quote, body FROM messages WHERE case_id = ? AND direction = 'in' ORDER BY id").all(row.id) as { class: string }[];
   const doubted = judged && second?.doubt === 'yes' && second.paper_id !== null && second.paper_id !== put.proof_paper_id ? paperRow(db, second.paper_id) : undefined;
@@ -99,7 +104,9 @@ export function caseView(db: Db, row: CaseRow) {
     proof: judged ? proofView(db, put.proof_paper_id, put.pointer, put.quote) : null,
     proof2: judged ? proofView(db, put.proof2_paper_id, put.pointer2, put.quote2) : null,
     doubt_paper: doubted ? { ...about(doubted), page: 1, says: null, marks: [] } : null,
-    reply: reply ? { ...reply, attached_pages: JSON.parse(reply.attached_pages) } : null,
+    reply: reply ? { ...reply, subject: subjectOf(row.account), attached_pages: JSON.parse(reply.attached_pages) } : null,
+    late,
+    inbox: gone.filter((g) => g.remote_id).map((g) => ({ reply_id: g.id, at: g.posted_at, subject: subjectOf(row.account), body: g.body, page: JSON.parse(g.attached_pages).length > 0 })),
     said_no_before: from_company.some((m) => m.class === 'refused'),
     first_ever: (db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id IN (?, ?) AND role IN ('paper','company_message')").get(row.archive_id, row.archive_id, row.visit_id) as { n: number }).n === 0,
     history: letters.map((l) => ({ received: l.received, sender: l.sender, amount: l.amount })),

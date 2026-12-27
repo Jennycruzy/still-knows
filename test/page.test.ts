@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { startDigs } from '../src/home/digs.ts';
 import { serve } from '../src/home/routes.ts';
-import { wholeHouse } from './desk.ts';
+import { startPost } from '../src/home/send.ts';
+import { madeUpBlackOut, madeUpMail, wholeHouse } from './desk.ts';
 
 // These walk the real page in a real browser. BROWSER_KIT is the path to Playwright's index.mjs; without it they are skipped.
 const kit = process.env.BROWSER_KIT;
@@ -12,11 +13,12 @@ const skip = kit ? false : 'no browser here';
 const browser = kit ? await (await import(kit)).chromium.launch() : null;
 const house = kit ? await wholeHouse() : null;
 const pageDir = join(import.meta.dirname, '../page');
+const mail = madeUpMail();
 const servers: { close(): void }[] = [];
 
 async function site(ask: any) {
   const { db, dataDir } = house!;
-  const server = serve({ db, dataDir, digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }), pageDir });
+  const server = serve({ post: startPost({ db, dataDir, mailer: mail.mailer }), blackOut: madeUpBlackOut, db, dataDir, digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }), pageDir });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   servers.push(server);
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;

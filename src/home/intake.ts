@@ -14,6 +14,21 @@ const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const fileOf = (dataDir: string, p: { visit_id: string; sha256: string }) => join(papersFolder(dataDir, p.visit_id), p.sha256);
 export const pictureOf = (dataDir: string, p: { visit_id: string; sha256: string }, page: number) => `${fileOf(dataDir, p)}.${page}.png`;
 
+// A page with lines blacked out is a new picture, kept with the visit it belongs to and named by what is in it.
+const coveredFile = (dataDir: string, visit_id: string, covered: string) => join(papersFolder(dataDir, visit_id), `${covered}.covered.png`);
+export function keepCovered(dataDir: string, visit_id: string, png: Buffer): string {
+  const covered = sha(png);
+  putDown(coveredFile(dataDir, visit_id, covered), png);
+  return covered;
+}
+
+// The picture that goes with a reply, exactly as she sees it.
+export function attachedPicture(db: Db, dataDir: string, visit_id: string, page: { paper_id: number; page: number; covered?: string }): string | null {
+  if (page.covered) return coveredFile(dataDir, visit_id, page.covered);
+  const paper = db.prepare('SELECT * FROM papers WHERE id = ? AND visit_id IN (?, ?)').get(page.paper_id, visit_id, FAMILY) as PaperRow | undefined;
+  return paper ? pictureOf(dataDir, paper, page.page) : null;
+}
+
 export const bytesOf = (dataDir: string, paper: PaperRow) => readFileSync(fileOf(dataDir, paper));
 
 // Proof must still be the same bytes that were put in.

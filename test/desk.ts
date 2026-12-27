@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { everyday } from '../fixtures/everyday.ts';
 import { PAPERS, SAMPLES } from '../fixtures/family.ts';
+import { NotTaken, type Mail, type Mailer } from '../src/connectors/agentmail.ts';
 import type { Ask, Said } from '../src/connectors/model.ts';
 import { FAMILY, openDb, type Db } from '../src/home/db.ts';
 import { datesIn } from '../src/home/facts.ts';
 import { readWaiting, shelveFamily } from '../src/home/intake.ts';
-import type { ReadFile } from '../src/home/reader_client.ts';
+import type { BlackOut, ReadFile } from '../src/home/reader_client.ts';
+import { saveDraft, type Page } from '../src/home/replies.ts';
 import { chunksOf, layOut } from '../src/reader/pages.ts';
 import { pointAt, readAs, says } from './letters.ts';
 
@@ -78,4 +80,38 @@ export async function wholeHouse() {
     return models.get(mine.id)!(q);
   };
   return { db, dataDir, count, ask, proofId, setPace: (ms: number) => { pace = ms; }, calls: () => calls };
+}
+
+// Mail that lands in a list. `next` makes the next one go wrong: turned away, or taken and then the line drops, or lost with no word.
+export function madeUpMail() {
+  const box: Mail[] = [];
+  const how: { next: 'turned away' | 'line drops' | 'lost' | null; listing: boolean } = { next: null, listing: true };
+  const mailer: Mailer = {
+    inbox: 'walter@still-knows.example',
+    async send(mail) {
+      const { next } = how;
+      how.next = null;
+      await new Promise((ok) => setTimeout(ok, 5));
+      if (next === 'turned away') throw new NotTaken('busy');
+      if (next !== 'lost') box.push(mail);
+      if (next) throw new Error('the line dropped');
+      return { id: `mail-${box.length}` };
+    },
+    async sent(from) {
+      if (!how.listing) throw new Error('no list');
+      return box.map((m, i) => ({ id: `mail-${i + 1}`, ...m })).filter((m) => m.from === from);
+    },
+  };
+  return { box, how, mailer };
+}
+
+export const madeUpBlackOut: BlackOut = async (png, boxes) => Buffer.concat([png, Buffer.from(JSON.stringify(boxes))]);
+
+// A judged letter with a reply waiting for her.
+export function judgedLetter(db: Db, visit: string, send_to: string | null = 'accounts@brindlemoth.example', pages: Page[] = []) {
+  const paper = Number(db.prepare("INSERT INTO papers(archive_id, visit_id, sha256, name, bytes, state, role, pages, added) VALUES ('family', ?, ?, 'letter.jpg', 1, 'done', 'demand', 1, 0)").run(visit, `letter ${Math.random()}`).lastInsertRowid);
+  const case_id = Number(db.prepare("INSERT INTO cases(archive_id, visit_id, state, answer, account, opened) VALUES ('family', ?, 'judged', 'not_owed', 'PF-20417', 0)").run(visit).lastInsertRowid);
+  const letter = Number(db.prepare('INSERT INTO letters(case_id, visit_id, paper_id, received) VALUES (?, ?, ?, 0)').run(case_id, visit, paper).lastInsertRowid);
+  db.prepare("INSERT INTO proposals(letter_id, answer) VALUES (?, 'not_owed')").run(letter);
+  return { case_id, reply: saveDraft(db, { case_id, kind: 'first', body: 'Nothing is owed on account PF-20417.', pages, send_to }) };
 }

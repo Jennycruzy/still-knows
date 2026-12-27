@@ -4,8 +4,9 @@ import { moveCase } from './cases.ts';
 import { openDb, type Db } from './db.ts';
 import { modelFromStart, startDigs } from './digs.ts';
 import { readWaiting, shelveFamily } from './intake.ts';
-import { readerAt } from './reader_client.ts';
+import { blackOutAt, readerAt } from './reader_client.ts';
 import { serve } from './routes.ts';
+import { startPost } from './send.ts';
 import { clearOldVisits } from './visits.ts';
 
 // Whatever was half done when the machine went to sleep goes back to where it can start again.
@@ -37,5 +38,7 @@ if (import.meta.main) {
   if (READER_URL) readAll();
 
   const digs = startDigs({ db, dataDir, ask: modelFromStart(process.env) });
-  serve({ db, dataDir, digs, pageDir: join(import.meta.dirname, '../../page') }).listen(Number(process.env.PORT ?? 8080));
+  const post = startPost({ db, dataDir, mailer: null, family: process.env.FAMILY_MODE !== undefined });
+  post.settle().catch((e) => console.error(e));
+  serve({ db, dataDir, digs, post, blackOut: READER_URL ? blackOutAt(READER_URL) : null, pageDir: join(import.meta.dirname, '../../page') }).listen(Number(process.env.PORT ?? 8080));
 }

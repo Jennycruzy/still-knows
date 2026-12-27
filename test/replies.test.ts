@@ -24,7 +24,7 @@ test('a reply never accuses, never owns the debt and never offers to pay', () =>
 
 test('her yes covers the words, the pages and the address', () => {
   const one = { body: 'Hello.', pages: [{ paper_id: 1, page: 1 }], send_to: 'a@b.example' };
-  const all = [one, { ...one, body: 'Hello!' }, { ...one, pages: [{ paper_id: 1, page: 2 }] }, { ...one, send_to: 'a@c.example' }, { ...one, send_to: null }].map(hashOf);
-  assert.equal(new Set(all).size, 5);
+  const all = [one, { ...one, body: 'Hello!' }, { ...one, pages: [{ paper_id: 1, page: 2 }] }, { ...one, send_to: 'a@c.example' }, { ...one, send_to: null }, { ...one, pages: [{ paper_id: 1, page: 1, covered: 'x' }] }].map(hashOf);
+  assert.equal(new Set(all).size, 6);
   assert.equal(hashOf({ ...one }), all[0]);
 });

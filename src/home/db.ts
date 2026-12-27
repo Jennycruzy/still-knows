@@ -194,6 +194,14 @@ const MIGRATIONS = [
   ) STRICT;
   CREATE TABLE recordings (sample TEXT PRIMARY KEY, run_at INTEGER NOT NULL, case_id INTEGER NOT NULL, said TEXT NOT NULL) STRICT;
   `,
+  `
+  CREATE TABLE tokens (
+    id INTEGER PRIMARY KEY,
+    reply_id INTEGER NOT NULL REFERENCES replies(id) ON DELETE CASCADE,
+    full_hash TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE
+  ) STRICT;
+  `,
 ];
 
 export function openDb(dataDir: string): Db {
@@ -208,7 +216,9 @@ export function openDb(dataDir: string): Db {
   return db;
 }
 
+// All of it happens or none of it. Inside another one it simply joins in.
 export function inOneGo<T>(db: Db, work: () => T): T {
+  if (db.isTransaction) return work();
   db.exec('BEGIN IMMEDIATE');
   try {
     const result = work();

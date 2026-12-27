@@ -1,15 +1,20 @@
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
+import { giveToken, goodToken, sayYes } from '../approve/approve.ts';
+import { config } from '../config.ts';
 import { getCase, listCases, moveCase, openCase, seeCase, WrongState, type CaseRow } from './cases.ts';
-import { FAMILY, inOneGo, type Db } from './db.ts';
+import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
 import type { Digs } from './digs.ts';
-import { handSample, pictureOf, SAMPLES, type SampleId } from './intake.ts';
+import { attachedPicture, handSample, keepCovered, pictureOf, SAMPLES, type SampleId } from './intake.ts';
+import type { BlackOut } from './reader_client.ts';
+import { changeReply, isOpen, replyOf, type Page, type ReplyRow } from './replies.ts';
 import { pagesOf, type PaperRow } from './search.ts';
+import type { Post } from './send.ts';
 import { caseView, linesOf } from './view.ts';
 import { deleteVisit, findVisit, forgetCookie, startVisit, type Visit } from './visits.ts';
 
-export type Home = { db: Db; dataDir: string; pageDir: string; digs: Digs };
+export type Home = { db: Db; dataDir: string; pageDir: string; digs: Digs; post: Post; blackOut: BlackOut | null };
 
 type Call = { home: Home; visit: Visit; req: IncomingMessage; res: ServerResponse; url: URL; id: number; n: number };
 
@@ -43,7 +48,8 @@ function pile({ home, visit, res }: Call) {
 function oneCase({ home, visit, res, id }: Call) {
   const row = seeCase(home.db, id, visit.id);
   if (!row) throw new Refused(404);
-  json(res, 200, { ...caseCard(row), mine: row.visit_id === visit.id, ...caseView(home.db, row) });
+  const view = caseView(home.db, row);
+  json(res, 200, { ...caseCard(row), mine: row.visit_id === visit.id, ...view, token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
 }
 
 // The same letter twice is the same case, however often she drops it on the mat.
@@ -80,6 +86,69 @@ function stopDig(call: Call) {
 function dealtWith(call: Call) {
   ownCase(call);
   json(call.res, 200, { state: moveCase(call.home.db, call.id, call.visit.id, 'dealt_with', 'her') });
+}
+
+function ownReply({ home, visit, id }: Call): ReplyRow {
+  const reply = replyOf(home.db, id, visit.id);
+  if (!reply) throw new Refused(404);
+  return reply;
+}
+
+// These routes take only what is listed. There is no way to name an address.
+async function only(call: Call, ...allowed: string[]): Promise<Record<string, unknown>> {
+  const body = await bodyOf(call.req, 20_000);
+  if (Object.keys(body).every((k) => allowed.includes(k))) return body;
+  logLine(call.home.db, { case_id: ownReply(call).case_id, kind: 'refused', text: 'refused a request that asked for more than it may', public: true });
+  throw new Refused(400);
+}
+
+const isBox = (b: unknown) => Array.isArray(b) && b.length === 4 && b.every((n) => typeof n === 'number' && n >= 0 && n <= 1) && b[0] < b[2] && b[1] < b[3];
+
+async function changeWords(call: Call) {
+  const { home, visit, res, id } = call;
+  ownReply(call);
+  const { body, boxes, token } = await only(call, 'body', 'boxes', 'token');
+  const reply = ownReply(call);
+  if (!isOpen(home.db, reply) || (token !== undefined && !goodToken(home.db, id, token, reply.full_hash))) throw new Refused(409);
+  if (body !== undefined && (typeof body !== 'string' || !body.trim() || body.length > config.reply_max_chars)) throw new Refused(400);
+  if (boxes !== undefined && (!Array.isArray(boxes) || boxes.length > config.black_out_boxes || !boxes.every(isBox) || !reply.pages.length)) throw new Refused(400);
+  let { pages } = reply;
+  if (boxes) {
+    const { paper_id, page } = pages[0];
+    const plain: Page = { paper_id, page };
+    pages = [plain];
+    if (boxes.length) {
+      const path = attachedPicture(home.db, home.dataDir, visit.id, plain);
+      if (!home.blackOut || !path || !existsSync(path)) throw new Refused(503);
+      const png = await home.blackOut(readFileSync(path), boxes as number[][]);
+      if (!findVisit(home.db, call.req)) throw new Refused(404);
+      pages = [{ ...plain, boxes: boxes as number[][], covered: keepCovered(home.dataDir, visit.id, png) }];
+    }
+  }
+  const full_hash = changeReply(home.db, reply, { body: typeof body === 'string' ? body.trim() : reply.body, pages });
+  json(res, 200, { full_hash, token: giveToken(home.db, id, visit.id) });
+}
+
+async function saidYes(call: Call) {
+  const { home, visit, res, id } = call;
+  ownReply(call);
+  const { token } = await only(call, 'token');
+  let state = sayYes(home.db, id, visit.id, token);
+  if (ownReply(call).how === 'mail') state = await home.post.send(id, visit.id);
+  json(res, 200, { state });
+}
+
+function postedIt(call: Call) {
+  ownReply(call);
+  json(call.res, 200, { state: call.home.post.posted(call.id, call.visit.id) });
+}
+
+function replyPicture(call: Call) {
+  const [page] = ownReply(call).pages;
+  const path = page && attachedPicture(call.home.db, call.home.dataDir, call.visit.id, page);
+  if (!path || !existsSync(path)) throw new Refused(404);
+  call.res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' });
+  createReadStream(path).pipe(call.res);
 }
 
 function onePage({ home, visit, res, url, id, n }: Call) {
@@ -125,6 +194,10 @@ const ROUTES: [method: string, path: RegExp, run: (call: Call) => void | Promise
   ['GET', /^\/api\/cases\/(\d{1,12})\/events$/, watchDig],
   ['POST', /^\/api\/cases\/(\d{1,12})\/stop$/, stopDig],
   ['POST', /^\/api\/cases\/(\d{1,12})\/dealt$/, dealtWith],
+  ['PUT', /^\/api\/replies\/(\d{1,12})$/, changeWords],
+  ['POST', /^\/api\/replies\/(\d{1,12})\/approve$/, saidYes],
+  ['POST', /^\/api\/replies\/(\d{1,12})\/posted$/, postedIt],
+  ['GET', /^\/api\/replies\/(\d{1,12})\/picture$/, replyPicture],
   ['GET', /^\/api\/papers\/(\d{1,12})\/pages\/(\d{1,4})$/, onePage],
   ['GET', /^\/api\/papers$/, papers],
   ['GET', /^\/api\/log$/, publicLog],
