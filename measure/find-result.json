@@ -1,0 +1,199 @@
+{
+ "run": "2026-12-27T18:23:49.312Z",
+ "papers": 461,
+ "letters": 30,
+ "totals": {
+  "words_only": {
+   "first": 10,
+   "top_3": 11,
+   "top_10": 14
+  },
+  "words_and_meaning": {
+   "first": 14,
+   "top_3": 27,
+   "top_10": 28
+  }
+ },
+ "rows": [
+  {
+   "right": "cancel pinefield.doc",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": 2
+  },
+  {
+   "right": "pinefield locker.jpg",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": 2
+  },
+  {
+   "right": "water apr-jun 2026.jpg",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": 2
+  },
+  {
+   "right": "water paid 2015.xls",
+   "same_name": false,
+   "words_only": 1,
+   "words_and_meaning": 1
+  },
+  {
+   "right": "water new number.tif",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": 2
+  },
+  {
+   "right": "evergreen cancel.doc",
+   "same_name": false,
+   "words_only": 1,
+   "words_and_meaning": 1
+  },
+  {
+   "right": "evergreen card.jpg",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": 2
+  },
+  {
+   "right": "book club cancel.doc",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": 2
+  },
+  {
+   "right": "welcome back.eml",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": 3
+  },
+  {
+   "right": "cable closed.pdf",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": 2
+  },
+  {
+   "right": "cable receipt dec.pdf",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": null
+  },
+  {
+   "right": "oil invoice.pdf",
+   "same_name": false,
+   "words_only": 1,
+   "words_and_meaning": 1
+  },
+  {
+   "right": "oil paid 2012.pdf",
+   "same_name": false,
+   "words_only": 8,
+   "words_and_meaning": 1
+  },
+  {
+   "right": "cancel magazine.doc",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": 3
+  },
+  {
+   "right": "cancel lawn man.doc",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": 2
+  },
+  {
+   "right": "records club.jpg",
+   "same_name": false,
+   "words_only": 5,
+   "words_and_meaning": 1
+  },
+  {
+   "right": "dentist paid.pdf",
+   "same_name": false,
+   "words_only": 2,
+   "words_and_meaning": 1
+  },
+  {
+   "right": "cancel storage.doc",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": 2
+  },
+  {
+   "right": "light sep 2026.jpg",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": 8
+  },
+  {
+   "right": "phone sep 2026.jpg",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": 2
+  },
+  {
+   "right": "house insurance 2026.jpg",
+   "same_name": false,
+   "words_only": 1,
+   "words_and_meaning": 1
+  },
+  {
+   "right": "refuse jul-sep 2026.jpg",
+   "same_name": false,
+   "words_only": 5,
+   "words_and_meaning": 1
+  },
+  {
+   "right": "paper jul-sep 2026.jpg",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": null
+  },
+  {
+   "right": "first letter.doc",
+   "same_name": false,
+   "words_only": null,
+   "words_and_meaning": 3
+  },
+  {
+   "right": "water apr-jun 2026.jpg",
+   "same_name": true,
+   "words_only": 1,
+   "words_and_meaning": 1
+  },
+  {
+   "right": "cable receipt jan.pdf",
+   "same_name": true,
+   "words_only": 1,
+   "words_and_meaning": 1
+  },
+  {
+   "right": "from lou cable.eml",
+   "same_name": true,
+   "words_only": 1,
+   "words_and_meaning": 1
+  },
+  {
+   "right": "oil paid 2012.pdf",
+   "same_name": true,
+   "words_only": 1,
+   "words_and_meaning": 1
+  },
+  {
+   "right": "house insurance 2026.jpg",
+   "same_name": true,
+   "words_only": 1,
+   "words_and_meaning": 1
+  },
+  {
+   "right": "cancel lawn man.doc",
+   "same_name": true,
+   "words_only": 1,
+   "words_and_meaning": 1
+  }
+ ]
+}

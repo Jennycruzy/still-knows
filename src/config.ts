@@ -12,6 +12,10 @@ export const config = {
   cost_when_not_told: 0.1,
   retries_on_failure: 1,
   search_hits_max: 10,
+  meaning_seconds_per_call: 15,
+  meaning_pieces_at_once: 90,
+  meaning_piece_chars: 700,
+  meaning_hits: 40,
 
   // the checks
   quote_min_words: 6,

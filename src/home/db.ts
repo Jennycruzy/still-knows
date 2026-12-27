@@ -203,6 +203,7 @@ const MIGRATIONS = [
   ) STRICT;
   `,
   `ALTER TABLE messages ADD COLUMN went_to TEXT;`,
+  `CREATE TABLE placed (paper_id INTEGER PRIMARY KEY REFERENCES papers(id) ON DELETE CASCADE, at INTEGER NOT NULL) STRICT;`,
 ];
 
 export function openDb(dataDir: string): Db {

@@ -4,6 +4,7 @@ import { moveCase } from './cases.ts';
 import { openDb, type Db } from './db.ts';
 import { modelFromStart, startDigs } from './digs.ts';
 import { readWaiting, shelveFamily } from './intake.ts';
+import { clearSpaces, meaningFromStart, placeNew } from './meaning.ts';
 import { blackOutAt, readerAt } from './reader_client.ts';
 import { serve } from './routes.ts';
 import { startPost } from './send.ts';
@@ -28,6 +29,13 @@ if (import.meta.main) {
   shelveFamily(db, dataDir, join(import.meta.dirname, '../../fixtures'));
   const { READER_URL } = process.env;
   const voice = voiceFromStart(process.env);
+  const meaning = meaningFromStart(process.env);
+  const placeAll = async () => {
+    if (!meaning) return;
+    const count = await placeNew(db, meaning);
+    if (count) console.log(`placed ${count} papers by meaning`);
+    await clearSpaces(db, meaning);
+  };
   const hearAll = async () => {
     const count = voice ? await hearWaiting(db, dataDir, voice) : 0;
     if (count) console.log(`listened to ${count} voice notes`);
@@ -41,6 +49,7 @@ if (import.meta.main) {
       setTimeout(readAll, config.reader_away_minutes * 60_000).unref();
     }
     await hearAll().catch(() => console.error('the voice service cannot be reached; the notes wait'));
+    await placeAll().catch(() => console.error('the meaning search cannot be reached; his words are still searched'));
   };
   if (READER_URL) readAll();
 

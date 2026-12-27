@@ -9,6 +9,9 @@ MODEL_URL=
 MODEL_NAME=
 SECOND_READER_MODEL=
 SMALL_MODEL=
+# The meaning search, and the name of its index
+MEANING_URL=
+MEANING_INDEX=still-knows
 # The voice service
 VOICE_URL=
 # Set on a family's own copy only
