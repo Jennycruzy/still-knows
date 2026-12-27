@@ -1,0 +1,109 @@
+{
+ "what": "The live page, a fresh visitor each time, a real browser, desktop and phone by turns. Seconds from the tap on \"A letter came\", as seen on the screen, first sample letter. Nothing was played back.",
+ "right_answer": "NOT OWED",
+ "runs": 10,
+ "right": 10,
+ "slowest": {
+  "first_paper_opened": 3.4,
+  "paper_beside_letter": 7.4,
+  "stamp": 11
+ },
+ "middle": {
+  "first_paper_opened": 2.4,
+  "paper_beside_letter": 5.9,
+  "stamp": 9.9
+ },
+ "model_dollars_for_all_runs": 0.0247,
+ "rows": [
+  {
+   "phone": false,
+   "first_paper_opened": 2.4,
+   "paper_beside_letter": 7.4,
+   "stamp": 11,
+   "answer": "NOT OWED",
+   "errors": 0,
+   "paper": "cancel pinefield.doc"
+  },
+  {
+   "phone": true,
+   "first_paper_opened": 2.4,
+   "paper_beside_letter": 5.4,
+   "stamp": 9.4,
+   "answer": "NOT OWED",
+   "errors": 0,
+   "paper": "cancel pinefield.doc"
+  },
+  {
+   "phone": false,
+   "first_paper_opened": 2.5,
+   "paper_beside_letter": 5.5,
+   "stamp": 10,
+   "answer": "NOT OWED",
+   "errors": 0,
+   "paper": "cancel pinefield.doc"
+  },
+  {
+   "phone": true,
+   "first_paper_opened": 2.9,
+   "paper_beside_letter": 6.4,
+   "stamp": 9.9,
+   "answer": "NOT OWED",
+   "errors": 0,
+   "paper": "cancel pinefield.doc"
+  },
+  {
+   "phone": false,
+   "first_paper_opened": 2.4,
+   "paper_beside_letter": 4.9,
+   "stamp": 10.4,
+   "answer": "NOT OWED",
+   "errors": 0,
+   "paper": "cancel pinefield.doc"
+  },
+  {
+   "phone": true,
+   "first_paper_opened": 1.9,
+   "paper_beside_letter": 5.9,
+   "stamp": 9.9,
+   "answer": "NOT OWED",
+   "errors": 0,
+   "paper": "cancel pinefield.doc"
+  },
+  {
+   "phone": false,
+   "first_paper_opened": 2.4,
+   "paper_beside_letter": 6.4,
+   "stamp": 9.9,
+   "answer": "NOT OWED",
+   "errors": 0,
+   "paper": "cancel pinefield.doc"
+  },
+  {
+   "phone": true,
+   "first_paper_opened": 3.4,
+   "paper_beside_letter": 5.9,
+   "stamp": 9.9,
+   "answer": "NOT OWED",
+   "errors": 0,
+   "paper": "cancel pinefield.doc"
+  },
+  {
+   "phone": false,
+   "first_paper_opened": 2.4,
+   "paper_beside_letter": 5,
+   "stamp": 9.5,
+   "answer": "NOT OWED",
+   "errors": 0,
+   "paper": "cancel pinefield.doc"
+  },
+  {
+   "phone": true,
+   "first_paper_opened": 2.4,
+   "paper_beside_letter": 5.9,
+   "stamp": 9.4,
+   "answer": "NOT OWED",
+   "errors": 0,
+   "paper": "cancel pinefield.doc"
+  }
+ ]
+}

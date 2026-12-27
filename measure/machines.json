@@ -1,0 +1,62 @@
+{
+ "what": "Checks made on the running Sprites. Each was run by hand and its output read.",
+ "reader": {
+  "first_call_from_cold_seconds": 4.2,
+  "warm_call_seconds": [
+   0.02,
+   0.06
+  ],
+  "ways_out_tried_from_inside": [
+   "a web name",
+   "a web address by number",
+   "an outside name server",
+   "port 22",
+   "IPv6",
+   "ping",
+   "the home Sprite",
+   "the clean copy"
+  ],
+  "ways_out_that_worked": 0,
+  "changing_the_closed_network_from_inside": "refused, 403 network_policy_read_only",
+  "wipe_to_ready_seconds": 4.4,
+  "mark_left_on_disk_after_wipe": false,
+  "mark_left_on_disk_after_a_warm_stop": true
+ },
+ "home": {
+  "first_byte_awake_seconds": [
+   0.1,
+   0.33
+  ],
+  "first_byte_from_sleep_seconds": [
+   2.63,
+   1.6,
+   1.69
+  ],
+  "first_byte_after_a_cold_stop_seconds": [
+   3.02,
+   4.46,
+   4.11
+  ],
+  "five_minute_job_without_the_keep_awake_lease": "froze after 4 lines of 30",
+  "five_minute_job_with_the_lease": "all 30 lines, then asleep about a minute later",
+  "scheduled_job_woke_a_sleeping_home": true,
+  "scheduled_job_asleep_again_after_seconds": 17,
+  "second_run_while_one_is_active": "refused, 409 automation_running"
+ },
+ "opened_in_the_reader": [
+  "Word 6",
+  "Word 95",
+  "Word 97",
+  "Word 2003",
+  "Excel xls",
+  "Works 3",
+  "Works 4",
+  "Works 2000",
+  "Works 7",
+  "PDF",
+  "JPEG scan",
+  "TIFF scan"
+ ],
+ "opened_note": "Word, Excel and Works files came from the Apache POI and Tika test sets; doc, xls, pdf and the scans were also made by us. One TIFF from the test sets gave no text.",
+ "locked_files": "three password .doc files and one locked .xls were not opened"
+}

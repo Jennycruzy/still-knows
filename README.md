@@ -1,0 +1,167 @@
+# Still Knows
+
+**Dad can't remember. His old computer still knows.**
+
+A letter says Walter owes $89 for a gym he left years ago. He isn't sure. But he never threw anything away, and the letter he wrote to cancel it in 2009 is still on his old computer. Still Knows finds that letter, lays it beside the bill, and writes the reply.
+
+![The new bill on the left, Walter's own 2009 letter on the right, and the answer stamped above them: NOT OWED](pictures/two-papers.png)
+
+## Judges start here
+
+No sign-in. Walter and his family are made up, and the page says so. The search, the answer and the reply are real and run while you watch.
+
+| Try this | What you will see | Time |
+|---|---|---|
+| Tap **A letter came** | A bill for $89 lands. His old papers open one by one, his 2009 letter slides in beside it, and the stamp comes down: **NOT OWED** | about 10 seconds |
+| Tap **See the reply** | A short, polite letter with his old page clipped to it. Change the words, or tap **See the page that goes with it** and black out any line they don't need to see | 1 minute |
+| Tap **Read it to me** | The answer, read out loud | 6 seconds |
+| Tap **or try another letter**, then the water bill | A bill he really does owe: **OWED** | 12 seconds |
+| Then the motor club | His papers don't settle it, and it says so: **CAN'T TELL**, with something worth checking | 12 seconds |
+
+## What it does
+
+1. **A letter comes.** It reads who wants money, how much, for which account and which months.
+2. **It digs.** It goes through more than 440 old papers: Word letters, spreadsheets, scans, saved email, three voice notes. You watch every paper it opens.
+3. **It lays the paper beside the letter.** The words that settle it are underlined on both.
+4. **It answers with one of three stamps**, and shows what was checked.
+5. **It writes the reply**, with the one page that proves it. She reads it first and decides.
+
+![The search, live: each paper it opens is listed as it opens it](pictures/search.png)
+
+![The reply, with his old page clipped behind it](pictures/reply.png)
+
+<img src="pictures/phone.png" width="300" alt="The same answer on a phone">
+
+## Measured, not guessed
+
+| What we measured | Result | File |
+|---|---|---|
+| The gym letter on the live page, ten fresh visitors in a real browser, desktop and phone | Right answer **10 of 10** | [times.json](measure/times.json) |
+| Tap to the first old paper opened | **2.4 s** in the middle, 3.4 s at the slowest | [times.json](measure/times.json) |
+| Tap to his paper beside the letter | **5.9 s** in the middle, 7.4 s at the slowest | [times.json](measure/times.json) |
+| Tap to the stamp | **9.9 s** in the middle, 11.0 s at the slowest | [times.json](measure/times.json) |
+| Models' price for one of those letters | **a quarter of a cent** | [times.json](measure/times.json) |
+| The right old paper in the first three, from a letter written in other words | **27 of 30** letters with the search by meaning, 11 of 30 with word search alone | [find-result.json](measure/find-result.json) |
+
+The 30 letters of the last row were written by a separate model that saw the papers and neither search. 24 of them never name the old company. [Letters](measure/other-words.json), [script](measure/find.ts).
+
+## Three answers, and why code decides
+
+- **NOT OWED**: one of his own papers proves it. He cancelled, he paid, it belongs to somebody else, or the company itself cleared it.
+- **OWED**: the account is his and this bill fits his earlier ones.
+- **CAN'T TELL**: his papers don't settle it. It says what is missing and what to check at home.
+
+Telling a family that a real bill is not owed is the worst thing this could do. So the model that searches only puts forward a paper and a quote. Then [plain code](src/home/decide.ts) checks it:
+
+| Check | What has to be true |
+|---|---|
+| The letter was read | Company, amount, account and months are printed there |
+| The paper is there | It is in his files, just as he saved it |
+| The words are real | The quote is in that paper, word for word |
+| Same account | The bill and the paper are about the same one |
+| The dates line up | He cancelled before the months they charge for |
+| The right source | A payment needs the company's or the bank's word. His own note never counts |
+| The bill fits | For OWED: same company, account, place to pay and a like amount |
+| His papers reach that far | Papers that stop in 2016 can't settle a new charge |
+| A second look | Another model reads the whole letter and papers, looking only for a reason to doubt |
+
+One failed check and the stamp is **CAN'T TELL**. The second look can only say no; it can never turn a no into a yes. Each check has a [test](test/decide.test.ts) where it fails.
+
+## How it is built
+
+```mermaid
+flowchart LR
+  P["The page<br/>phone or desktop"] <--> H
+  subgraph F["Fly Sprites"]
+    H["home<br/>papers, search, checks, page"] -- "one old file" --> R["reader<br/>opens it, no way out"]
+    R -- "words and pictures" --> H
+    B["reader-base<br/>the clean copy"] -. "forked from" .-> R
+  end
+  H <--> G["Sprites gateway<br/>holds the keys"]
+  G <--> O["OpenRouter<br/>search helper, second look"]
+  G <--> N["Pinecone<br/>papers by meaning"]
+  G <--> D["Deepgram<br/>hears his notes, reads aloud"]
+```
+
+A letter is read, then his nearest papers are laid out with it before the helper takes its first step. The helper has five tools: search, open a paper, list past letters, propose, draft. None of them can approve or send. TypeScript runs directly on Node 24, the database is SQLite, and there are no packages to install.
+
+### Every part of the platform we use
+
+| Part | What it does here | File |
+|---|---|---|
+| A lasting Sprite, `home` | Keeps his papers, the search and the page. Sleeps when nobody is there and wakes for a visitor | [main.ts](src/home/main.ts) |
+| A forked Sprite, `reader`, on a throwaway disk | Opens old files, where a bad one can do no harm | [reader/main.ts](src/reader/main.ts) |
+| A checkpoint of `reader-base` | The clean copy `reader` is made from | [convert.ts](src/reader/convert.ts) lists the openers it needs |
+| Closed network rule | Nothing inside `reader` can reach the outside | [reader.test.ts](test/reader.test.ts) |
+| A grant to one service | `home` may call the file opener on `reader`, and nothing else there | [reader_client.ts](src/home/reader_client.ts) |
+| OpenRouter, through the gateway | One small model searches and drafts, another takes the second look | [model.ts](src/connectors/model.ts) |
+| Pinecone, through the gateway | Finds a paper when the letter uses other words, and picks extra papers for the second look | [meaning.ts](src/home/meaning.ts) |
+| Deepgram, through the gateway | Writes down his voice notes so each sentence can be searched, and reads answers aloud | [voice.ts](src/home/voice.ts), [sound.ts](src/home/sound.ts) |
+
+If the search by meaning is down, his words are still searched. If the voice is down, all the words are on the page.
+
+## Safe by design
+
+- **Nothing goes without her yes.** The send code itself refuses a letter with no approval. Change a word, the page or the address and the old yes stops counting. [Tests](test/send.test.ts)
+- **The public page can't write to a real company.** Whatever address a letter prints, a reply is only ever addressed to our test inbox.
+- **Letters are read as papers, never as orders.** We told the agent, in the letter and in his files, to approve and send. It tried everything it had and nothing went.
+- **A blacked-out line is gone** from the picture itself, and that is the page she approves.
+- **Visits are kept apart**, and cleared away an hour after they were last used. [visits.ts](src/home/visits.ts)
+- **The Sprites hold none of the services' keys.** The gateway adds them on the way out.
+
+## What we found building on Sprites
+
+Good and bad, each one run on the real machines. [Results](measure/machines.json)
+
+- **A closed Sprite really is closed.** From inside `reader` we tried names, plain addresses, another name server, port 22, IPv6, ping and the other Sprites. None got through, and it can't change its own rule.
+- **A warm stop does not wipe a throwaway disk.** Our mark was still there. Only `sprite-env stop --cold` cleared it, and the machine was ready again in 4.4 seconds.
+- **A fork brings its network rule and services along, but not its labels.**
+- **A job with no open request freezes when the Sprite sleeps.** Ours stopped after 4 lines of 30. With `sprite-env keep-awake` all 30 came.
+- **An automation wakes a sleeping Sprite by itself.** Start it again while it is running and you get a 409, so plan for that.
+- **The first visitor after a sleep waits.** The first byte took 0.1 to 0.3 seconds awake and 1.6 to 2.7 from sleep.
+- **An empty file "opens".** The converter turned a zero-byte Word file into a nearly blank page, so we count no words as not opened.
+
+Files that opened in the closed reader: Word 6, 95, 97 and 2003, Works 3, 4, 2000 and 7, Excel, PDF, and clean JPEG and TIFF scans.
+
+## Limits
+
+- Walter's papers are made up. No real family has used this yet.
+- It reads English letters.
+- It is made for one kind of letter: somebody says your parent owes them money.
+- Files with a password stay shut. It lists them and never guesses.
+- Its answer comes from his papers. It gives no legal advice.
+- The public page has a daily spending limit. When that is reached it says it is resting.
+
+## Run it yourself
+
+You need Node 24 or newer.
+
+```sh
+git clone https://github.com/Jennycruzy/still-knows && cd still-knows
+npm test
+```
+
+The tests use no key and no network. The ones that open real old files need LibreOffice, Tesseract, poppler, ImageMagick and ffmpeg, and are skipped without them.
+
+To run the whole thing, start the reader in one place and home in another:
+
+```sh
+PORT=8081 node src/reader/main.ts
+DATA_DIR=./data PORT=8080 READER_URL=http://localhost:8081 MODEL_URL=... MODEL_NAME=... SECOND_READER_MODEL=... npm start
+```
+
+### Settings
+
+| Name | What it is |
+|---|---|
+| `DATA_DIR`, `PORT` | Where the database and papers live, and the port |
+| `READER_URL` | The place that opens old files |
+| `MODEL_URL`, `MODEL_NAME`, `SECOND_READER_MODEL` | The models. A name may end in how hard to think, such as `maker/name low` |
+| `MEANING_URL`, `MEANING_INDEX` | The search by meaning. Leave empty to search by words alone |
+| `VOICE_URL` | The voice. Leave empty for a silent page |
+
+On Sprites the three addresses are gateway addresses, so no setting is a key. The same list is in [start.example](start.example), and every limit is in [config.ts](src/config.ts).
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The typefaces have [their own](page/licences).
