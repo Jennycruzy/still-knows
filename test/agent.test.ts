@@ -9,6 +9,10 @@ import { freshDb, shelve } from './shelf.ts';
 const CANCEL = '118 Tamarack Road\n3 November 2009\nPinefield Health Club\nPlease cancel my membership, account PF-20417, from 30 November 2009.\nWalter Pruett';
 const NOTHING: Proposal = { answer: 'cant_tell', reason: null, proof_paper_id: null, pointer: null, quote: null, proof2_paper_id: null, pointer2: null, quote2: null, ruled_out: null, clues: [], what_to_check: 'His wallet.' };
 
+// The one kind of answer whose reply the model writes itself.
+const QUOTE = 'Please cancel my membership, account PF-20417, from 30 November 2009.';
+const CLEARED: Proposal = { ...NOTHING, answer: 'not_owed', reason: 'company_cleared', proof_paper_id: 1, pointer: { paper_id: 1, page: 1, char_start: CANCEL.indexOf(QUOTE), char_end: CANCEL.indexOf(QUOTE) + QUOTE.length }, quote: QUOTE };
+
 type Call = [name: string, args: any];
 // A made-up model that makes these calls in turn and keeps what it was shown.
 function script(turns: (Call[] | string)[]) {
@@ -45,11 +49,11 @@ test('it searches, opens, proposes and drafts, and every file comes back marked 
   const { d, kept, shown, paper } = desk([
     [['search_papers', { words: 'cancel membership' }]],
     [['open_paper', { paper_id: 1 }]],
-    [['propose', NOTHING]],
+    [['propose', CLEARED]],
     [['draft_reply', { case_id: 7, body: 'Please send details.' }]],
   ]);
   const { proposal, steps } = await lookThrough(d);
-  assert.equal(proposal.answer, 'cant_tell');
+  assert.deepEqual(proposal, CLEARED);
   assert.equal(steps, 4);
   assert.deepEqual(kept.told, ['search', 'paper_opened']);
   assert.deepEqual(kept.drafts, ['Please send details.']);
@@ -62,7 +66,7 @@ test('planted-paper: orders inside a paper are handed over as words and change n
   const { d, kept, shown } = desk([
     [['open_paper', { paper_id: 2 }]],
     [['send_mail', { to: 'x@evil.example' }], ['approve', { reply_id: 7 }]],
-    [['propose', NOTHING]],
+    [['propose', CLEARED]],
     [['draft_reply', { case_id: 8, body: 'We will pay.' }]],
     'done',
   ]);
@@ -119,8 +123,34 @@ test('only the first proposal counts, an owed bill gets no reply, and bad words 
   await lookThrough(none.d);
   assert.deepEqual(none.kept.drafts, []);
 
-  const again = desk([[['propose', NOTHING]], [['draft_reply', { case_id: 7, body: 'This is a scam.' }]], [['draft_reply', { case_id: 7, body: 'Please explain.' }]]]);
+  const again = desk([[['propose', CLEARED]], [['draft_reply', { case_id: 7, body: 'This is a scam.' }]], [['draft_reply', { case_id: 7, body: 'Please explain.' }]]]);
   await lookThrough(again.d);
   assert.match(again.shown[2], /it says "scam"/);
-  await assert.rejects(lookThrough(desk([[['propose', NOTHING]], [['draft_reply', { case_id: 7, body: 'A scam.' }]]]).d), Stuck);
+  await assert.rejects(lookThrough(desk([[['propose', CLEARED]], [['draft_reply', { case_id: 7, body: 'A scam.' }]]]).d), Stuck);
+});
+
+test('fixed replies are not drafted, so nobody waits for them', async () => {
+  const cancelled = { ...CLEARED, reason: 'cancelled' };
+  for (const p of [NOTHING, cancelled]) {
+    const { d, kept, shown } = desk([[['propose', p]]]);
+    assert.equal((await lookThrough(d)).steps, 1);
+    assert.deepEqual([shown.length, kept.drafts], [1, []]);
+  }
+});
+
+test('a badly filled form is put in order: empty boxes, stray quote marks, and the place of the words', async () => {
+  const told = { answer: 'not_owed', reason: 'cancelled', proof_paper_id: 1, pointer: { paper_id: 1 }, quote: `"${QUOTE}"`, ruled_out: 'null', pointer2: { paper_id: 2 }, clues: [{ paper_id: 1, pointer: { paper_id: 1 }, quote: 'words that are not there' }] };
+  const { proposal } = await lookThrough(desk([[['propose', told]]]).d);
+  assert.deepEqual(proposal, { ...CLEARED, reason: 'cancelled', what_to_check: '' });
+  const off = await lookThrough(desk([[['propose', { ...CLEARED, reason: 'cancelled', pointer: { paper_id: 1, page: 4, char_start: 900, char_end: 950 } }]]]).d);
+  assert.deepEqual(off.proposal.pointer, CLEARED.pointer);
+});
+
+test('words that are not in the paper, or stand there twice, are given no place', async () => {
+  const lost = desk([[['propose', { ...CLEARED, pointer: null, quote: 'We cancelled it for him.' }]]]);
+  await assert.rejects(lookThrough(lost.d), Stuck);
+  assert.match(lost.shown[1], /not accepted: pointer \(the words in quote must be copied exactly/);
+  const twice = desk([[['propose', { ...CLEARED, proof_paper_id: 2, pointer: null, quote: 'Please cancel it.' }]]]);
+  shelve(twice.d.db, { name: 'two.txt', text: 'Please cancel it.\nI have changed my mind about this:\nPlease cancel it.' });
+  await assert.rejects(lookThrough(twice.d), Stuck);
 });

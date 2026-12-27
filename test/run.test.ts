@@ -77,7 +77,7 @@ test('cap-tiny-refuses: past the money, the steps or the time there is no answer
   assert.ok((await little.go({ limits: { ...LIMITS, spend: 0.02 } })).cost <= 0.021);
   stuck(little);
   const nearly = setUp('pinefield');
-  await nearly.go({ limits: { ...LIMITS, spend: 0.045 } });
+  await nearly.go({ limits: { ...LIMITS, spend: 0.035 } });
   stuck(nearly);
   const short = setUp('pinefield');
   await short.go({ limits: { ...LIMITS, steps: 2 } });

@@ -2,7 +2,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.ts';
 import type { Ask, Message, Tool } from '../connectors/model.ts';
 import { fill, fromFile, HELPER, REDRAFT } from './prompts.ts';
-import { openPaper, paperInScope, searchPapers, type Ask as Search, type Pointer, type Scope } from './search.ts';
+import { findQuote } from './facts.ts';
+import { openPaper, pagesOf, paperInScope, searchPapers, type Ask as Search, type Pointer, type Scope } from './search.ts';
 
 // Looks through the papers and proposes. It can search, read and suggest; it has no way to decide, approve or send.
 
@@ -31,6 +32,8 @@ const pointer = object(['paper_id'], {
   ms_start: whole, ms_end: whole,
 });
 
+const CLUE = object(['paper_id', 'pointer', 'quote'], { paper_id: whole, pointer, quote: { type: 'string' } });
+
 export const TOOLS: Tool[] = [
   { name: 'search_papers', description: 'Find papers by the words in them.', input: object(['words'], { words, year_from: whole, year_to: whole, kind: { enum: ['text', 'converted', 'ocr', 'speech', 'salvaged'] } }) },
   { name: 'open_paper', description: 'Read one paper, or one page or stretch of sound from it.', input: object(['paper_id'], { paper_id: whole, page: whole, ms_start: whole, ms_end: whole }) },
@@ -43,7 +46,7 @@ export const TOOLS: Tool[] = [
       proof_paper_id: { type: ['integer', 'null'] }, pointer: orNull(pointer), quote: { type: ['string', 'null'] },
       proof2_paper_id: { type: ['integer', 'null'] }, pointer2: orNull(pointer), quote2: { type: ['string', 'null'] },
       ruled_out: { enum: [...REASONS, 'owed', null] },
-      clues: { type: 'array', maxItems: 3, items: object(['paper_id', 'pointer', 'quote'], { paper_id: whole, pointer, quote: { type: 'string' } }) },
+      clues: { type: 'array', maxItems: 3, items: CLUE },
       what_to_check: { type: 'string' },
     }),
   },
@@ -93,6 +96,47 @@ function wrongProposal(p: Proposal): string | null {
   return p.clues.some((c) => !wholePointer(c.pointer, c.paper_id)) ? 'clues' : null;
 }
 
+const said = (v: unknown) => (v === undefined || v === '' || (typeof v === 'string' && /^(null|none)$/i.test(v.trim())) ? null : v);
+const bare = (quote: unknown) => (typeof quote === 'string' ? quote.trim().replace(/^["“”']+|["“”']+$/g, '').trim() || null : quote ?? null);
+
+// Where the quoted words are. When a model gave no place, or a wrong one, code looks for the words itself: they must stand in that paper once.
+function placed(db: DatabaseSync, scope: Scope, paper_id: unknown, at: any, quote: unknown): unknown {
+  if (!Number.isSafeInteger(paper_id)) return at;
+  if (typeof quote !== 'string' || at?.ms_start !== undefined || !paperInScope(db, scope, paper_id as number)) return at;
+  const pages = pagesOf(db, paper_id as number);
+  if (wholePointer(at, paper_id as number) && findQuote(pages.get(at.page) ?? '', quote, at.char_start, at.char_end)) return at;
+  const found: Pointer[] = [];
+  for (const [page, text] of pages) {
+    for (let from = 0, m; (m = findQuote(text, quote, from)); from = m.end) found.push({ paper_id: paper_id as number, page, char_start: m.start, char_end: m.end });
+  }
+  return found.length === 1 ? found[0] : at;
+}
+
+// Puts a proposal in order before it is judged: boxes left out are empty, stray quote marks go, and places are looked up. It never changes what was claimed.
+function inOrder(db: DatabaseSync, scope: Scope, args: any): any {
+  if (!isType(args, 'object')) return args;
+  const p: any = { ...args };
+  for (const key of ['reason', 'proof_paper_id', 'pointer', 'quote', 'proof2_paper_id', 'pointer2', 'quote2', 'ruled_out']) p[key] = said(p[key]);
+  p.what_to_check ??= '';
+  p.quote = bare(p.quote);
+  p.quote2 = bare(p.quote2);
+  if (p.answer === 'not_owed') p.ruled_out = null;
+  if (p.answer === 'cant_tell' && p.reason !== null) [p.ruled_out, p.reason] = [p.ruled_out ?? p.reason, null];
+  if ((p.reason ?? p.ruled_out) !== 'not_his') p.proof2_paper_id = p.pointer2 = p.quote2 = null;
+  p.pointer = placed(db, scope, p.proof_paper_id, p.pointer, p.quote);
+  p.pointer2 = placed(db, scope, p.proof2_paper_id, p.pointer2, p.quote2);
+  // A clue is only a hint for her. One that is not in order is left out.
+  p.clues = (Array.isArray(p.clues) ? p.clues : [])
+    .map((c: any) => (isType(c, 'object') ? { ...c, quote: bare(c.quote), pointer: placed(db, scope, c.paper_id, c.pointer, bare(c.quote)) } : c))
+    .filter((c: any) => !wrongField(c, CLUE) && wholePointer(c.pointer, c.paper_id)).slice(0, 3);
+  return p;
+}
+
+const HINTS: Record<string, string> = {
+  pointer: 'the words in quote must be copied exactly from that paper', pointer2: 'the words in quote2 must be copied exactly from that second paper',
+  proof_paper_id: 'name the paper', quote: 'copy the words from the paper', proof2_paper_id: 'not_his needs two papers', quote2: 'copy the words from the second paper',
+};
+
 // Fields that mean nothing for this answer are emptied, so nothing later can lean on them.
 function tidy(p: Proposal): Proposal {
   const reason = p.answer === 'not_owed' ? p.reason : null;
@@ -100,6 +144,9 @@ function tidy(p: Proposal): Proposal {
   const second = (reason ?? ruled_out) === 'not_his' ? {} : { proof2_paper_id: null, pointer2: null, quote2: null };
   return { ...p, reason, ruled_out, ...second };
 }
+
+// Only these replies are written by the model. The others are fixed words around checked facts, so nobody waits for a draft.
+const needsWords = (p: Proposal) => p.answer === 'not_owed' && p.reason !== 'cancelled';
 
 export type Desk = {
   db: DatabaseSync; scope: Scope; case_id: number; ask: Ask;
@@ -121,13 +168,14 @@ export async function lookThrough(desk: Desk): Promise<Found> {
   let steps = 0;
   const faults = { propose: 0, draft: 0, silent: 0 };
 
-  function use(name: string, args: any): string {
+  function use(name: string, given: any): string {
     const tool = TOOLS.find((t) => t.name === name);
+    const args = name === 'propose' ? inOrder(db, scope, given) : given;
     if (!tool) return 'not accepted: there is no such tool';
     const bad = wrongField(args, tool.input) ?? (name === 'propose' ? wrongProposal(args) : null);
     if (bad) {
       if (name === 'propose' && ++faults.propose > config.retries_on_failure) throw new Stuck('the proposal was not in the right form');
-      return `not accepted: ${bad}`;
+      return `not accepted: ${bad}${name === 'propose' && HINTS[bad] ? ` (${HINTS[bad]})` : ''}`;
     }
     if (name === 'search_papers') {
       const hits = searchPapers(db, scope, args as Search);
@@ -178,6 +226,6 @@ export async function lookThrough(desk: Desk): Promise<Found> {
       }
       messages.push({ role: 'tool', id: call.id, text: fromFile(use(call.name, call.args)) });
     }
-    if (proposal && (drafted || (proposal as Proposal).answer === 'owed')) return { proposal, steps };
+    if (proposal && (drafted || !needsWords(proposal))) return { proposal, steps };
   }
 }
