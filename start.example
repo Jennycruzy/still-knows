@@ -24,6 +24,8 @@ COMPANY_INBOX=
 # The door mail knocks on, and the file on this machine with the secret that knock is signed with
 MAIL_DOOR_PORT=
 MAIL_SECRET_FILE=
+# While this file is there, that same door also shows the page to anyone
+PAGE_OPEN_FILE=
 # A second door to the same page, for this machine only, where the lasting pile is looked after
 PILE_PORT=
 # Set on a family's own copy only

@@ -2,7 +2,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import { config } from '../config.ts';
 
-// The one door that is open to the outside: a knock that says mail has come. What the knock says is never read.
+// The door that is open to the outside: a knock that says mail has come, and the page for as long as it is switched on.
+// What the knock says is never read.
 // It only makes us look in our own inbox, and only when it is signed with the secret we were given.
 
 export function isSigned(secret: string, headers: IncomingHttpHeaders, body: Buffer, now = Date.now()): boolean {
@@ -18,11 +19,13 @@ export function isSigned(secret: string, headers: IncomingHttpHeaders, body: Buf
   });
 }
 
-export function mailDoor(secret: () => string | null, knocked: () => void): Server {
+export function mailDoor(secret: () => string | null, knocked: () => void, page: () => Server | null = () => null): Server {
   return createServer(async (req, res) => {
     const say = (status: number) => void res.writeHead(status, { connection: status < 300 ? 'keep-alive' : 'close' }).end();
     const path = req.url?.split('?')[0]; // the gateway adds a marker of its own after the question mark
     if (req.method !== 'POST' || path !== '/webhook/agentmail') {
+      const open = page();
+      if (open) return void open.emit('request', req, res);
       console.log('someone knocked at the wrong place', req.method, JSON.stringify(path?.slice(0, 80)));
       return say(404);
     }

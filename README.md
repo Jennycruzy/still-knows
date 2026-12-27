@@ -18,6 +18,7 @@ No sign-in. Walter and his family are made up, and the page says so. The search,
 | Tap **Read it to me** | The answer, read out loud | 6 seconds |
 | Tap **or try another letter**, then the water bill | A bill he really does owe: **OWED** | 12 seconds |
 | Then the motor club | His papers don't settle it, and it says so: **CAN'T TELL**, with something worth checking | 12 seconds |
+| Tap **Ask out loud** and say "How are the tomatoes?" | His own words on the subject: old papers, and voice notes you can play from the very second he says it | half a minute |
 
 ## What it does
 
@@ -99,11 +100,12 @@ A letter is read, then his nearest papers are laid out with it before the helper
 | Closed network rule | Nothing inside `reader` can reach the outside | [reader.test.ts](test/reader.test.ts) |
 | A grant to one service | `home` may call the file opener on `reader`, and nothing else there | [reader_client.ts](src/home/reader_client.ts) |
 | OpenRouter, through the gateway | One small model searches and drafts, another takes the second look | [model.ts](src/connectors/model.ts) |
-| Pinecone, through the gateway | Finds a paper when the letter uses other words, and picks extra papers for the second look | [meaning.ts](src/home/meaning.ts) |
-| Deepgram, through the gateway | Writes down his voice notes so each sentence can be searched, and reads answers aloud | [voice.ts](src/home/voice.ts), [sound.ts](src/home/sound.ts) |
+| Pinecone, through the gateway | Finds a paper when the letter uses other words, picks extra papers for the second look, and finds what he wrote or said about her own question | [meaning.ts](src/home/meaning.ts), [question.ts](src/home/question.ts) |
+| Deepgram, through the gateway | Writes down his voice notes so each sentence can be searched, writes down a question she asks out loud, and reads answers to her | [voice.ts](src/home/voice.ts), [sound.ts](src/home/sound.ts) |
 | Box, through the gateway | A letter dropped in the family's folder gets the same dig and the same checks as one on the page. Each case gets its own folder with the letter, the proof and a note. A line the family writes in the note brings a fresh look | [door.ts](src/home/door.ts), [familycopy.ts](src/home/familycopy.ts) |
 | AgentMail, through the gateway | Every case has its own mail address. The approved reply goes out with the proof page attached, and the company's answer comes back to the same case and is read there | [agentmail.ts](src/connectors/agentmail.ts), [mail.ts](src/home/mail.ts) |
 | One public service beside a private one | Arriving mail knocks on `home`, wakes it if it sleeps, and opens nothing but that one door | [hook.ts](src/home/hook.ts) |
+| An automation, every morning | Wakes `home`, looks for answers, and writes again where nobody answered. What it writes waits for her yes | [daily.ts](src/home/daily.ts), [chase.ts](src/home/chase.ts) |
 | The keep-awake lease | Holds `home` up while it reads a letter or a mail that came with nobody watching, then lets it sleep | [awake.ts](src/home/awake.ts) |
 
 The folder is looked at when somebody opens the page, and every five minutes while `home` is awake. What the family writes there is a hint about where to look. Only words in his papers can prove anything, and a letter from the folder waits for her yes like any other.
@@ -128,7 +130,7 @@ Good and bad, each one run on the real machines. [Results](measure/machines.json
 - **A warm stop does not wipe a throwaway disk.** Our mark was still there. Only `sprite-env stop --cold` cleared it, and the machine was ready again in 4.4 seconds.
 - **A fork brings its network rule and services along, but not its labels.**
 - **A job with no open request freezes when the Sprite sleeps.** Ours stopped after 4 lines of 30. With `sprite-env keep-awake` all 30 came.
-- **An automation wakes a sleeping Sprite by itself.** Start it again while it is running and you get a 409, so plan for that.
+- **An automation wakes a sleeping Sprite by itself.** Ours was due at 21:05:00, the job was done at 21:05:05, and `home` was asleep again within a minute. Start it again while it is running and you get a 409, so plan for that.
 - **The first visitor after a sleep waits.** The first byte took 0.1 to 0.3 seconds awake and 1.6 to 2.7 from sleep.
 - **Mail can wake a sleeping Sprite.** Twice we let `home` fall asleep and had an answer sent to it. The mail service's knock woke it, and the answer was read 5 and 7 seconds after it arrived. The gateway registers the knock only on the Sprite's own address, and adds a marker after a `?`, so compare the path alone.
 - **An empty file "opens".** The converter turned a zero-byte Word file into a nearly blank page, so we count no words as not opened.
@@ -174,6 +176,7 @@ DATA_DIR=./data PORT=8080 READER_URL=http://localhost:8081 MODEL_URL=... MODEL_N
 | `BOX_URL`, `BOX_FOLDER` | The family's folder, and the one name it may use there. Leave empty to go without |
 | `MAIL_URL`, `MAIL_INBOX`, `COMPANY_INBOX` | The mail, our inbox, and the only inbox a reply may go to. Leave empty and replies stay in the made-up inbox on the page |
 | `MAIL_DOOR_PORT`, `MAIL_SECRET_FILE` | Where the knock comes in, and the file with the secret that checks it |
+| `PAGE_OPEN_FILE` | While a file is there, the same door shows the page to anyone. Take the file away and only the knock is left |
 
 On Sprites the service addresses are gateway addresses, so no setting is a key. The same list is in [start.example](start.example), and every limit is in [config.ts](src/config.ts).
 

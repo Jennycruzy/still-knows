@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
+import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, type TestContext } from 'node:test';
 import { config } from '../src/config.ts';
@@ -122,4 +123,21 @@ test('the door opens to one signed knock and to nothing else', async (t) => {
   assert.equal((await fetch(`${url}/webhook/agentmail`, { method: 'POST', body: '{}' })).status, 401);
   assert.ok([413, 0].includes(await knock('x'.repeat(config.knock_mb * 1024 * 1024 + 1))));
   assert.equal(knocks, 2);
+});
+
+test('the page is behind the same door only while it is switched on, and a knock still works', async (t) => {
+  let on = false;
+  let knocks = 0;
+  const page = createServer((req, res) => void res.writeHead(200).end(`page ${req.url}`));
+  const door = mailDoor(() => 'whsec_c2VjcmV0', () => knocks++, () => (on ? page : null)).listen(0, '127.0.0.1');
+  await new Promise((ok) => door.once('listening', ok));
+  t.after(() => door.close());
+  const url = `http://127.0.0.1:${(door.address() as AddressInfo).port}`;
+  const get = (path: string) => fetch(url + path).then(async (r) => [r.status, await r.text()]);
+  assert.deepEqual(await get('/'), [404, '']);
+  on = true;
+  assert.deepEqual([await get('/'), await get('/api/cases')], [[200, 'page /'], [200, 'page /api/cases']]);
+  assert.equal((await fetch(`${url}/webhook/agentmail`, { method: 'POST', body: '{}' })).status, 401);
+  on = false;
+  assert.deepEqual([await get('/api/cases'), knocks], [[404, ''], 0]);
 });

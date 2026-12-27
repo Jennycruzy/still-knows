@@ -93,7 +93,7 @@ if (import.meta.main) {
     look(); // an answer goes in the family folder too
   }).catch((e) => console.error('the mail cannot be looked at now:', (e as Error).message));
   if (mailer) readMail();
-  const { MAIL_SECRET_FILE, MAIL_DOOR_PORT } = process.env;
+  const { MAIL_SECRET_FILE, MAIL_DOOR_PORT, PAGE_OPEN_FILE, FAMILY_MODE } = process.env;
   const knocked = () => {
     const slept = nap.justWoke();
     logLine(db, { kind: 'mail', text: slept === null ? 'mail came' : `mail came and woke me after ${asleepFor(slept)} asleep`, public: true });
@@ -105,7 +105,6 @@ if (import.meta.main) {
     if (slept !== null) logLine(db, { kind: 'wake', text: `woke after ${asleepFor(slept)} asleep`, public: true });
     look();
   }, config.knock_first_seconds * 1000));
-  if (mailer && MAIL_SECRET_FILE && MAIL_DOOR_PORT) mailDoor(() => (existsSync(MAIL_SECRET_FILE) ? readFileSync(MAIL_SECRET_FILE, 'utf8').trim() : null), knocked).listen(Number(MAIL_DOOR_PORT));
 
   const box = boxFromStart(process.env);
   const door = box && READER_URL ? startDoor({ db, copy: startFamilyCopy({ db, dataDir, box }), digs, read: readAll }) : null;
@@ -115,7 +114,12 @@ if (import.meta.main) {
   const cameIn = () => door && Date.now() - door.lookedAt() >= config.door_look_again_seconds * 1000 && look();
 
   const site: Home = { db, dataDir, digs, post, cameIn, day, company, meaning, speech: voice && speechFrom(db, dataDir, voice), blackOut: READER_URL ? blackOutAt(READER_URL) : null, pageDir: join(import.meta.dirname, '../../page') };
-  serve(site).listen(Number(process.env.PORT ?? 8080));
+  const page = serve(site);
+  page.listen(Number(process.env.PORT ?? 8080));
+  // The page is open to anyone for as long as this file is there, and never on a family's own copy.
+  const open = () => (PAGE_OPEN_FILE && FAMILY_MODE === undefined && existsSync(PAGE_OPEN_FILE) ? page : null);
+  const secret = () => (mailer && MAIL_SECRET_FILE && existsSync(MAIL_SECRET_FILE) ? readFileSync(MAIL_SECRET_FILE, 'utf8').trim() : null);
+  if (MAIL_DOOR_PORT) mailDoor(secret, knocked, open).listen(Number(MAIL_DOOR_PORT));
   // The same page with the lasting pile as its own. Only this machine can reach it, so nobody from outside can say yes there.
   if (process.env.PILE_PORT) serve({ ...site, seat: FAMILY }).listen(Number(process.env.PILE_PORT), '127.0.0.1');
 }
