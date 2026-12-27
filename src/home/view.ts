@@ -14,14 +14,33 @@ export function linesOf(db: Db, paper_id: number, page: number): Line[] {
   return row ? JSON.parse(row.lines) : [];
 }
 
+// A photo is never quite straight, so the box of a line is taller the longer the line is. That tells how far the page
+// leans, and the left edges tell which way.
+function leanOf(lines: Line[]): number {
+  const boxes = lines.flatMap((l) => (l.box ? [l.box] : []));
+  const mean = (of: (b: number[]) => number) => boxes.reduce((sum, b) => sum + of(b), 0) / boxes.length;
+  const slope = (x: (b: number[]) => number, y: (b: number[]) => number) => {
+    const [mx, my] = [mean(x), mean(y)];
+    const spread = mean((b) => (x(b) - mx) ** 2);
+    return boxes.length < 3 || !spread ? 0 : mean((b) => (x(b) - mx) * (y(b) - my)) / spread;
+  };
+  const taller = Math.max(0, slope((b) => b[2] - b[0], (b) => b[3] - b[1]));
+  return slope((b) => b[1], (b) => b[0]) <= 0 ? taller : -taller;
+}
+
 // A line's box is cut down to the words we mean, by how far along the line they are.
-function underline(lines: Line[], ranges: Range[]): number[][] {
+function underline(lines: Line[], ranges: Range[], photo: boolean): number[][] {
+  const lean = photo ? leanOf(lines) : 0;
   return ranges.flatMap(({ start, end }) =>
     lines.flatMap(({ start: from, end: to, box }) => {
       if (!box || to <= start || from >= end || to === from) return [];
       const [left, top, right, bottom] = box;
       const at = (n: number) => left + ((right - left) * (Math.min(Math.max(n, from), to) - from)) / (to - from);
-      return [[at(start), top, at(end), bottom].map((n) => Math.round(n * 10000) / 10000)];
+      // How far the words sit below the high end of the line, and above the low end.
+      const drop = lean >= 0 ? (at(start) - left) * lean : (right - at(end)) * -lean;
+      const rise = lean >= 0 ? (right - at(end)) * lean : (at(start) - left) * -lean;
+      const room = Math.min(1, (0.6 * (bottom - top)) / (drop + rise || 1));
+      return [[at(start), top + drop * room, at(end), bottom - rise * room].map((n) => Math.round(n * 10000) / 10000)];
     }),
   );
 }
@@ -46,7 +65,7 @@ function letterView(db: Db, l: Record<string, any>) {
   return {
     ...about(paper), page, received: l.received,
     sender: l.sender, creditor: l.creditor, amount: l.amount, account: l.account, letter_date: l.letter_date,
-    marks: underline(lines, ranges),
+    marks: underline(lines, ranges, paper.how === 'ocr'),
     says: touched.length ? text.slice(touched[0].start, touched.at(-1)!.end).replace(/\s+/g, ' ') : null,
   };
 }
@@ -57,7 +76,7 @@ function proofView(db: Db, paper_id: number | null, pointer: string | null, quot
   const at = (pointer ? JSON.parse(pointer) : {}) as Partial<Pointer>;
   const page = at.page ?? 1;
   const found = quote ? findQuote(pagesOf(db, paper.id).get(page) ?? '', quote, at.char_start, at.char_end) : null;
-  return { ...about(paper), page, says: quote, marks: found ? underline(linesOf(db, paper.id, page), [found]) : [] };
+  return { ...about(paper), page, says: quote, marks: found ? underline(linesOf(db, paper.id, page), [found], paper.how === 'ocr') : [] };
 }
 
 export function caseView(db: Db, row: CaseRow) {
@@ -74,6 +93,8 @@ export function caseView(db: Db, row: CaseRow) {
     letter: letters.length ? letterView(db, letters[0]) : null,
     words: verdict?.words ?? null,
     failed_check: verdict?.failed_check ?? null,
+    // The answer's own words often say what to check. The agent's idea is only used when they do not.
+    what_to_check: judged && row.answer === 'cant_tell' && !/\bCheck\b/.test(String(verdict?.words)) ? put.what_to_check : null,
     checks: checks.map((c) => ({ check: c.check_id, passed: c.passed === 1, words: c.detail })),
     proof: judged ? proofView(db, put.proof_paper_id, put.pointer, put.quote) : null,
     proof2: judged ? proofView(db, put.proof2_paper_id, put.pointer2, put.quote2) : null,

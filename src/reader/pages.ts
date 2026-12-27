@@ -15,6 +15,7 @@ export function pagesFromTable(tsv: string, how: { rows: boolean; minSure: numbe
   let words: Word[] = [];
   let size = { width: 1, height: 1, page: 0 };
   let lineNumber = 0;
+  let before: Word | undefined;
   const finish = () => {
     if (size.page) pages.push(buildPage(size.page, words, size, how.rows));
     words = [];
@@ -30,9 +31,18 @@ export function pagesFromTable(tsv: string, how: { rows: boolean; minSure: numbe
     }
     if (level === 4) lineNumber++;
     const text = c.slice(11).join(' ').trim();
-    if (level !== 5 || !text || sure < how.minSure) continue;
+    if (level !== 5 || !text) continue;
     // The two tools number blocks in a different order, so both numbers together name one block.
-    words.push({ block: `${c[2]}.${c[3]}`, line: lineNumber, left, top, right: left + width, bottom: top + height, text });
+    const word = { block: `${c[2]}.${c[3]}`, line: lineNumber, left, top, right: left + width, bottom: top + height, text };
+    const last = before?.line === lineNumber ? before : undefined;
+    before = word;
+    // The picture reader is never sure of an email address, because it is not a word, and likes to split it at the @.
+    if (how.minSure > 0 && last && /^@[\w-]+(\.[\w-]+)+$/.test(text) && /^[\w.+-]+$/.test(last.text) && left - last.right < height) {
+      if (words.at(-1) === last) words.pop();
+      Object.assign(word, { left: last.left, top: Math.min(last.top, top), text: last.text + text });
+    }
+    if (sure < how.minSure && !/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(word.text)) continue;
+    words.push(word);
   }
   finish();
   return pages;
