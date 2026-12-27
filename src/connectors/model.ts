@@ -29,9 +29,15 @@ function argsOf(text: unknown): unknown {
   }
 }
 
+// A model may be named with how hard it should think, as in "maker/name low". Its thinking comes out of the same allowance as its words.
+function chosen(name: string): { model: string; thinks: string | undefined } {
+  const [model, thinks] = name.trim().split(/\s+/);
+  return { model, thinks };
+}
+
 export function modelAt(base: string, models: Record<Question['job'], string>): Ask {
   return async ({ job, system, messages, tools, max_tokens, signal }) => {
-    const model = models[job];
+    const { model, thinks } = chosen(models[job]);
     const started = Date.now();
     const limit = AbortSignal.timeout(config.model_seconds_per_call * 1000);
     const res = await fetch(`${base.replace(/\/$/, '')}/chat/completions`, {
@@ -39,7 +45,11 @@ export function modelAt(base: string, models: Record<Question['job'], string>): 
       headers: { 'content-type': 'application/json' },
       signal: signal ? AbortSignal.any([signal, limit]) : limit,
       body: JSON.stringify({
-        model, max_tokens, usage: { include: true },
+        model, usage: { include: true },
+        max_tokens: thinks === 'none' ? max_tokens : max_tokens + config.model_tokens_to_think,
+        ...(thinks ? { reasoning: thinks === 'none' ? { enabled: false } : { effort: thinks } } : {}),
+        // Nobody on the way may keep his papers.
+        provider: { data_collection: 'deny', sort: 'throughput' },
         messages: [...(system ? [{ role: 'system', content: system }] : []), ...messages.map(wire)],
         ...(tools ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input } })) } : {}),
       }),

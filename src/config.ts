@@ -8,6 +8,7 @@ export const config = {
   seconds_per_letter: 180,
   model_seconds_per_call: 60,
   model_tokens_per_step: 1500,
+  model_tokens_to_think: 3000,
   cost_when_not_told: 0.1,
   retries_on_failure: 1,
   search_hits_max: 10,
