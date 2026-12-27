@@ -293,7 +293,7 @@ function fromThem(m) {
 
 function inbox(card) {
   if (!card.inbox.length && !card.messages.length && !card.inbox_at) return null;
-  const post = [...card.inbox.map((m) => [m.at, inTheInbox(m)]), ...card.messages.map((m) => [m.received, fromThem(m)])].sort(([a], [b]) => a - b).map(([, el]) => el);
+  const post = [...card.inbox.map((m) => [m.id, inTheInbox(m)]), ...card.messages.map((m) => [m.id, fromThem(m)])].sort(([a], [b]) => a - b).map(([, el]) => el);
   return h('section', { class: 'inbox' }, h('h2', {}, HEADS.inbox), card.inbox_at ? h('p', { class: 'to' }, card.inbox_at) : null, post.length ? h('ul', {}, post) : h('p', {}, SAYS.emptyInbox));
 }
 

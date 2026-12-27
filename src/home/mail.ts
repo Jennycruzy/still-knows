@@ -71,11 +71,11 @@ export function startMailroom({ db, dataDir, mailer, ask }: MailroomOptions) {
     automatic: 'an automatic reply came and does not count',
   };
 
-  // Words that came while a reply was on its way out still count once it has gone.
+  // Words that came while a reply was on its way out still count once it has gone. Mail times come in whole seconds.
   function act({ id, visit_id }: CaseRow, by: By) {
     const row = getCase(db, id, visit_id);
     const said = db.prepare(`SELECT class FROM messages WHERE case_id = ? AND direction = 'in' AND class IN ('answered','refused')
-      AND received >= ifnull((SELECT max(drafted) FROM replies WHERE case_id = ? AND posted_at IS NOT NULL), 0) ORDER BY id DESC LIMIT 1`).get(id, id) as { class: 'answered' | 'refused' } | undefined;
+      AND received / 1000 >= ifnull((SELECT max(drafted) / 1000 FROM replies WHERE case_id = ? AND posted_at IS NOT NULL), 0) ORDER BY id DESC LIMIT 1`).get(id, id) as { class: 'answered' | 'refused' } | undefined;
     const move = said && (said.class === 'answered' ? 'company_answered' : 'company_refused');
     if (row && move && (moves[move].from as string[]).includes(row.state)) moveCase(db, id, visit_id, move, by);
   }

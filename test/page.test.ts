@@ -254,6 +254,7 @@ test('what the company writes lands in the inbox, and only a clear answer settle
   await page.click('text=Sorry, our mistake');
   await page.waitForSelector('[data-screen=ending] h1');
   assert.match(await page.innerText('main'), /Settled\..*Nothing is owed for January to March 2010\./s);
+  assert.match(await page.innerText('.inbox'), /You wrote on.*We are looking into it.*We wrote to you on.*Sorry, our mistake/s);
   assert.deepEqual(errors, []);
   await done();
 });

@@ -32,7 +32,9 @@ export async function chaseIfDue(db: Db, ask: Ask, row: CaseRow, now: number, da
     return 'needs_you';
   }
 
-  const reply = db.prepare("SELECT received FROM messages WHERE case_id = ? AND direction = 'in' AND class = 'stalling' AND received >= ? ORDER BY id DESC LIMIT 1").get(row.id, last.posted_at) as { received: number } | undefined;
+  // Mail times come in whole seconds, so what came after our letter is told by the order it was written down. A posted letter has only its time.
+  const reply = db.prepare(`SELECT m.received FROM messages m LEFT JOIN messages o ON o.reply_id = ? AND o.direction = 'out'
+    WHERE m.case_id = ? AND m.direction = 'in' AND m.class = 'stalling' AND CASE WHEN o.id IS NULL THEN m.received >= ? ELSE m.id > o.id END ORDER BY m.id DESC LIMIT 1`).get(last.id, row.id, last.posted_at) as { received: number } | undefined;
   const known = settled(db, row.id);
   const before: Before = { sent: [...new Set(gone.map((g) => dayOf(g.posted_at)))], replied: reply ? dayOf(reply.received) : null, again: known?.again ?? null, attached: last.attached_pages !== '[]' };
   const body = row.answer === 'not_owed' && row.reason === 'cancelled' && known?.proof ? cancelledChase(known.facts, known.proof, before) : await written(ask, row, gone[0], before);

@@ -119,11 +119,11 @@ export function madeUpMail() {
     },
     async came(since) {
       if (!how.listing) throw new Error('no list');
-      return letters.filter((l) => l.received >= since);
+      return letters.filter((l) => l.received >= since - 1000);
     },
   };
-  // Something a company writes to one of our addresses.
-  const write = (to: string, body: string, more: Partial<Came> = {}) => letters.push({ id: `in-${letters.length + 1}`, from: 'Accounts <company@still-knows.example>', to: [to], received: Date.now(), headers: {}, body, ...more });
+  // Something a company writes to one of our addresses. The real service gives its times in whole seconds.
+  const write = (to: string, body: string, more: Partial<Came> = {}) => letters.push({ id: `in-${letters.length + 1}`, from: 'Accounts <company@still-knows.example>', to: [to], received: Math.floor(Date.now() / 1000) * 1000, headers: {}, body, ...more });
   return { box, how, mailer, letters, write };
 }
 
