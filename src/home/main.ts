@@ -4,7 +4,7 @@ import { config } from '../config.ts';
 import { startAwake } from './awake.ts';
 import { moveCase } from './cases.ts';
 import type { Day } from './daily.ts';
-import { logLine, openDb, type Db } from './db.ts';
+import { FAMILY, logLine, openDb, type Db } from './db.ts';
 import { modelFromStart, startDigs } from './digs.ts';
 import { startDoor } from './door.ts';
 import { mailDoor } from './hook.ts';
@@ -16,7 +16,7 @@ import { readWaiting, shelveFamily } from './intake.ts';
 import { clearSpaces, MeaningAway, meaningFromStart, placeNew } from './meaning.ts';
 import { startCompany } from './play_company.ts';
 import { blackOutAt, readerAt } from './reader_client.ts';
-import { serve } from './routes.ts';
+import { serve, type Home } from './routes.ts';
 import { speechFrom } from './sound.ts';
 import { startPost } from './send.ts';
 import { clearOldVisits } from './visits.ts';
@@ -114,5 +114,8 @@ if (import.meta.main) {
   setInterval(look, config.door_look_minutes * 60_000).unref();
   const cameIn = () => door && Date.now() - door.lookedAt() >= config.door_look_again_seconds * 1000 && look();
 
-  serve({ db, dataDir, digs, post, cameIn, day, company, speech: voice && speechFrom(db, dataDir, voice), blackOut: READER_URL ? blackOutAt(READER_URL) : null, pageDir: join(import.meta.dirname, '../../page') }).listen(Number(process.env.PORT ?? 8080));
+  const site: Home = { db, dataDir, digs, post, cameIn, day, company, speech: voice && speechFrom(db, dataDir, voice), blackOut: READER_URL ? blackOutAt(READER_URL) : null, pageDir: join(import.meta.dirname, '../../page') };
+  serve(site).listen(Number(process.env.PORT ?? 8080));
+  // The same page with the lasting pile as its own. Only this machine can reach it, so nobody from outside can say yes there.
+  if (process.env.PILE_PORT) serve({ ...site, seat: FAMILY }).listen(Number(process.env.PILE_PORT), '127.0.0.1');
 }

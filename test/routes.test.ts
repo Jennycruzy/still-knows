@@ -26,7 +26,8 @@ const voice = { listen: async () => ({ words: [], seconds: 0 }), speak: async (t
 const post = startPost({ db, dataDir, mailer: mail.mailer });
 const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask: companyModel });
 const company = startCompany({ db, mailer: { ...mail.mailer, send: async (m) => (mail.write(m.to, m.body), { id: 'played' }) }, inbox: TEST_INBOX });
-const server = serve({ db, dataDir, post, company, day: { db, dataDir, ask: companyModel, post, room }, speech: speechFrom(db, dataDir, voice, 120), blackOut: null, digs: startDigs({ db, dataDir, ask: null }), pageDir: join(import.meta.dirname, '../page') });
+const site = { db, dataDir, post, company, day: { db, dataDir, ask: companyModel, post, room }, speech: speechFrom(db, dataDir, voice, 120), blackOut: null, digs: startDigs({ db, dataDir, ask: null }), pageDir: join(import.meta.dirname, '../page') };
+const server = serve(site);
 await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
 after(() => server.close());
 const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -64,6 +65,26 @@ test('two browsers never see each other, and both can read the lasting pile', as
   assert.equal((await b.ask('DELETE', '/api/visit')).body, 'deleted');
   assert.equal((await b.ask('GET', '/api/cases')).code, 404);
   assert.equal((await a.ask('GET', `/api/cases/${mine}`)).code, 200);
+});
+
+test('the lasting pile is looked after from its own seat, and a visitor can change nothing in it', async () => {
+  const seat = serve({ ...site, seat: FAMILY });
+  await new Promise<void>((ok) => seat.listen(0, '127.0.0.1', ok));
+  const at = `http://127.0.0.1:${(seat.address() as AddressInfo).port}`;
+  const there = (method: string, path: string, body?: unknown) => fetch(at + path, { method, headers: { origin: at }, body: body && JSON.stringify(body) });
+  const id = openCase(db, FAMILY, FAMILY);
+  db.prepare("UPDATE cases SET state = 'waiting' WHERE id = ?").run(id);
+  const visitor = await browser();
+  for (const path of ['later', 'dealt', 'company']) assert.equal((await visitor.ask('POST', `/api/cases/${id}/${path}`, {}, { what: 'ignore' })).code, 404);
+
+  const { cases, lasting } = await (await there('GET', '/api/cases')).json();
+  assert.ok(cases.some((c: { id: number }) => c.id === id) && !lasting.length);
+  const seen = await (await there('GET', `/api/cases/${id}`)).json();
+  assert.deepEqual([seen.mine, seen.later], [true, false]);
+  assert.equal((await there('POST', `/api/cases/${id}/later`)).status, 409, 'only the real clock moves it on');
+  assert.equal((await there('DELETE', '/api/visit')).status, 409);
+  assert.equal((await there('GET', '/')).headers.get('set-cookie'), null);
+  seat.close();
 });
 
 test('the visit cookie is out of reach of page script and is not made twice', async () => {

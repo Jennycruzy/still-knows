@@ -22,7 +22,10 @@ export type Home = {
   db: Db; dataDir: string; pageDir: string; digs: Digs; post: Post; speech: Speech | null; blackOut: BlackOut | null; cameIn?: () => void;
   day?: Day | null; // the daily job, which a visitor may run early for one letter
   company?: Company | null; // the pretend company, on the public page only
+  seat?: string; // whose pile this page is, when it is not each visitor's own
 };
+
+const whoIs = (home: Home, req: IncomingMessage): Visit | null => (home.seat ? { id: home.seat } : findVisit(home.db, req));
 
 type Call = { home: Home; visit: Visit; req: IncomingMessage; res: ServerResponse; url: URL; id: number; n: number };
 
@@ -51,7 +54,7 @@ const caseCard = ({ id, company, state, answer, reason, opened, closed }: CaseRo
 
 function pile({ home, visit, res }: Call) {
   const card = (row: CaseRow) => ({ ...caseCard(row), ...inThePile(home.db, row), to_read: toRead(home.db, row) });
-  json(res, 200, { cases: listCases(home.db, visit.id).map(card), lasting: listCases(home.db, FAMILY).map(card) });
+  json(res, 200, { cases: listCases(home.db, visit.id).map(card), lasting: visit.id === FAMILY ? [] : listCases(home.db, FAMILY).map(card) });
 }
 
 const wait = (seconds: number) => new Promise<void>((ok) => void setTimeout(ok, seconds * 1000).unref());
@@ -59,7 +62,7 @@ const wait = (seconds: number) => new Promise<void>((ok) => void setTimeout(ok, 
 // What a visitor may do in the company's place, and whether the daily job can be tried early.
 function playing({ company, day, post }: Home, row: CaseRow, visit: Visit) {
   const mine = row.visit_id === visit.id;
-  return { plays: (mine && company?.plays(row)) || [], later: mine && !!day && !!post.inbox && row.state === 'waiting' };
+  return { plays: (mine && company?.plays(row)) || [], later: mine && visit.id !== FAMILY && !!day && !!post.inbox && row.state === 'waiting' };
 }
 
 async function oneCase({ home, visit, res, id }: Call) {
@@ -130,7 +133,8 @@ async function playCompany(call: Call) {
 async function twoWeeksLater(call: Call) {
   const { home, visit, res, id } = call;
   ownCase(call);
-  if (!home.day || !home.post.inbox) throw new Refused(409);
+  // The lasting pile waits for the real clock.
+  if (!home.day || !home.post.inbox || visit.id === FAMILY) throw new Refused(409);
   const { job, early } = await runDay(home.day, { case_id: id, visit_id: visit.id });
   json(res, 200, { job, early, state: ownCase(call).state });
 }
@@ -168,7 +172,7 @@ async function changeWords(call: Call) {
       const path = attachedPicture(home.db, home.dataDir, visit.id, plain);
       if (!home.blackOut || !path || !existsSync(path)) throw new Refused(503);
       const png = await home.blackOut(readFileSync(path), boxes as number[][]);
-      if (!findVisit(home.db, call.req)) throw new Refused(404);
+      if (!whoIs(home, call.req)) throw new Refused(404);
       pages = [{ ...plain, boxes: boxes as number[][], covered: keepCovered(home.dataDir, visit.id, png) }];
     }
   }
@@ -269,6 +273,7 @@ function publicLog({ home, res, url }: Call) {
 }
 
 function removeVisit({ home, visit, res }: Call) {
+  if (home.seat) throw new Refused(409);
   home.digs.dropVisit(visit.id);
   deleteVisit(home.db, home.dataDir, visit.id);
   forgetCookie(res);
@@ -302,7 +307,7 @@ function sendPage(home: Home, req: IncomingMessage, res: ServerResponse, path: s
   const file = name && join(home.pageDir, name);
   const size = file && statSync(file, { throwIfNoEntry: false });
   if (!file || !size || !size.isFile()) throw new Refused(404);
-  if (path === '/' && !findVisit(home.db, req) && !startVisit(home.db, req, res)) throw new Refused(429);
+  if (path === '/' && !whoIs(home, req) && !startVisit(home.db, req, res)) throw new Refused(429);
   if (path === '/') home.cameIn?.();
   res.writeHead(200, { 'content-type': TYPES[name.split('.').at(-1)!] ?? 'application/octet-stream', 'content-length': size.size, 'cache-control': 'no-cache' });
   createReadStream(file).pipe(res);
@@ -337,7 +342,7 @@ async function answer(home: Home, req: IncomingMessage, res: ServerResponse) {
   const isPage = req.method === 'GET' && !url.pathname.startsWith('/api/');
   if (isPage) return sendPage(home, req, res, url.pathname);
 
-  const visit = findVisit(home.db, req);
+  const visit = whoIs(home, req);
   if (!visit) throw new Refused(404, 'no visit');
   if (req.method !== 'GET' && !fromOurPage(req)) throw new Refused(400, 'wrong origin');
   for (const [method, path, run] of ROUTES) {
