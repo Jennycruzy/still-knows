@@ -137,3 +137,26 @@ export function judgedLetter(db: Db, visit: string, send_to: string | null = 'ac
   db.prepare("INSERT INTO proposals(letter_id, answer) VALUES (?, 'not_owed')").run(letter);
   return { case_id, reply: saveDraft(db, { case_id, kind: 'first', body: 'Nothing is owed on account PF-20417.', pages, send_to }) };
 }
+
+// Takes what is in a file as the words of a photo, so a visitor can bring anything.
+export const takesWords: ReadFile = async (bytes, name) => {
+  if (/locked/.test(name)) return { how: 'locked' };
+  if (/broken/.test(name)) return { how: 'unopened', why: 'damaged' };
+  const pages = layOut(bytes.toString('utf8', 0, 5000)).map((s) => ({ ...s.page, png: Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64') }));
+  return { how: 'ocr', pages, chunks: chunksOf(pages), more_pages: 0 };
+};
+
+// A model that has nothing to go on, and says so.
+export function emptyHanded(text: string, case_id: number): Ask {
+  const l = readAs(text, 'Brindlemoth Accounts', 'Pinefield Health Club');
+  const turns = [
+    { name: 'search_papers', args: { words: 'Pinefield' } },
+    { name: 'propose', args: { answer: 'cant_tell', reason: null, proof_paper_id: null, pointer: null, quote: null, proof2_paper_id: null, pointer2: null, quote2: null, ruled_out: null, clues: [], what_to_check: 'Ask them for what he signed.' } },
+    { name: 'draft_reply', args: { case_id, body: 'Please send a copy of the agreement.' } },
+  ];
+  return async ({ job }) => {
+    if (job === 'read') return says(JSON.stringify({ sender: l.sender, creditor: l.creditor, amount: l.amount, account: l.account, name: l.name, period_start: l.period_start, period_end: l.period_end, letter_date: null, printed_email: 'accounts@brindlemoth.example' }));
+    const t = turns.shift()!;
+    return says('', [{ id: t.name, ...t }]);
+  };
+}

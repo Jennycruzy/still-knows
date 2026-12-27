@@ -1,0 +1,199 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { config } from '../src/config.ts';
+import type { Ask } from '../src/connectors/model.ts';
+import { FAMILY } from '../src/home/db.ts';
+import { startDigs } from '../src/home/digs.ts';
+import { readWaiting } from '../src/home/intake.ts';
+import { startMailroom } from '../src/home/mail.ts';
+import { startCompany } from '../src/home/play_company.ts';
+import { serve } from '../src/home/routes.ts';
+import { startPost } from '../src/home/send.ts';
+import { unzip, ZipRefused } from '../src/reader/zip.ts';
+import { emptyHanded, letterText, localMail, plainBlackOut, sampleModel, takesWords, wholeHouse } from './desk.ts';
+import { makeZip } from './make.ts';
+
+// Her own letter and his own papers, on the real page in a real browser.
+const kit = process.env.BROWSER_KIT;
+const skip = kit ? false : 'no browser here';
+const browser = kit ? await (await import(kit)).chromium.launch() : null;
+const house = kit ? await wholeHouse() : null;
+const mail = localMail();
+const files = mkdtempSync(join(tmpdir(), 'brought-'));
+let url = '';
+let stop = () => {};
+
+if (house) {
+  const { db, dataDir } = house;
+  // A visitor's letter is answered with nothing to go on until his cancellation is there, and then with that.
+  const models = new Map<string, Ask>();
+  const ask: Ask = async (q) => {
+    const row = db.prepare("SELECT id, visit_id, archive_id FROM cases WHERE state = 'digging' ORDER BY id DESC").get() as { id: number; visit_id: string; archive_id: string } | undefined;
+    if (!row || row.archive_id === FAMILY) return house.ask(q);
+    const mine = (name: string) => (db.prepare('SELECT id FROM papers WHERE visit_id = ? AND name = ?').get(row.visit_id, name) as { id: number } | undefined)?.id;
+    const key = `${row.id} ${mine('cancel pinefield.doc') ? 'with' : 'without'}`;
+    if (!models.has(key)) models.set(key, mine('cancel pinefield.doc') ? sampleModel(db, (n) => mine(n)!, 'pinefield', row.id).ask : emptyHanded(letterText('pinefield'), row.id));
+    return models.get(key)!(q);
+  };
+  const post = startPost({ db, dataDir, mailer: mail.mailer });
+  const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask });
+  let reading: Promise<unknown> = Promise.resolve();
+  const server = serve({
+    db, dataDir, post, room, speech: null, blackOut: plainBlackOut, day: { db, dataDir, ask, post, room }, pageDir: join(import.meta.dirname, '../page'),
+    company: startCompany({ db, mailer: mail.mailer, inbox: 'company@still-knows.example' }),
+    digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 60 } }),
+    read: () => (reading = reading.then(() => readWaiting(db, dataDir, takesWords))),
+    unzip: async (bytes) => {
+      try {
+        return { files: unzip(bytes, { files: config.zip_files, bytes: config.zip_unpacked_mb * 1e6 }) };
+      } catch (e) {
+        if (e instanceof ZipRefused) return { refused: e.message };
+        throw e;
+      }
+    },
+  });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  stop = () => server.close();
+}
+after(async () => {
+  await browser?.close();
+  stop();
+});
+
+const CANCEL = 'Pinefield Health Club\nPlease cancel my membership, account PF-20417, from 30 November 2009.\nWalter Pruett\n3 November 2009';
+const put = (path: string, words: string | Buffer) => {
+  mkdirSync(join(files, path, '..'), { recursive: true });
+  writeFileSync(join(files, path), words);
+  return join(files, path);
+};
+const letter = put('IMG_0001.jpg', letterText('pinefield'));
+
+async function visit() {
+  const context = await browser!.newContext({ viewport: { width: 390, height: 700 }, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e: Error) => errors.push(e.message));
+  await page.goto(url);
+  await page.waitForSelector('.doormat, .acts');
+  return { page, errors, done: () => context.close() };
+}
+const choose = async (page: any, words: string, path: string | string[]) => {
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click(`main button:has-text("${words}")`)]);
+  await chooser.setFiles(path);
+};
+const over = (page: any) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+test('her own letter: told what happens to it first, then his papers settle it, and all of it goes when she says', { skip }, async () => {
+  const { page, errors, done } = await visit();
+  assert.equal(await page.isVisible('#holding'), false);
+  await page.click('text=Photograph my own letter');
+  await page.waitForSelector('[data-screen=own] h1');
+  assert.match(await page.innerText('main'), /read by a model service, kept for this visit only, and then deleted\. Please don't add papers with private numbers/);
+  assert.equal(await page.locator('button:has-text("Read this letter")').count(), 0);
+  await choose(page, 'Choose the photo', letter);
+  await page.waitForSelector('text=IMG_0001.jpg');
+  await page.click('text=Read this letter');
+  await page.waitForSelector('.stamp');
+  assert.equal(await page.innerText('.stamp'), "CAN'T TELL");
+  assert.match(await page.innerText('main'), /This is the first thing I know about Dad's post/);
+  assert.equal(await page.locator('main >> text=Ask out loud').count(), 0);
+  assert.ok(await page.isVisible('#holding >> text=Remove my files now'));
+
+  await page.click('text=Bring in more of his papers');
+  await page.waitForSelector('[data-screen=papers] h1');
+  assert.match(await page.innerText('main'), /No papers yet\. It still works\./);
+  put('dads pc/cancel pinefield.doc', CANCEL);
+  put('dads pc/diary/garden.txt', 'Walter Pruett\n12 May 2011\nThe gate is mended.');
+  put('dads pc/taxes locked.doc', 'secret');
+  put('dads pc/broken card.doc', 'bits');
+  put('dads pc/Thumbs.db', 'thumbs');
+  put('dads pc/film.avi', Buffer.alloc(10_100_000));
+  // A phone has no folders to choose from, so that button is for the wider screens.
+  assert.equal(await page.isVisible('text=Add a folder'), false);
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await choose(page, 'Add a folder', join(files, 'dads pc'));
+  await page.waitForSelector('text=Two papers from you.');
+  await page.waitForSelector("text=Locked. We don't break passwords.");
+  const words = await page.innerText('main');
+  assert.match(words, /Locked\. We don't break passwords\.\s+taxes locked\.doc/);
+  assert.match(words, /These would not open\.\s+broken card\.doc/);
+  assert.match(words, /No room for these\..*\s+dads pc\/film\.avi/);
+  assert.doesNotMatch(words, /Thumbs/);
+  await page.setViewportSize({ width: 390, height: 700 });
+  assert.equal(await over(page), 0);
+
+  await page.goBack();
+  await page.waitForSelector('text=You brought in more papers after I looked');
+  await page.click('button:has-text("Look again")');
+  await page.waitForSelector('.stamp:has-text("NOT OWED")');
+  await page.click('text=See the reply');
+  await page.waitForSelector('.reply');
+  assert.match(await page.innerText('main'), /I keep this reply here and mail nothing\./);
+  const box = mail.box.length;
+  await page.click('text=Yes, send it');
+  await page.waitForSelector('[data-screen=sent] h1');
+  assert.match(await page.innerText('main'), /Kept here\.\s+Nothing was mailed/);
+  assert.doesNotMatch(await page.innerText('main'), /company@still-knows/);
+  assert.equal(mail.box.length, box);
+
+  await page.click('text=Remove my files now');
+  await page.waitForSelector('text=All gone.');
+  assert.equal(await page.isVisible('#holding'), false);
+  const left = await page.evaluate(() => fetch('/api/papers').then((r) => r.json()));
+  assert.deepEqual([left.mine, left.letters, left.waiting], [0, 0, 0]);
+  await page.click('text=Back to the mat');
+  await page.waitForSelector('text=A letter came');
+  assert.deepEqual(errors, []);
+  await done();
+});
+
+test('a letter that cannot be read says so, a file too big stays here, and a zip says why it was left alone', { skip }, async () => {
+  const { page, errors, done } = await visit();
+  await page.click('text=Photograph my own letter');
+  await choose(page, 'Choose the photo', put('huge.jpg', Buffer.alloc(10_100_000)));
+  await page.click('text=Read this letter');
+  await page.waitForSelector('text=That file is over 10 MB.');
+  await choose(page, 'Choose another photo', put('broken.jpg', 'nothing'));
+  await page.waitForSelector('text=broken.jpg');
+  await page.click('text=Read this letter');
+  await page.waitForSelector("text=I couldn't read this one. Nothing was sent.");
+  assert.deepEqual((await page.locator('main button:visible').allInnerTexts()).slice(0, 2), ['Try again', 'Photograph it again']);
+  await page.click('text=Photograph it again');
+  await page.waitForSelector('text=Choose the photo');
+
+  await page.click('text=Bring in his papers');
+  await choose(page, 'Add a zip', put('inside.zip', makeZip([{ name: 'more.zip', bytes: makeZip([{ name: 'a.txt', bytes: Buffer.from('a') }]) }])));
+  await page.waitForSelector('text=There is a zip inside that zip');
+  await choose(page, 'Add a zip', put('torn.zip', 'PK, and then nothing'));
+  await page.waitForSelector("text=I couldn't open that zip.");
+  await choose(page, 'Add a zip', put('good.zip', makeZip([{ name: 'letters/cancel pinefield.doc', bytes: Buffer.from(CANCEL) }])));
+
+  await page.waitForSelector('text=One paper from you.');
+  assert.deepEqual(errors, []);
+  await done();
+});
+
+test('everything it did is there to read, checks alone too, with nothing private in it', { skip }, async () => {
+  const { page, errors, done } = await visit();
+  await page.click('text=A letter came');
+  await page.waitForSelector('.stamp');
+  await page.click('text=See everything I did');
+  await page.waitForSelector('.did li');
+  const all = await page.innerText('.did');
+  assert.match(all, /Opened cancel pinefield\.doc/);
+  assert.match(all, /Answer: not owed/);
+  assert.match(all, /It is the same account: yes/);
+  assert.doesNotMatch(all, /20417|_/);
+  await page.click('text=Show checks only');
+  await page.waitForSelector('text=Show everything');
+  assert.equal(await page.locator('.did li:not(.did-check)').count(), 0);
+  assert.equal(await over(page), 0);
+  assert.deepEqual(errors, []);
+  await done();
+});

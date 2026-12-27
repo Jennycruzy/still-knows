@@ -19,9 +19,8 @@ import { startCompany } from '../src/home/play_company.ts';
 import { unzipAt, type ReadFile } from '../src/home/reader_client.ts';
 import { serve } from '../src/home/routes.ts';
 import { startPost, TEST_INBOX } from '../src/home/send.ts';
-import { chunksOf, layOut } from '../src/reader/pages.ts';
 import { unzip, ZipRefused } from '../src/reader/zip.ts';
-import { companyModel, letterText, plainBlackOut, localMail, plainReader, sampleModel } from './desk.ts';
+import { companyModel, emptyHanded, letterText, localMail, plainBlackOut, plainReader, sampleModel, takesWords } from './desk.ts';
 import { pointAt, readAs, says } from './letters.ts';
 import { makeZip } from './make.ts';
 
@@ -35,14 +34,10 @@ await readWaiting(db, dataDir, plainReader);
 // The plain reader takes the bytes as the words of a photo. Walter's own papers it knows by name.
 const opened: { name: string; wipe?: boolean; sound?: number }[] = [];
 let readerIs: 'there' | 'slow' = 'there';
-const picture = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 const reads: ReadFile = async (bytes, name, pages, more) => {
   opened.push({ name, wipe: more?.wipe, sound: more?.sound_seconds });
   if (readerIs === 'slow') await new Promise((ok) => setTimeout(ok, 60));
-  if (/locked/.test(name)) return { how: 'locked' };
-  if (/broken/.test(name)) return { how: 'unopened', why: 'damaged' };
-  const sheets = layOut(bytes.toString('utf8', 0, 5000)).map((s) => ({ ...s.page, png: picture.toString('base64') }));
-  return { how: 'ocr', pages: sheets, chunks: chunksOf(sheets), more_pages: 0 };
+  return takesWords(bytes, name, pages);
 };
 let reading: Promise<unknown> = Promise.resolve();
 const read = () => (reading = reading.then(() => readWaiting(db, dataDir, reads)));
@@ -105,21 +100,6 @@ const publicLog = () => (db.prepare('SELECT text FROM log WHERE public = 1').all
 
 const CANCEL = 'Pinefield Health Club\nPlease cancel my membership, account PF-20417, from 30 November 2009.\nWalter Pruett\n3 November 2009';
 const LATER = 'Walter Pruett\n12 May 2011\nThe gate is mended and the seeds are in.';
-
-// A model that has nothing to go on, and says so.
-function emptyHanded(text: string, case_id: number): Ask {
-  const l = readAs(text, 'Brindlemoth Accounts', 'Pinefield Health Club');
-  const turns = [
-    { name: 'search_papers', args: { words: 'Pinefield' } },
-    { name: 'propose', args: { answer: 'cant_tell', reason: null, proof_paper_id: null, pointer: null, quote: null, proof2_paper_id: null, pointer2: null, quote2: null, ruled_out: null, clues: [], what_to_check: 'Ask them for what he signed.' } },
-    { name: 'draft_reply', args: { case_id, body: 'Please send a copy of the agreement.' } },
-  ];
-  return async ({ job }) => {
-    if (job === 'read') return says(JSON.stringify({ sender: l.sender, creditor: l.creditor, amount: l.amount, account: l.account, name: l.name, period_start: l.period_start, period_end: l.period_end, letter_date: null, printed_email: 'accounts@brindlemoth.example' }));
-    const t = turns.shift()!;
-    return says('', [{ id: t.name, ...t }]);
-  };
-}
 
 test('two-browsers: his own files prove his own letter, and no other visit or sample ever meets them', async () => {
   const [a, b] = [await browser(), await browser()];
@@ -359,4 +339,74 @@ test('a zip is taken apart on the other machine, and every way it can say no is 
   assert.deepEqual(await open(Buffer.from('zip')), { refused: 'damaged' });
   assert.deepEqual(new Set(asked), new Set(['/unzip?wipe=1']));
   reader.close();
+});
+
+test('look again: papers brought in after the first look are used, and only while nothing is written on it', async () => {
+  const [a, b] = [await browser(), await browser()];
+  const { case_id } = await caseOf(a, await a.letter(letterText('pinefield')));
+  model = emptyHanded(letterText('pinefield'), case_id);
+  await digs.alone(case_id, a.id);
+  const again = (who: Browser) => who.ask('POST', `/api/cases/${case_id}/again`);
+  const first = (await a.ask('GET', `/api/cases/${case_id}`)).body;
+  assert.deepEqual([first.answer, first.kept, first.look_again], ['cant_tell', true, false]);
+  assert.equal((await again(a)).code, 409);
+
+  await a.paper(CANCEL, 'cancel pinefield.doc');
+  await a.paper(LATER, 'garden.txt');
+  await reading;
+  assert.equal((await a.ask('GET', `/api/cases/${case_id}`)).body.look_again, true);
+  assert.equal((await again(b)).code, 404);
+  assert.deepEqual((await again(a)).body, { case_id });
+  const mine = (name: string) => (db.prepare('SELECT id FROM papers WHERE visit_id = ? AND name = ?').get(a.id, name) as { id: number }).id;
+  model = sampleModel(db, mine, 'pinefield', case_id).ask;
+  await digs.alone(case_id, a.id);
+  const second = (await a.ask('GET', `/api/cases/${case_id}`)).body;
+  assert.deepEqual([second.failed_check, second.answer, second.look_again], [null, 'not_owed', false]);
+
+  // Twice for one letter, and then no more.
+  for (const [n, code] of [[1, 200], [2, 409]]) {
+    await a.paper(`Walter Pruett\n${n} June 2011\nBeans.`, `beans ${n}.txt`);
+    await reading;
+    assert.equal((await again(a)).code, code);
+    if (code === 200) {
+      model = sampleModel(db, mine, 'pinefield', case_id).ask;
+      await digs.alone(case_id, a.id);
+    }
+  }
+  const papers = (await a.ask('GET', '/api/papers')).body;
+  assert.deepEqual([papers.mine, papers.letters, papers.removable], [4, 1, true]);
+  const lines = (await a.ask('GET', '/api/log')).body.lines.filter((l: any) => l.case_id === case_id);
+  assert.ok(lines.some((l: any) => l.kind === 'again'));
+  assert.ok(lines.every((l: any) => l.company === null));
+  assert.ok(!JSON.stringify(lines).match(/pinefield|garden|beans|20417/i), 'the log carries words of hers');
+});
+
+test('log-three-samples: the log shows each paper opened, every check, the send and the wake, and no whole account number', async () => {
+  const a = await browser();
+  const json = { 'content-type': 'application/json' };
+  const walters = (name: string) => (db.prepare('SELECT id FROM papers WHERE visit_id = ? AND name = ?').get(FAMILY, name) as { id: number }).id;
+  const cases: Record<string, number> = {};
+  for (const id of ['pinefield', 'water', 'evergreen'] as const) {
+    let his: Ask | null = null;
+    model = async (q) => (his ??= sampleModel(db, walters, id, (db.prepare('SELECT max(id) AS id FROM cases').get() as { id: number }).id).ask)(q);
+    cases[id] = (await a.ask('POST', '/api/letters', { sample: id }, json)).body.case_id;
+    await digs.alone(cases[id], a.id);
+  }
+  const { reply } = (await a.ask('GET', `/api/cases/${cases.pinefield}`)).body;
+  const { token } = (await a.ask('PUT', `/api/replies/${reply.id}`, { body: reply.body })).body;
+  assert.equal((await a.ask('POST', `/api/replies/${reply.id}/approve`, { token })).code, 200);
+  assert.equal((await a.ask('POST', `/api/cases/${cases.pinefield}/later`)).code, 200);
+
+  const { lines } = (await a.ask('GET', '/api/log')).body as { lines: { case_id: number; kind: string; text: string; company: string | null }[] };
+  const of = (id: string, kind: string) => lines.filter((l) => l.case_id === cases[id] && l.kind === kind).map((l) => l.text);
+  for (const id of ['pinefield', 'water', 'evergreen']) {
+    const { checks, proof } = (await a.ask('GET', `/api/cases/${cases[id]}`)).body;
+    assert.ok(of(id, 'paper').some((t) => t.includes(proof.name.replace(/\d{5,}/, ''))), `${id}: ${of(id, 'paper')}`);
+    assert.equal(of(id, 'check').length, checks.length, id);
+    for (const c of checks) assert.ok(of(id, 'check').some((t) => t.startsWith(`${c.check} ${c.passed ? 'passed' : 'failed'}`)), `${id} ${c.check}`);
+    assert.equal(of(id, 'verdict').length, 1);
+  }
+  assert.ok(of('pinefield', 'mail').length >= 1, 'the send');
+  assert.match(of('pinefield', 'wake').join(), /run early by a visitor/);
+  for (const l of lines) assert.ok(!/20417|3381-?07|5530|\d{5,}|@/.test(l.text), l.text);
 });

@@ -4,9 +4,10 @@ const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const asleep = document.getElementById('asleep');
 
 export class Refused extends Error {
-  constructor(code, why) {
-    super(why);
+  constructor(code, said, why) {
+    super(said);
     this.code = code;
+    this.why = why;
   }
 }
 
@@ -31,10 +32,12 @@ async function once(method, path, body, more) {
   const raw = body instanceof Blob;
   const res = await fetch(path, { method, body: raw ? body : body && JSON.stringify(body), headers: { ...(body && !raw && { 'content-type': 'application/json' }), ...more?.headers }, signal: more?.signal });
   if (res.ok) return res;
-  const why = await res.json().then((b) => b.error, () => 'waking');
-  throw new Refused(res.status, why);
+  const { error, why } = await res.json().catch(() => ({ error: 'waking' }));
+  throw new Refused(res.status, error, why);
 }
 
+// These are known by what is in them, so the same one twice is still one.
+const repeats = (path) => /^\/api\/(letters|zips|papers\/\w+)$/.test(path);
 const isAsleep = (e) => (e instanceof Refused ? e.message === 'waking' : e instanceof TypeError);
 
 // Asking is safe to repeat. A change is only repeated when the server never took it.
@@ -45,10 +48,10 @@ export async function ask(method, path, words, body, more) {
         return await once(method, path, body, more);
       } catch (e) {
         if (more?.signal?.aborted) throw e;
-        if (e.code === 404 && path === '/api/letters' && !visited) {
+        if (e.code === 404 && method !== 'GET' && repeats(path) && !visited) {
           visited = true;
           await fetch('/');
-        } else if (isAsleep(e) && (method === 'GET' || path === '/api/letters')) await wait(Math.min(1000 + turn * 500, 4000));
+        } else if (isAsleep(e) && (method === 'GET' || repeats(path))) await wait(Math.min(1000 + turn * 500, 4000));
         else throw e;
       }
     }

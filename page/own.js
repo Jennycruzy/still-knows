@@ -1,0 +1,211 @@
+import { ask as call } from './live.js';
+import { button, h } from './sheet.js';
+import { BUTTONS, HEADS, SAYS } from './words.js';
+
+// Her own letter, and his papers from the old computer. Nothing here is kept after the visit.
+
+const LETTER_MB = 10;
+const FILE_MB = 10;
+const FILES = 20;
+const PICTURES = 'image/jpeg,image/png,application/pdf';
+const NOT_PAPERS = /^(\..*|Thumbs\.db|desktop\.ini|.*\.lnk)$/i;
+
+const wait = (ms, signal) => new Promise((ok) => { const t = setTimeout(ok, ms); signal.addEventListener('abort', () => { clearTimeout(t); ok(); }, { once: true }); });
+const send = (method, path, file, name) => call(method, path, SAYS.asleep, file, { headers: { 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(name) } });
+const have = () => call('GET', '/api/papers', SAYS.asleep).then((r) => r.json());
+const privacy = () => h('p', { class: 'small' }, SAYS.before, ' ', h('strong', {}, SAYS.please));
+
+// The file input is hidden behind a real button, so it looks and works like every other button.
+function chooser(words, kind, took, props) {
+  const input = h('input', { type: 'file', class: 'unseen', tabindex: '-1', 'aria-hidden': 'true', ...props, onchange: () => { const files = [...input.files]; input.value = ''; if (files.length) took(files); } });
+  return [button(words, () => input.click(), kind), input];
+}
+
+// "Remove my files now" stays in sight for as long as there is anything of hers here.
+const holding = document.getElementById('holding');
+function hold(has) {
+  holding.hidden = !(has.removable && (has.mine || has.letters));
+}
+export function lookWhatIsHeld() {
+  call('GET', '/api/papers', '').then((r) => r.json()).then(hold, () => {});
+}
+export function startHolding(leave, back, done) {
+  const tell = h('span', { role: 'status' }, SAYS.holding);
+  const remove = button(BUTTONS.remove, async () => {
+    remove.disabled = true;
+    leave();
+    try {
+      await call('DELETE', '/api/visit', SAYS.asleep);
+      chosen = null;
+      await fetch('/');
+      holding.hidden = true;
+      done();
+    } catch {
+      back();
+      tell.textContent = SAYS.notRemoved;
+    }
+    remove.disabled = false;
+  }, 'link');
+  holding.replaceChildren(tell, remove);
+}
+
+// The letter she photographs, or drops anywhere on the mat
+
+let chosen = null;
+export function choose(file) {
+  chosen = file;
+  if (location.hash === '#own') dispatchEvent(new HashChangeEvent('hashchange'));
+  else location.hash = '#own';
+}
+
+export async function ownLetter({ show, failed, plainWords, signal, toMat }) {
+  const tell = h('p', { class: 'tell', role: 'status' });
+  const about = h('p', { class: 'small', hidden: true });
+  const [pick, input] = chooser(chosen ? BUTTONS.other : BUTTONS.choose, chosen ? 'plain' : 'main', ([file]) => choose(file), { accept: PICTURES });
+  const read = chosen && button(BUTTONS.readIt, () => bring(chosen), 'main');
+  const slip = h('section', { class: 'slip question' }, h('h1', {}, HEADS.own), h('p', {}, SAYS.own), h('p', { class: 'small wide' }, SAYS.drop), privacy(),
+    chosen && h('p', { class: 'chosen' }, chosen.name), h('div', { class: 'acts' }, read, pick, input), about, h('a', { class: 'link', href: '#papers' }, BUTTONS.papers));
+  show('own', slip, tell, h('div', { class: 'acts' }, toMat()));
+  have().then((has) => {
+    if (signal.aborted) return;
+    about.hidden = false;
+    about.textContent = has.ready ? SAYS.haveMine(has.ready) : SAYS.papersFirst;
+    if (has.ready) slip.lastChild.textContent = BUTTONS.more;
+  }, () => {});
+
+  async function bring(file) {
+    if (file.size > LETTER_MB * 1e6) return void (tell.textContent = SAYS.letterTooBig(LETTER_MB));
+    read.disabled = pick.disabled = true;
+    tell.textContent = SAYS.sending;
+    const again = [button(BUTTONS.again, () => choose(file), 'main'), button(BUTTONS.photoAgain, () => choose(null))];
+    try {
+      const { paper_id } = await (await send('POST', '/api/letters', file, file.name)).json();
+      lookWhatIsHeld();
+      if (signal.aborted) return;
+      tell.textContent = SAYS.reading;
+      for (;;) {
+        const said = await (await call('GET', `/api/letters/${paper_id}`, SAYS.asleep)).json();
+        if (signal.aborted) return;
+        if (said.failed) return failed(SAYS.unread, ...again);
+        if (said.case_id) {
+          chosen = null;
+          location.hash = `#letter/${said.case_id}`;
+          return;
+        }
+        await wait(1500, signal);
+        if (signal.aborted) return;
+      }
+    } catch (e) {
+      if (signal.aborted) return;
+      if (e.code === 413 || e.code === 429) {
+        tell.textContent = e.code === 429 ? SAYS.visitLimit : SAYS.noRoom;
+        read.disabled = pick.disabled = false;
+      } else failed(plainWords(e), ...again);
+    }
+  }
+}
+
+// His papers, file by file or as one zip
+
+const names = (head, list) => (list.length ? h('section', { class: 'names' }, h('h2', {}, head), h('ul', {}, list.map((n) => h('li', {}, n)))) : null);
+const hashOf = async (file) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+export async function hisPapers({ show, failed, plainWords, signal, toMat, again }) {
+  let has;
+  try {
+    has = await have();
+  } catch (e) {
+    if (!signal.aborted) failed(plainWords(e), button(BUTTONS.again, again, 'main'));
+    return;
+  }
+  if (signal.aborted) return;
+  const tell = h('p', { class: 'tell', role: 'status' });
+  const count = h('p', { class: 'count' });
+  const lists = h('div', {});
+  const refused = [];
+  let busy = false;
+
+  function draw(now) {
+    has = now;
+    hold(now);
+    count.textContent = now.mine ? SAYS.mine(now.ready) : SAYS.empty;
+    lists.replaceChildren(...[names(SAYS.locked, now.locked), names(SAYS.unopened, now.unopened), names(SAYS.refused, refused)].filter(Boolean));
+    if (now.waiting && !busy) tell.textContent = SAYS.opening(now.waiting);
+  }
+  // Each file is opened on another machine, which is wiped before the next. So it goes one at a time, and she sees how far it is.
+  let watching = false;
+  async function watch() {
+    if (watching) return;
+    watching = true;
+    while (!signal.aborted) {
+      const now = await have().catch(() => null);
+      if (signal.aborted) return;
+      if (now) draw(now);
+      if (now && !now.waiting && !busy) break;
+      await wait(2500, signal);
+    }
+    watching = false;
+  }
+
+  const taking = (work) => async (files) => {
+    if (busy) return;
+    busy = true;
+    refused.length = 0;
+    for (const b of slip.querySelectorAll('.acts button')) b.disabled = true;
+    let words;
+    try {
+      words = await work(files);
+    } catch (e) {
+      words = e.code === 503 ? SAYS.unopenable : plainWords(e);
+    }
+    if (signal.aborted) return;
+    busy = false;
+    for (const b of slip.querySelectorAll('.acts button')) b.disabled = false;
+    tell.textContent = words;
+    await wait(1200, signal);
+    if (!signal.aborted) watch();
+  };
+
+  const addFiles = taking(async (all) => {
+    const files = all.filter((f) => f.size && !NOT_PAPERS.test(f.name));
+    let fresh = 0;
+    let full = false;
+    for (const [i, file] of files.entries()) {
+      if (signal.aborted) return;
+      const path = file.webkitRelativePath || file.name;
+      tell.textContent = SAYS.adding(i + 1, files.length);
+      if (full || file.size > FILE_MB * 1e6) {
+        refused.push(path);
+        continue;
+      }
+      try {
+        const { state } = await (await send('PUT', `/api/papers/${await hashOf(file)}`, file, path)).json();
+        if (state === 'stored') fresh++;
+        watch();
+      } catch (e) {
+        if (e.code !== 413 && e.code !== 429 && !(e instanceof DOMException)) throw e;
+        refused.push(path);
+        full = e.code === 429;
+      }
+    }
+    return SAYS.added(fresh);
+  });
+  const addZip = taking(async ([file]) => {
+    tell.textContent = SAYS.adding(1, 1);
+    try {
+      const { files } = await (await send('POST', '/api/zips', file, file.name)).json();
+      refused.push(...files.filter((f) => f.state === 'refused').map((f) => f.name));
+      return SAYS.added(files.filter((f) => f.state === 'stored').length);
+    } catch (e) {
+      if (e.code !== 413) throw e;
+      return SAYS.zipRefused[e.why] ?? (e.why ? SAYS.zipDamaged : SAYS.zipRefused['too big when unpacked']);
+    }
+  });
+
+  const slip = h('section', { class: 'slip question' }, h('h1', {}, HEADS.papers), count, h('p', {}, SAYS.proof), privacy(),
+    h('div', { class: 'acts' }, chooser(BUTTONS.folder, 'plain wide', addFiles, { webkitdirectory: true }), chooser(BUTTONS.zip, 'plain', addZip, { accept: '.zip,application/zip' }), chooser(BUTTONS.files, 'plain', addFiles, { multiple: true })),
+    h('p', { class: 'small' }, SAYS.limits(FILES, FILE_MB), ' ', SAYS.walters(has.walter)), lists, h('a', { class: 'link', href: '#own' }, BUTTONS.own));
+  show('papers', slip, tell, h('div', { class: 'acts' }, toMat()));
+  draw(has);
+  if (has.waiting) watch();
+}

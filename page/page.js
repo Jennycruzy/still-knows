@@ -1,6 +1,7 @@
 import { ask as call, follow, Refused } from './live.js';
+import { choose, hisPapers, lookWhatIsHeld, ownLetter, startHolding } from './own.js';
 import { button, coverLines, h, pencil, sheet } from './sheet.js';
-import { BUTTONS, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, step } from './words.js';
+import { BUTTONS, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, logWords, step } from './words.js';
 
 const screen = document.getElementById('screen');
 const said = document.getElementById('said');
@@ -36,13 +37,22 @@ function mat() {
     others.hidden = !others.hidden;
     other.setAttribute('aria-expanded', String(!others.hidden));
   } }, START.other);
-  const acts = h('div', { class: 'acts' }, button(START.button, () => letterCame('pinefield'), 'main'), other);
+  const acts = h('div', { class: 'acts' }, button(START.button, () => letterCame('pinefield'), 'main'), other, h('a', { class: 'link', href: '#own' }, BUTTONS.own));
   show('mat',
     h('section', { class: 'table' }, h('h1', {}, START.heading), h('p', { class: 'line' }, START.line), acts, others),
     h('div', { class: 'floor' }, h('div', { class: 'doormat' }, envelope)));
   // Someone who has opened letters before can find them again.
   call('GET', '/api/cases', '').then((r) => r.json()).then(({ cases }) => cases.length && acts.append(toPile()), () => {});
 }
+
+// A letter dropped anywhere on the mat is picked up from there.
+const canDrop = () => ['mat', 'own'].includes(document.body.dataset.screen);
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => {
+  e.preventDefault();
+  const [file] = e.dataTransfer.files;
+  if (file && canDrop()) choose(file);
+});
 
 let opening = false;
 async function letterCame(sample) {
@@ -116,7 +126,7 @@ async function dig(id, card, signal) {
   const steps = h('ol', { class: 'steps' });
   const riffle = h('div', { class: 'riffle', 'aria-hidden': 'true' });
   const pile = h('div', { class: 'pile' }, h('p', {}, h('strong', {}, HEADS.pile)), riffle);
-  ask('GET', '/api/papers').then((r) => r.json()).then(({ walter }) => pile.firstChild.append(h('span', {}, SAYS.many(walter)))).catch(() => {});
+  ask('GET', '/api/papers').then((r) => r.json()).then(({ walter, ready }) => pile.firstChild.append(h('span', {}, card.kept ? SAYS.mine(ready) : SAYS.many(walter)))).catch(() => {});
   const stop = button(BUTTONS.stop, () => { stop.disabled = true; ask('POST', `/api/cases/${id}/stop`).catch(() => {}); });
   const slot = h('div', { class: 'slot' }, pile);
   const pair = h('div', { class: 'pair' }, await letterSheet(card.letter), slot);
@@ -177,6 +187,7 @@ function doing(words, kind, sorry, work) {
 const lines = (words) => words.split('\n').filter(Boolean).map((p) => h('p', {}, p));
 const toMat = () => h('a', { class: 'link', href: '#' }, BUTTONS.mat);
 const toAsk = () => h('a', { class: 'link', href: '#ask' }, BUTTONS.aloud);
+const toLog = () => h('a', { class: 'link', href: '#log' }, BUTTONS.log);
 const toPile = () => h('a', { class: 'link', href: '#pile' }, BUTTONS.pile);
 
 // Putting it away. What it says then takes the place of the buttons.
@@ -194,6 +205,15 @@ function belongs(id, { case_id, company, opened }) {
   return h('section', { class: 'slip' }, h('p', {}, SAYS.belong(company, onDay(opened))), doing(BUTTONS.join, 'plain', (words) => { tell.textContent = words; }, async () => {
     await ask('POST', `/api/cases/${id}/join`, { case_id });
     location.hash = `#letter/${case_id}`;
+  }), tell);
+}
+
+// She brought in more of his papers after this one was looked into.
+function newPapers(id) {
+  const tell = h('p', { role: 'alert' });
+  return h('section', { class: 'slip' }, h('p', {}, SAYS.newPapers), doing(BUTTONS.lookAgain, 'plain', (words) => { tell.textContent = words; }, async () => {
+    await ask('POST', `/api/cases/${id}/again`);
+    await open(id);
   }), tell);
 }
 
@@ -217,10 +237,10 @@ async function sideBySide(id, card, justNow, signal) {
   const tell = h('p', { role: 'status' });
   const read = soundButton(BUTTONS.read, (stopped) => readToHer({ case_id: id }, stopped), () => { tell.textContent = SAYS.noVoice; });
   const acts = h('div', { class: 'acts' }, card.reply ? h('a', { class: 'main', href: `#letter/${id}/reply` }, card.messages.length ? BUTTONS.answer : BUTTONS.reply) : card.state === 'judged' && card.mine ? dealt : null, toMat());
-  const words = h('section', { class: 'matched' }, h('h2', {}, HEADS.found), cleared ? why : null, saying(SAYS.letter, card.letter.says), paperSays(card.proof), paperSays(card.proof2), card.heard.map(heSaid), h('div', { class: 'acts' }, read, toAsk(), tell));
-  const checks = h('section', { class: 'checks' }, h('h2', {}, HEADS.checks), h('ul', { class: 'steps' }, card.checks.map(checkLine)), card.first_ever ? h('p', {}, SAYS.first) : null, historyOf(card.history));
+  const words = h('section', { class: 'matched' }, h('h2', {}, HEADS.found), cleared ? why : null, saying(SAYS.letter, card.letter.says), paperSays(card.proof), paperSays(card.proof2), card.heard.map(heSaid), h('div', { class: 'acts' }, read, card.kept ? h('a', { class: 'link', href: '#papers' }, BUTTONS.more) : toAsk(), tell));
+  const checks = h('section', { class: 'checks' }, h('h2', {}, HEADS.checks), h('ul', { class: 'steps' }, card.checks.map(checkLine)), card.first_ever ? h('p', {}, SAYS.first) : null, historyOf(card.history), toLog());
   const pair = h('div', { class: 'pair' }, letter, h('div', { class: 'slot' }, proof ?? null, second ?? null));
-  show('side', verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, pair, acts, h('div', { class: 'reasons' }, words, checks));
+  show('side', verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, card.look_again ? newPapers(id) : null, pair, acts, h('div', { class: 'reasons' }, words, checks));
   if (justNow) {
     screen.classList.add('fresh');
     said.textContent = `${STAMPS[card.answer].toLowerCase().replace(/^./, (c) => c.toUpperCase())}. ${under ?? ''} ${card.words}`;
@@ -274,7 +294,7 @@ async function reply(id, card, signal, tell = '') {
   const acts = h('div', { class: 'acts' }, usual);
   const to = byPost ? [`To: ${card.letter.sender}`] : [`To: ${r.send_to}`, h('span', {}, SAYS.fromLetter)];
   const paper = h('article', { class: 'reply' }, h('h1', {}, HEADS.reply), h('p', { class: 'to' }, to), body);
-  const under = toPost ? SAYS.toPost : byPost ? SAYS.noEmail : card.inbox_at ? SAYS.goesTo : null;
+  const under = toPost ? SAYS.toPost : byPost ? SAYS.noEmail : card.kept ? SAYS.keptHere : card.inbox_at ? SAYS.goesTo : null;
   show('reply', h('div', { class: 'left' }, letter), h('div', { class: 'right' }, chase, h('div', { class: 'clipped' }, h('i', { class: 'clip', 'aria-hidden': 'true' }), clipped, paper), under ? h('p', { class: 'goes-to' }, under) : null, note, acts, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back)), behind);
 }
 
@@ -295,7 +315,7 @@ function fromThem(m) {
 function inbox(card) {
   if (!card.inbox.length && !card.messages.length && !card.inbox_at) return null;
   const post = [...card.inbox.map((m) => [m.id, inTheInbox(m)]), ...card.messages.map((m) => [m.id, fromThem(m)])].sort(([a], [b]) => a - b).map(([, el]) => el);
-  return h('section', { class: 'inbox' }, h('h2', {}, HEADS.inbox), card.inbox_at ? h('p', { class: 'to' }, card.inbox_at) : null, post.length ? h('ul', {}, post) : h('p', {}, SAYS.emptyInbox));
+  return h('section', { class: 'inbox' }, h('h2', {}, HEADS.inbox), card.inbox_at && !card.kept ? h('p', { class: 'to' }, card.inbox_at) : null, post.length ? h('ul', {}, post) : h('p', {}, SAYS.emptyInbox));
 }
 
 // The visitor answers for the company, or lets the two weeks go by.
@@ -352,10 +372,10 @@ async function listen(id, card, signal, tell) {
 }
 
 function sent(id, card, justNow, signal) {
-  const [head, words] = SAYS[card.late ?? 'sent'];
+  const [head, words] = SAYS[card.late ?? (card.kept && card.reply.how === 'mail' ? 'kept' : 'sent')];
   const envelope = h('div', { class: 'post-out', 'aria-hidden': 'true' }, h('div', { class: 'folded' }), h('div', { class: 'env' }, h('p', {}, card.reply.how === 'print' ? card.letter.sender : card.reply.send_to.split(/(?<=@)/).flatMap((part) => [part, h('wbr')])), h('div', { class: 'post' })));
   show('sent',
-    h('div', { class: 'gone' }, envelope, h('h1', { role: 'status' }, head), h('p', { class: 'line' }, words), playing(id, card), h('div', { class: 'acts' }, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back), toPile(), toMat())),
+    h('div', { class: 'gone' }, envelope, h('h1', { role: 'status' }, head), h('p', { class: 'line' }, words), playing(id, card), h('div', { class: 'acts' }, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back), toPile(), toLog(), toMat())),
     card.reply.how === 'mail' || card.messages.length ? inbox(card) : null);
   screen.classList.toggle('fresh', justNow && !card.late);
   listen(id, card, signal);
@@ -388,7 +408,7 @@ async function pile() {
     if (signal.aborted) return;
     const stack = (cards, mine) => h('ul', { class: 'stack' }, cards.map((c) => inPile(c, mine)));
     show('pile', h('h1', {}, HEADS.stack), cases.length ? stack(cases, true) : h('p', { class: 'line' }, SAYS.noLetters),
-      lasting.length ? h('section', {}, h('h2', {}, HEADS.lasting), h('p', { class: 'line' }, SAYS.lasting), stack(lasting, false)) : null, h('div', { class: 'acts' }, toAsk(), toMat()));
+      lasting.length ? h('section', {}, h('h2', {}, HEADS.lasting), h('p', { class: 'line' }, SAYS.lasting), stack(lasting, false)) : null, h('div', { class: 'acts' }, toAsk(), toLog(), toMat()));
     screen.focus({ preventScroll: true });
   } catch (e) {
     if (!signal.aborted) failed(plainWords(e), button(BUTTONS.again, () => route(), 'main'));
@@ -474,6 +494,26 @@ function question() {
   screen.focus({ preventScroll: true });
 }
 
+// Everything it did, in the words anyone may read
+
+const clock = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+async function log(onlyChecks = false) {
+  const { signal } = here;
+  try {
+    const { lines: all } = await (await ask('GET', `/api/log${onlyChecks ? '?checks=1' : ''}`)).json();
+    if (signal.aborted) return;
+    const days = new Map();
+    for (const l of all) days.set(onDay(l.at), [...(days.get(onDay(l.at)) ?? []), l]);
+    const row = (l) => h('li', { class: `did-${l.kind}` }, h('time', { datetime: new Date(l.at).toISOString() }, clock(l.at)), h('p', {}, l.case_id ? h('b', {}, l.company ?? SAYS.visitor(l.case_id)) : null, ' ', logWords(l)));
+    const other = button(onlyChecks ? BUTTONS.everything : BUTTONS.onlyChecks, async () => { await log(!onlyChecks); document.querySelector('.did .plain')?.focus(); });
+    show('log', h('section', { class: 'did' }, h('h1', {}, HEADS.log), h('p', {}, SAYS.log), other,
+      all.length ? [...days].flatMap(([on, some]) => [h('h2', {}, on), h('ol', {}, some.map(row))]) : h('p', {}, SAYS.noLog)), h('div', { class: 'acts' }, toPile(), toMat()));
+    screen.focus({ preventScroll: true });
+  } catch (e) {
+    if (!signal.aborted) failed(plainWords(e), button(BUTTONS.again, () => route(), 'main'));
+  }
+}
+
 // Finding the way
 
 async function open(id, { justNow = false, landed = false, tell, after } = {}) {
@@ -506,8 +546,17 @@ function route() {
   if (id) open(Number(id));
   else if (location.hash === '#pile') pile();
   else if (location.hash === '#ask') question();
+  else if (location.hash === '#log') log();
+  else if (location.hash === '#own') ownLetter(forOwn());
+  else if (location.hash === '#papers') hisPapers(forOwn());
   else mat();
+  lookWhatIsHeld();
 }
+const forOwn = () => ({ show, failed, plainWords, toMat, signal: here.signal, again: route });
+startHolding(() => here.abort(), route, () => {
+  history.replaceState(null, '', '#removed');
+  show('removed', h('section', { class: 'note' }, h('h1', { role: 'status' }, SAYS.removed), h('div', { class: 'acts' }, toMat())));
+});
 
 addEventListener('hashchange', route);
 route();

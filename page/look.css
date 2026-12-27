@@ -93,7 +93,7 @@ summary { min-height: 3rem; display: flex; align-items: center; cursor: pointer;
 .typed { font-family: var(--type); font-size: 1.1rem; line-height: 1.45; }
 
 /* The dig */
-[data-screen=dig] main, [data-screen=side] main, [data-screen=reply] main, [data-screen=sent] main, [data-screen=ending] main, [data-screen=pile] main, [data-screen=ask] main, [data-screen=failed] main { padding: .9rem 1rem 2.5rem; width: 100%; max-width: 78rem; margin: 0 auto; }
+[data-screen=dig] main, [data-screen=side] main, [data-screen=reply] main, [data-screen=sent] main, [data-screen=ending] main, [data-screen=pile] main, [data-screen=ask] main, [data-screen=own] main, [data-screen=papers] main, [data-screen=log] main, [data-screen=removed] main, [data-screen=failed] main { padding: .9rem 1rem 2.5rem; width: 100%; max-width: 78rem; margin: 0 auto; }
 .pair { position: relative; display: grid; gap: 1.3rem; align-items: start; }
 .slot { display: grid; gap: 1.3rem; min-width: 0; }
 .beside, .checks, .matched, .pile, .note { background: var(--paper); padding: 1rem 1.1rem 1.1rem; box-shadow: 0 1px 1px #0004, 0 9px 22px #0004; }
@@ -232,9 +232,30 @@ textarea.typed { width: 100%; padding: .7rem; border: 2px solid var(--soft); bac
 .small { font-size: .92rem; color: var(--soft); margin-top: .9rem; }
 .examples { margin-top: .5rem; display: flex; flex-wrap: wrap; gap: 0 1.2rem; }
 .examples .link { text-align: left; }
-[data-screen=ask] .tell, [data-screen=ask] main > .acts .link { color: var(--paper); }
-[data-screen=ask] .tell { scroll-margin-top: 1rem; font-size: 1.15rem; }
+[data-screen=ask] .tell, [data-screen=own] .tell, [data-screen=papers] .tell, [data-screen=ask] main > .acts .link, [data-screen=own] main > .acts .link, [data-screen=papers] main > .acts .link, [data-screen=log] main > .acts .link { color: var(--paper); }
+[data-screen=ask] .tell, [data-screen=own] .tell, [data-screen=papers] .tell { scroll-margin-top: 1rem; font-size: 1.15rem; }
 .answers { display: grid; gap: 1.3rem; margin-bottom: 1.4rem; align-items: start; }
+
+/* Her own letter and his papers */
+.question p:not(.small) + p { margin-top: .5rem; }
+.question > .link { margin-top: .5rem; }
+.chosen { font: 700 1.1rem/1.4 var(--type); margin-top: 1rem; overflow-wrap: anywhere; }
+.count { font: 700 1.2rem/1.35 var(--slab); }
+.names h2 { font: 700 1.05rem/1.3 var(--slab); margin-top: 1rem; }
+.names li { font-family: var(--type); overflow-wrap: anywhere; }
+.wide { display: none; }
+.holding { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; margin: .5rem 0 0; padding: .1rem 1rem; background: var(--paper); font-size: .92rem; box-shadow: 0 2px 5px #0004; }
+.holding .link { font-weight: 700; }
+
+/* Everything it did, like a till roll */
+.did { background: var(--paper); max-width: 44rem; padding: 1.1rem 1.1rem 1.6rem; box-shadow: 0 1px 1px #0004, 0 9px 22px #0004; margin-bottom: 1.2rem; }
+.did h1 { font: 700 clamp(1.8rem, 7vw, 2.4rem)/1.1 var(--slab); margin-bottom: .4rem; }
+.did .plain { margin: .9rem 0 .4rem; }
+.did h2 { font: 700 1.2rem/1.3 var(--slab); margin: 1.2rem 0 .3rem; }
+.did li { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); gap: .6rem; padding: .4rem 0; border-top: 1px solid #d9d0b8; font-family: var(--type); overflow-wrap: anywhere; }
+.did b { display: block; font: 700 .95rem/1.3 var(--slab); }
+.did time { color: var(--soft); }
+.did-wake p, .did-verdict p { font-weight: 700; }
 
 .note h1 { font: 700 1.6rem/1.25 var(--slab); margin-bottom: 1.2rem; }
 .asleep { position: fixed; left: 50%; bottom: 1.4rem; translate: -50%; z-index: 9; background: var(--paper); padding: .8rem 1.2rem; font: 700 1.1rem/1.3 var(--slab); box-shadow: 0 2px 3px #0005, 0 12px 26px #0006; width: max-content; max-width: 92vw; }
@@ -273,7 +294,10 @@ textarea.typed { width: 100%; padding: .7rem; border: 2px solid var(--soft); bac
   .inbox { margin-top: 0; }
   [data-screen=ending] main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 3rem; align-items: start; padding: 2.4rem 2.2rem 3rem; }
   [data-screen=pile] main { padding: 2.2rem 2.2rem 3rem; }
-  [data-screen=ask] main { padding: 2.2rem 2.2rem 3rem; }
+  [data-screen=ask] main, [data-screen=own] main, [data-screen=papers] main, [data-screen=log] main { padding: 2.2rem 2.2rem 3rem; }
+  .wide { display: revert; }
+  .plain.wide { display: inline-flex; }
+  .holding { padding-inline: 2.2rem; }
   .answers { grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 2rem; }
   .stack { max-width: none; display: flex; flex-wrap: wrap; gap: 1.4rem 0; }
   .stack li { width: 21rem; min-height: 14rem; margin: 0 -.3rem 0 0; display: flex; flex-direction: column; transform: rotate(-1.6deg); }

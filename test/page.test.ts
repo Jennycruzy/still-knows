@@ -159,7 +159,7 @@ test('when the voice is paused she types her question', { skip }, async () => {
 
 test('button-words: each screen has its buttons, word for word', { skip }, async () => {
   const { page, done } = await visit();
-  assert.deepEqual(await buttons(page), ['A letter came', 'or try another letter']);
+  assert.deepEqual(await buttons(page), ['A letter came', 'or try another letter', 'Photograph my own letter']);
   house!.setPace(400);
   await page.click('text=A letter came');
   await page.waitForSelector('.beside');

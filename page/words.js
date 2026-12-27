@@ -45,6 +45,21 @@ export const BUTTONS = {
   aloud: 'Ask out loud',
   spoken: "That's my question",
   look: 'Look in his papers',
+  own: 'Photograph my own letter',
+  choose: 'Choose the photo',
+  other: 'Choose another photo',
+  readIt: 'Read this letter',
+  photoAgain: 'Photograph it again',
+  papers: 'Bring in his papers',
+  more: 'Bring in more of his papers',
+  folder: 'Add a folder',
+  zip: 'Add a zip',
+  files: 'Add some files',
+  remove: 'Remove my files now',
+  lookAgain: 'Look again',
+  log: 'See everything I did',
+  onlyChecks: 'Show checks only',
+  everything: 'Show everything',
 };
 
 export const STAMPS = { not_owed: 'NOT OWED', owed: 'OWED', cant_tell: "CAN'T TELL" };
@@ -78,6 +93,7 @@ export const SAYS = {
   notCovered: "I couldn't black that out just now. The page is as it was.",
   sent: ['Sent.', "If nobody answers, I'll wake up and write again. I'll ask you first."],
   late: ['Not sent yet.', "The post is slow today. I'll try again by myself. You don't need to say yes twice."],
+  kept: ['Kept here.', 'Nothing was mailed, because your letters stay with this visit. On a copy of your own it goes out, and if nobody answers I write again. I ask you first.'],
   unsure: ['I am not sure this went.', "I'm looking in the inbox. I won't send it twice."],
   askAgain: "I'm not sure this went. Look at the inbox, then say yes again.",
   toPost: 'Sign it, put the copy behind it, and post it to the address on their letter.',
@@ -115,9 +131,42 @@ export const SAYS = {
   closest: 'These papers come closest. Read them before you rely on them.',
   nothingFound: 'I found nothing about that in his papers. Try other words.',
   came: (on) => `Came ${on}`,
+  own: 'Take a photo of the letter, or choose one you have. The whole page, flat, in good light.',
+  drop: 'You can also drop the file here.',
+  before: 'Your files are read by a model service, kept for this visit only, and then deleted.',
+  please: "Please don't add papers with private numbers to this public page.",
+  papersFirst: "I can only show that something is not owed from his own papers. If you have some, bring them in first.",
+  haveMine: (n) => `I have ${papers(n)} from you to look in.`,
+  sending: 'Sending your letter.',
+  reading: 'Reading your letter. This can take a minute.',
+  letterTooBig: (mb) => `That file is over ${mb} MB. A smaller photo will do.`,
+  visitLimit: "That's the limit for one visit. Remove your files to start again.",
+  unopenable: "I can't open files just now. Nothing was kept. Try again in a while.",
+  empty: 'No papers yet. It still works. Every letter you keep becomes memory.',
+  proof: 'To show something is not owed, add the proof, and any dated paper with his name on it from after the months they are charging for.',
+  mine: (n) => `${papers(n)} from you.`.replace(/^./, (c) => c.toUpperCase()),
+  walters: (n) => `Walter's ${n} papers are kept apart from yours. Your letters are never looked up in his.`,
+  limits: (files, mb) => `Up to ${files} files for one visit, ${mb} MB each.`,
+  opening: (n) => `Opening them. ${papers(n)} still to go.`,
+  adding: (n, all) => `Adding ${n} of ${all}.`,
+  added: (n) => (n ? `${papers(n)} added.`.replace(/^./, (c) => c.toUpperCase()) : 'Nothing new to add.'),
+  locked: "Locked. We don't break passwords.",
+  unopened: 'These would not open.',
+  refused: 'No room for these. Nothing of them was kept.',
+  zipRefused: { 'too many files': 'That zip has too many files in it, so I left it alone.', 'too big when unpacked': 'That zip is too big, so I left it alone.', 'a zip inside a zip': 'There is a zip inside that zip, so I left it alone.' },
+  noRoom: 'There is no room left for this one. Remove your files to start again.',
+  zipDamaged: "I couldn't open that zip. Nothing from it was kept.",
+  holding: 'Kept for this visit only.',
+  removed: 'All gone. Your files, your letters and what I wrote about them are deleted.',
+  notRemoved: "I couldn't remove them just now. Try again.",
+  keptHere: 'Your letters stay with this visit, so I keep this reply here and mail nothing. On a copy of your own it goes to this address.',
+  newPapers: 'You brought in more papers after I looked at this letter.',
+  log: 'Every time I woke, every paper I opened, every check and every letter that went out. Newest first.',
+  noLog: 'Nothing here yet.',
+  visitor: (id) => `Visitor letter ${id}`,
 };
 
-export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'Now you be the company', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'Every time they wrote', read: 'Read the words', ask: 'Ask his papers' };
+export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'Now you be the company', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'Every time they wrote', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: "Dad's papers", log: 'Everything I did' };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const day = (iso) => (iso ? `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : '');
@@ -141,3 +190,17 @@ export const WHERE = {
   to_print: 'Printed. It still has to be posted.', approved_not_sent: 'Not sent yet.', waiting: 'Sent. Waiting for an answer.',
   chase_ready: 'I wrote again. It waits for your yes.', needs_you: 'This one needs you.', closed: 'Done, and put away.',
 };
+
+// The checks by name, for the list of everything it did.
+const CHECKS = {
+  letter_read: 'The letter could be read', proof_exists: 'The paper is there, unchanged', quote_real: 'The words are really in it', same_account: 'It is the same account',
+  dates_fit: 'The dates fit', no_doubt: 'A second reader found no doubt', right_source: 'It came from the right side', bill_fits: 'It is like his usual bill', papers_reach: 'His papers go far enough',
+};
+export function logWords({ kind, text }) {
+  const words = text.replace(/^Visitor letter \d+: /, '');
+  const [, check, how] = /^(\w+) (passed|failed)/.exec(words) ?? [];
+  if (kind === 'check' && check) return `${CHECKS[check] ?? check}: ${how === 'passed' ? 'yes' : 'no'}`;
+  const [, answer] = /^(not_owed|owed|cant_tell)\b/.exec(words) ?? [];
+  if (kind === 'verdict') return `Answer: ${(answer ? STAMPS[answer] : words).toLowerCase()}`;
+  return words.replace(/^./, (c) => c.toUpperCase());
+}
