@@ -69,10 +69,12 @@ export const SAYS = {
   unread: "I couldn't read this one. Nothing was sent.",
   notDone: 'I could not finish. Nothing was sent. Try again.',
   stopped: 'Stopped. Nothing was decided and nothing was sent.',
+  restingNow: "I've done all I can for today, so I can't read a new letter until tomorrow.",
   resting: "I've done all I can for today. I'm resting until tomorrow. Nothing was sent.",
   gone: "That letter isn't here any more. Letters on this page are cleared away after an hour.",
   busy: 'A lot of letters came from your address this hour. Please try again in a while.',
   recorded: 'Recorded run, not live',
+  sample: 'Walter is our sample family.',
   check: 'Worth checking:',
   letter: 'The letter says…',
   hisPaper: 'His paper says…',
@@ -94,6 +96,7 @@ export const SAYS = {
   sent: ['Sent.', "If nobody answers, I'll wake up and write again. I'll ask you first."],
   late: ['Not sent yet.', "The post is slow today. I'll try again by myself. You don't need to say yes twice."],
   kept: ['Kept here.', 'Nothing was mailed, because your letters stay with this visit. On a copy of your own it goes out, and if nobody answers I write again. I ask you first.'],
+  posted: ['Sent.', 'On a copy of your own I wake up if nobody answers, and write again. I ask you first.'],
   unsure: ['I am not sure this went.', "I'm looking in the inbox. I won't send it twice."],
   askAgain: "I'm not sure this went. Look at the inbox, then say yes again.",
   toPost: 'Sign it, put the copy behind it, and post it to the address on their letter.',
@@ -147,7 +150,7 @@ export const SAYS = {
   mine: (n) => `${papers(n)} from you.`.replace(/^./, (c) => c.toUpperCase()),
   walters: (n) => `Walter's ${n} papers are kept apart from yours. Your letters are never looked up in his.`,
   limits: (files, mb) => `Up to ${files} files for one visit, ${mb} MB each.`,
-  opening: (n) => `Opening them. ${papers(n)} still to go.`,
+  opening: (n) => `Opening them. Still to go: ${papers(n)}.`,
   adding: (n, all) => `Adding ${n} of ${all}.`,
   added: (n) => (n ? `${papers(n)} added.`.replace(/^./, (c) => c.toUpperCase()) : 'Nothing new to add.'),
   locked: "Locked. We don't break passwords.",
@@ -174,10 +177,12 @@ export const day = (iso) => (iso ? `${Number(iso.slice(8, 10))} ${MONTHS[Number(
 const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const papers = (n) => `${NUMBERS[n] ?? n} ${n === 1 ? 'paper' : 'papers'}`;
 
+export const ranOn = (at) => `${SAYS.recorded}. This ran on ${day(new Date(at).toISOString())}.`;
+
 // One plain line for each real step.
 export const step = {
   queued: ({ place }) => (place === 1 ? 'One letter is ahead of this one.' : `${NUMBERS[place] ?? place} letters are ahead of this one.`.replace(/^./, (c) => c.toUpperCase())),
-  recorded: ({ run_at }) => `${SAYS.recorded}. This ran on ${day(new Date(run_at).toISOString())}.`,
+  recorded: ({ run_at }) => ranOn(run_at),
   letter_read: ({ creditor, amount, account }) => `Read the letter.${amount ? ` It asks for $${amount}` : ''}${amount && creditor ? ` for ${creditor}` : ''}${amount && account ? `, account ${account}` : ''}${amount ? '.' : ''}`,
   search: ({ words, hits }) => `${words ? `Looked for “${words}”.` : 'Looked for papers like this letter.'} Found ${papers(hits)}.`,
   paper_opened: ({ name, doc_date }) => `Opened ${name}${doc_date ? `, ${day(doc_date)}` : ''}.`,

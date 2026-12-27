@@ -14,7 +14,7 @@ import { startCompany } from '../src/home/play_company.ts';
 import { serve } from '../src/home/routes.ts';
 import { startPost } from '../src/home/send.ts';
 import { unzip, ZipRefused } from '../src/reader/zip.ts';
-import { emptyHanded, letterText, localMail, plainBlackOut, sampleModel, takesWords, wholeHouse } from './desk.ts';
+import { emptyHanded, judgedLetter, letterText, localMail, plainBlackOut, sampleModel, takesWords, wholeHouse } from './desk.ts';
 import { makeZip } from './make.ts';
 
 // Her own letter and his own papers, on the real page in a real browser.
@@ -194,6 +194,41 @@ test('everything it did is there to read, checks alone too, with nothing private
   await page.waitForSelector('text=Show everything');
   assert.equal(await page.locator('.did li:not(.did-check)').count(), 0);
   assert.equal(await over(page), 0);
+  assert.deepEqual(errors, []);
+  await done();
+});
+
+test('a printed letter is the reply on white and his page behind it, and nothing else', { skip }, async () => {
+  const { page, errors, done } = await visit();
+  const { db } = house!;
+  const mine = (db.prepare('SELECT id FROM archives WHERE id != ? ORDER BY rowid DESC').get(FAMILY) as { id: string }).id;
+  const proof = (db.prepare("SELECT id FROM papers WHERE name = 'cancel pinefield.doc' AND visit_id = ?").get(FAMILY) as { id: number }).id;
+  const { case_id } = judgedLetter(db, mine, null, [{ paper_id: proof, page: 1 }]);
+  const photo = await page.screenshot();
+  await page.route('**/api/replies/*/picture*', (route: any) => route.fulfill({ contentType: 'image/png', body: photo }));
+  await page.goto(`${url}#letter/${case_id}/reply`);
+  await page.waitForSelector('main button:has-text("Print it")');
+  await page.evaluate(() => { document.querySelector<HTMLElement>('#holding')!.hidden = false; });
+  await page.evaluate(() => (document.querySelector('.behind') as HTMLImageElement).decode());
+  await page.emulateMedia({ media: 'print' });
+  for (const gone of ['#holding', '.top', 'main button', '.clipped .proof', '.to']) assert.equal(await page.locator(`${gone} >> visible=true`).count(), 0, gone);
+  assert.ok(await page.isVisible('.reply'));
+  const seen = await page.evaluate(() => {
+    const box = document.querySelector('.behind')!.getBoundingClientRect();
+    return { wide: box.width, high: box.height, moving: document.getAnimations().length, colours: [document.documentElement, document.body, document.querySelector('main')!].map((e) => getComputedStyle(e).backgroundColor) };
+  });
+  const paper = (await page.pdf({ format: 'A4', printBackground: true })).toString('latin1');
+  assert.equal(paper.match(/\/Type \/Page\b/g)?.length, 2);
+  assert.ok(seen.wide > 100 && seen.high > 100, JSON.stringify(seen));
+  assert.equal(seen.moving, 0);
+  assert.deepEqual(new Set(seen.colours), new Set(['rgba(0, 0, 0, 0)']));
+  await page.emulateMedia({ media: 'screen' });
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.click('main button:has-text("Print it")');
+  db.prepare('UPDATE cases SET archive_id = visit_id WHERE id = ?').run(case_id);
+  await page.click('main button:has-text("I posted it")');
+  await page.waitForSelector('[data-screen=sent] h1');
+  assert.match(await page.innerText('main'), /On a copy of your own I wake up if nobody answers/);
   assert.deepEqual(errors, []);
   await done();
 });

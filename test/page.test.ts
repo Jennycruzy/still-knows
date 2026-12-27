@@ -211,6 +211,14 @@ test("five-states: empty, working, failed, can't tell and asleep", { skip }, asy
   await tired.page.waitForSelector('.steps .recorded');
   assert.match(await tired.page.innerText('.steps .recorded'), /^Recorded run, not live/);
   await tired.page.waitForSelector('.stamp');
+  const magnet = () => tired.page.innerText('#sample');
+  assert.match(await magnet(), /^Walter is our sample family\. Recorded run, not live\. This ran on /);
+  await tired.page.click('text=See the reply');
+  await tired.page.waitForSelector('[data-screen=reply] main');
+  assert.match(await magnet(), /Recorded run, not live/);
+  await tired.page.goto(`${tired.page.url().split('#')[0]}#own`);
+  await tired.page.waitForSelector("text=I can't read a new letter until tomorrow");
+  assert.match(await magnet(), /are live\.$/);
   await tired.page.click('text=Still Knows');
   await tired.page.click('text=or try another letter');
   await tired.page.click('.letter-pick:has-text("Tarnbeck")');

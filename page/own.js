@@ -69,6 +69,8 @@ export async function ownLetter({ show, failed, plainWords, signal, toMat }) {
   have().then((has) => {
     if (signal.aborted) return;
     about.hidden = false;
+    if (has.resting) tell.textContent = SAYS.restingNow;
+    if (has.resting && read) read.disabled = true;
     about.textContent = has.ready ? SAYS.haveMine(has.ready) : SAYS.papersFirst;
     if (has.ready) slip.lastChild.textContent = BUTTONS.more;
   }, () => {});

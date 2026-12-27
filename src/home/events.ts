@@ -20,6 +20,7 @@ export function stepsSince(db: Db, case_id: number, seq: number): Step[] {
 
 // Trying again starts a clean list, so the page only ever sees the steps of the latest try.
 export const startSteps = (db: Db, case_id: number) => logLine(db, { case_id, kind: 'dig', text: '', public: false });
+export const recordedAt = (db: Db, case_id: number) => (db.prepare("SELECT json_extract(text, '$.run_at') AS at FROM log WHERE case_id = ? AND id > ? AND kind = 'recorded'").get(case_id, latestTry(db, case_id)) as { at: number } | undefined)?.at ?? null;
 export const latestTry = (db: Db, case_id: number) => (db.prepare("SELECT ifnull(max(id), 0) AS id FROM log WHERE case_id = ? AND kind = 'dig'").get(case_id) as { id: number }).id;
 
 // "PF-20417" is written down as "…17" wherever anyone may read it.

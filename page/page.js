@@ -1,7 +1,7 @@
 import { ask as call, follow, Refused } from './live.js';
 import { choose, hisPapers, lookWhatIsHeld, ownLetter, startHolding } from './own.js';
 import { button, coverLines, h, pencil, sheet } from './sheet.js';
-import { BUTTONS, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, logWords, step } from './words.js';
+import { BUTTONS, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, logWords, ranOn, step } from './words.js';
 
 const screen = document.getElementById('screen');
 const said = document.getElementById('said');
@@ -26,6 +26,11 @@ function failed(words, ...buttons) {
   show('failed', h('section', { class: 'note' }, h('h1', {}, words), h('div', { class: 'acts' }, buttons, h('a', { class: 'link', href: '#' }, BUTTONS.mat))));
   screen.focus();
 }
+
+// A letter played back from an earlier run says so on the magnet, on every screen it has.
+const magnet = document.getElementById('sample');
+const live = magnet.textContent;
+const onMagnet = (at) => { magnet.textContent = at ? `${SAYS.sample} ${ranOn(at)}` : live; };
 
 // The mat
 
@@ -162,7 +167,10 @@ async function dig(id, card, signal) {
       add(checkLine(data));
       await wait(350);
     });
-    else if (step[event]) inTurn(() => add(h('li', { class: event }, step[event](data))));
+    else if (step[event]) inTurn(() => {
+      if (event === 'recorded') onMagnet(data.run_at);
+      add(h('li', { class: event }, step[event](data)));
+    });
   });
   await line;
   if (signal.aborted) return;
@@ -372,7 +380,7 @@ async function listen(id, card, signal, tell) {
 }
 
 function sent(id, card, justNow, signal) {
-  const [head, words] = SAYS[card.late ?? (card.kept && card.reply.how === 'mail' ? 'kept' : 'sent')];
+  const [head, words] = SAYS[card.late ?? (!card.kept ? 'sent' : card.reply.how === 'mail' ? 'kept' : 'posted')];
   const envelope = h('div', { class: 'post-out', 'aria-hidden': 'true' }, h('div', { class: 'folded' }), h('div', { class: 'env' }, h('p', {}, card.reply.how === 'print' ? card.letter.sender : card.reply.send_to.split(/(?<=@)/).flatMap((part) => [part, h('wbr')])), h('div', { class: 'post' })));
   show('sent',
     h('div', { class: 'gone' }, envelope, h('h1', { role: 'status' }, head), h('p', { class: 'line' }, words), playing(id, card), h('div', { class: 'acts' }, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back), toPile(), toLog(), toMat())),
@@ -522,6 +530,7 @@ async function open(id, { justNow = false, landed = false, tell, after } = {}) {
   try {
     const card = await (await ask('GET', `/api/cases/${id}`)).json();
     if (signal.aborted) return;
+    onMagnet(card.recorded);
     const wentOut = card.inbox.length || card.messages.length || card.reply?.posted_at;
     if (!card.answer || card.state === 'digging' || (card.mine && card.to_read && !justNow)) await dig(id, card, signal);
     else if (wantsReply && card.reply && (card.state === 'waiting' || ['late', 'unsure'].includes(card.late))) sent(id, card, justNow, signal);
@@ -542,6 +551,7 @@ function route() {
   here.abort();
   here = new AbortController();
   said.textContent = '';
+  onMagnet(null);
   const id = /^#letter\/(\d{1,12})(?:\/reply)?$/.exec(location.hash)?.[1];
   if (id) open(Number(id));
   else if (location.hash === '#pile') pile();

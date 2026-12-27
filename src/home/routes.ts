@@ -7,6 +7,7 @@ import { getCase, listCases, moveCase, seeCase, WrongState, type CaseRow } from 
 import { FAMILY, logLine, type Db } from './db.ts';
 import { runDay, type Day } from './daily.ts';
 import type { Digs } from './digs.ts';
+import { recordedAt } from './events.ts';
 import { daySaid } from './facts.ts';
 import { attachedPicture, handSample, keepCovered, keepFile, pictureOf, SAMPLES, shaOf, soundOf, type NewFile, type SampleId } from './intake.ts';
 import { canLookAgain, joinCases, lookAgain, mightBelong, openLetter, toRead } from './repeats.ts';
@@ -78,7 +79,7 @@ async function oneCase({ home, visit, res, id }: Call) {
   const row = seeCase(home.db, id, visit.id);
   if (!row) throw new Refused(404);
   const view = caseView(home.db, row);
-  json(res, 200, { ...caseCard(row), mine: row.visit_id === visit.id, kept: row.archive_id !== FAMILY, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read: toRead(home.db, row), might_belong: mightBelong(home.db, row), look_again: canLookAgain(home.db, row), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
+  json(res, 200, { ...caseCard(row), mine: row.visit_id === visit.id, kept: row.archive_id !== FAMILY, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read: toRead(home.db, row), might_belong: mightBelong(home.db, row), look_again: canLookAgain(home.db, row), recorded: recordedAt(home.db, row.id), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
 }
 
 // A file comes as its bytes, with its name beside them. The name is only shown to her, and nothing here looks inside.
@@ -408,6 +409,7 @@ function papers({ home, visit, res }: Call) {
     waiting: now.n,
     letters: visit.id === FAMILY ? 0 : letters.n,
     removable: !home.seat,
+    resting: !home.digs.canStart(null),
   });
 }
 
