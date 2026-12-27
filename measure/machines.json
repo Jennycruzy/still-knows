@@ -23,6 +23,11 @@
   "mark_left_on_disk_after_a_warm_stop": true
  },
  "home": {
+  "mail_arriving_while_asleep_to_read_seconds": [
+   5,
+   7
+  ],
+  "same_mail_asked_for_twice": "one mail came",
   "first_byte_awake_seconds": [
    0.1,
    0.33

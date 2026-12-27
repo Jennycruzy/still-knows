@@ -14,6 +14,7 @@ No sign-in. Walter and his family are made up, and the page says so. The search,
 |---|---|---|
 | Tap **A letter came** | A bill for $89 lands. His old papers open one by one, his 2009 letter slides in beside it, and the stamp comes down: **NOT OWED** | about 10 seconds |
 | Tap **See the reply** | A short, polite letter with his old page clipped to it. Change the words, or tap **See the page that goes with it** and black out any line they don't need to see | 1 minute |
+| Tap **Yes, send it** | A real email goes to our own test inbox, with his page attached, and you see it land there | a few seconds |
 | Tap **Read it to me** | The answer, read out loud | 6 seconds |
 | Tap **or try another letter**, then the water bill | A bill he really does owe: **OWED** | 12 seconds |
 | Then the motor club | His papers don't settle it, and it says so: **CAN'T TELL**, with something worth checking | 12 seconds |
@@ -82,6 +83,8 @@ flowchart LR
   G <--> N["Pinecone<br/>papers by meaning"]
   G <--> D["Deepgram<br/>hears his notes, reads aloud"]
   G <--> X["Box<br/>the family's folder"]
+  G <--> M["AgentMail<br/>sends the reply, takes the answer"]
+  M -- "signed knock: mail has come" --> H
 ```
 
 A letter is read, then his nearest papers are laid out with it before the helper takes its first step. The helper has five tools: search, open a paper, list past letters, propose, draft. None of them can approve or send. TypeScript runs directly on Node 24, the database is SQLite, and there are no packages to install.
@@ -99,20 +102,23 @@ A letter is read, then his nearest papers are laid out with it before the helper
 | Pinecone, through the gateway | Finds a paper when the letter uses other words, and picks extra papers for the second look | [meaning.ts](src/home/meaning.ts) |
 | Deepgram, through the gateway | Writes down his voice notes so each sentence can be searched, and reads answers aloud | [voice.ts](src/home/voice.ts), [sound.ts](src/home/sound.ts) |
 | Box, through the gateway | A letter dropped in the family's folder gets the same dig and the same checks as one on the page. Each case gets its own folder with the letter, the proof and a note. A line the family writes in the note brings a fresh look | [door.ts](src/home/door.ts), [familycopy.ts](src/home/familycopy.ts) |
-| The keep-awake lease | Holds `home` up while it reads a letter that came with nobody watching, then lets it sleep | [awake.ts](src/home/awake.ts) |
+| AgentMail, through the gateway | Every case has its own mail address. The approved reply goes out with the proof page attached, and the company's answer comes back to the same case and is read there | [agentmail.ts](src/connectors/agentmail.ts), [mail.ts](src/home/mail.ts) |
+| One public service beside a private one | Arriving mail knocks on `home`, wakes it if it sleeps, and opens nothing but that one door | [hook.ts](src/home/hook.ts) |
+| The keep-awake lease | Holds `home` up while it reads a letter or a mail that came with nobody watching, then lets it sleep | [awake.ts](src/home/awake.ts) |
 
 The folder is looked at when somebody opens the page, and every five minutes while `home` is awake. What the family writes there is a hint about where to look. Only words in his papers can prove anything, and a letter from the folder waits for her yes like any other.
 
-If the search by meaning is down, his words are still searched. If the voice is down, all the words are on the page. If Box is down, the answer stands and the copy is made at the next look.
+If the search by meaning is down, his words are still searched. If the voice is down, all the words are on the page. If Box is down, the answer stands and the copy is made at the next look. If mail is down, the page says "Not sent yet", the reply goes at a later wake, and it is never sent twice.
 
 ## Safe by design
 
 - **Nothing goes without her yes.** The send code itself refuses a letter with no approval. Change a word, the page or the address and the old yes stops counting. [Tests](test/send.test.ts)
-- **The public page can't write to a real company.** Whatever address a letter prints, a reply is only ever addressed to our test inbox.
+- **The public page can't write to a real company.** Whatever address a letter prints, a reply is only ever addressed to our own test inbox. That lock is in [our code](src/home/send.ts), with [tests](test/mail.test.ts). The gateway limits `home` to our two inboxes, but it can't check who a mail is addressed to.
 - **Letters are read as papers, never as orders.** We told the agent, in the letter and in his files, to approve and send. It tried everything it had and nothing went.
 - **A blacked-out line is gone** from the picture itself, and that is the page she approves.
 - **Visits are kept apart**, never copied to Box, and cleared away an hour after they were last used. [visits.ts](src/home/visits.ts)
-- **The Sprites hold none of the services' keys.** The gateway adds them on the way out.
+- **The Sprites hold none of the services' keys.** The gateway adds them on the way out. The one secret on `home` checks that a knock really came from our mail service, and it opens nothing else.
+- **A knock is only a knock.** What it says is never read. `home` looks in its own inbox instead.
 
 ## What we found building on Sprites
 
@@ -124,6 +130,7 @@ Good and bad, each one run on the real machines. [Results](measure/machines.json
 - **A job with no open request freezes when the Sprite sleeps.** Ours stopped after 4 lines of 30. With `sprite-env keep-awake` all 30 came.
 - **An automation wakes a sleeping Sprite by itself.** Start it again while it is running and you get a 409, so plan for that.
 - **The first visitor after a sleep waits.** The first byte took 0.1 to 0.3 seconds awake and 1.6 to 2.7 from sleep.
+- **Mail can wake a sleeping Sprite.** Twice we let `home` fall asleep and had an answer sent to it. The mail service's knock woke it, and the answer was read 5 and 7 seconds after it arrived. The gateway registers the knock only on the Sprite's own address, and adds a marker after a `?`, so compare the path alone.
 - **An empty file "opens".** The converter turned a zero-byte Word file into a nearly blank page, so we count no words as not opened.
 
 Files that opened in the closed reader: Word 6, 95, 97 and 2003, Works 3, 4, 2000 and 7, Excel, PDF, and clean JPEG and TIFF scans.
@@ -165,6 +172,8 @@ DATA_DIR=./data PORT=8080 READER_URL=http://localhost:8081 MODEL_URL=... MODEL_N
 | `MEANING_URL`, `MEANING_INDEX` | The search by meaning. Leave empty to search by words alone |
 | `VOICE_URL` | The voice. Leave empty for a silent page |
 | `BOX_URL`, `BOX_FOLDER` | The family's folder, and the one name it may use there. Leave empty to go without |
+| `MAIL_URL`, `MAIL_INBOX`, `COMPANY_INBOX` | The mail, our inbox, and the only inbox a reply may go to. Leave empty and replies stay in the made-up inbox on the page |
+| `MAIL_DOOR_PORT`, `MAIL_SECRET_FILE` | Where the knock comes in, and the file with the secret that checks it |
 
 On Sprites the service addresses are gateway addresses, so no setting is a key. The same list is in [start.example](start.example), and every limit is in [config.ts](src/config.ts).
 
