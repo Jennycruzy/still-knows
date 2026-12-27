@@ -2,8 +2,8 @@
 export const config = {
   // the agent
   steps_per_letter: 25,
-  spend_per_letter: 0, // dollars; nothing is asked of a model until this is set
-  spend_per_day_public: 0,
+  spend_per_letter: 0.03, // dollars
+  spend_per_day_public: 0.25,
   sample_share_of_day: 0.5,
   seconds_per_letter: 180,
   model_seconds_per_call: 60,
