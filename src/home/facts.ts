@@ -53,22 +53,35 @@ export function datesIn(text: string): FoundDate[] {
 
 // The day a paper was written: a date standing alone near the top, then one in a short heading such as
 // "Statement, 1 July 2016", and last of all the latest day it speaks of.
-export function writtenOn(text: string): string | null {
-  const dates = datesIn(text);
+function dateOnTop(text: string, dates: FoundDate[]): FoundDate | undefined {
   let heading: FoundDate | undefined;
   let at = 0;
   for (const line of text.split('\n').slice(0, 14)) {
     const inLine = dates.find((d) => d.start >= at && d.end <= at + line.length);
     if (inLine) {
       const rest = (text.slice(at, inLine.start) + text.slice(inLine.end, at + line.length)).replace(/\b(date|dated|mon|tues?|wed(nes)?|thu(rs)?|fri|sat(ur)?|sun)(day)?\b/gi, '').replace(/\d\d:\d\d(:\d\d)?( ?[+-]\d{4})?|\b(GMT|UTC)\b/g, '');
-      if (!/[a-z0-9]/i.test(rest)) return inLine.unsure ? null : inLine.iso;
+      if (!/[a-z0-9]/i.test(rest)) return inLine;
       if (wordsIn(rest) <= 4 && !/\d|\b(by|due|to|until|before|after|for|from|on|ends?|period)\b/i.test(rest)) heading ??= inLine;
     }
     at += line.length + 1;
   }
-  if (heading && !heading.unsure) return heading.iso;
-  if (!dates.length || dates.some((d) => d.unsure)) return null;
-  return dates.map((d) => d.iso).sort().at(-1)!;
+  return heading;
+}
+
+const latest = (dates: FoundDate[]) => dates.map((d) => d.iso).sort().at(-1) ?? null;
+
+export function writtenOn(text: string): string | null {
+  const dates = datesIn(text);
+  const top = dateOnTop(text, dates);
+  if (top) return top.unsure ? null : top.iso;
+  return dates.some((d) => d.unsure) ? null : latest(dates);
+}
+
+// The day we may say a paper was written. The latest of several days it speaks of is good enough to
+// judge by, being the careful one, but it may be the day something ended, so we never say it.
+export function daySaid(day: string | null, text: string): string | null {
+  const dates = datesIn(text);
+  return day && !dateOnTop(text, dates) && new Set(dates.map((d) => d.iso)).size > 1 && day === latest(dates) ? null : day;
 }
 
 export type Period = [from: string, to: string];

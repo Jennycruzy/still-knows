@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SAMPLES } from '../fixtures/family.ts';
 import { FAMILY } from '../src/home/db.ts';
+import { daySaid, writtenOn } from '../src/home/facts.ts';
 import { whoFor } from '../src/home/people.ts';
 import { cancelledChase, cancelledReply, detailsReply, hashOf, replyProblem, type Facts } from '../src/home/replies.ts';
 
@@ -12,6 +13,16 @@ test('the fixed replies are the sample replies, word for word', () => {
   assert.equal(cancelledReply(A, { date: '2009-11-03', end: '2009-11-30', text: 'Please cancel my membership', by_him: true }), pinefield.reply);
   const c: Facts = { ...A, account: 'EM-5530', creditor: 'Evergreen Motor Club' };
   assert.equal(detailsReply(c, { date: '2011-03-14', end: null, text: 'membership', by_him: true }, true), evergreen.reply);
+});
+
+test('a reply never gives the day something ended as the day he wrote', () => {
+  const smudged = 'Harold Finch 9 Weir Lane, Millbrook 2 February 2015 Larkspur Leisure Centre Dear Sirs, Please cancel my membership from 28 February 2015.';
+  assert.equal(writtenOn(smudged), '2015-02-28');
+  assert.equal(daySaid('2015-02-28', smudged), null);
+  const clear = 'Harold Finch\n2 February 2015\nPlease cancel my membership from 28 February 2015.';
+  assert.equal(daySaid(writtenOn(clear), clear), '2015-02-02');
+  assert.equal(daySaid('2015-02-02', 'I wrote to them today, 2 February 2015, to cancel.'), '2015-02-02');
+  assert.match(cancelledReply(A, { date: daySaid('2015-02-28', smudged), end: '2015-02-28', text: smudged, by_him: true }), /cancelled this membership in writing, to end on 28 February 2015\./);
 });
 
 test('a reply never accuses, never owns the debt and never offers to pay', () => {

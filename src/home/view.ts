@@ -1,9 +1,9 @@
 import type { CaseRow } from './cases.ts';
 import { FAMILY, type Db } from './db.ts';
 import { stepsSince } from './events.ts';
-import { findQuote, moneyIn } from './facts.ts';
+import { daySaid, findQuote, moneyIn } from './facts.ts';
 import { subjectOf } from './replies.ts';
-import { pagesOf, type PaperRow, type Pointer } from './search.ts';
+import { pagesOf, textOf, type PaperRow, type Pointer } from './search.ts';
 
 // Everything one screen needs about a case, and where on each picture the pencil goes.
 
@@ -47,6 +47,7 @@ function underline(lines: Line[], ranges: Range[], photo: boolean): number[][] {
 }
 
 const about = (p: PaperRow) => ({ paper_id: p.id, name: p.name, folder: p.folder, date: p.doc_date, how: p.how, pages: p.pages, from_company: p.role === 'company_message' });
+const proofPaper = (db: Db, p: PaperRow) => ({ ...about(p), date: daySaid(p.doc_date, textOf(db, p.id)) });
 const paperRow = (db: Db, id: number) => db.prepare('SELECT * FROM papers WHERE id = ?').get(id) as PaperRow | undefined;
 
 const MONTH = '(?:January|February|March|April|May|June|July|August|September|October|November|December)';
@@ -77,7 +78,7 @@ function proofView(db: Db, paper_id: number | null, pointer: string | null, quot
   const at = (pointer ? JSON.parse(pointer) : {}) as Partial<Pointer>;
   const page = at.page ?? 1;
   const found = quote ? findQuote(pagesOf(db, paper.id).get(page) ?? '', quote, at.char_start, at.char_end) : null;
-  return { ...about(paper), page, says: quote, marks: found ? underline(linesOf(db, paper.id, page), [found], paper.how === 'ocr') : [] };
+  return { ...proofPaper(db, paper), page, says: quote, marks: found ? underline(linesOf(db, paper.id, page), [found], paper.how === 'ocr') : [] };
 }
 
 // What he said out loud, long ago. It is a clue she can hear for herself, never the proof.
@@ -129,7 +130,7 @@ export function caseView(db: Db, row: CaseRow) {
     proof: judged ? proofView(db, put.proof_paper_id, put.pointer, put.quote) : null,
     proof2: judged ? proofView(db, put.proof2_paper_id, put.pointer2, put.quote2) : null,
     heard: judged ? heard(db, put.clues) : [],
-    doubt_paper: doubted ? { ...about(doubted), page: 1, says: null, marks: [] } : null,
+    doubt_paper: doubted ? { ...proofPaper(db, doubted), page: 1, says: null, marks: [] } : null,
     reply: reply ? { ...reply, subject: subjectOf(row.account), attached_pages: JSON.parse(reply.attached_pages) } : null,
     late,
     inbox: gone.filter((g) => g.remote_id).map((g) => ({ id: g.message_id, reply_id: g.id, at: g.posted_at, subject: subjectOf(row.account), body: g.body, page: JSON.parse(g.attached_pages).length > 0 })),

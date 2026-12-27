@@ -7,6 +7,7 @@ import { getCase, listCases, moveCase, seeCase, WrongState, type CaseRow } from 
 import { FAMILY, logLine, type Db } from './db.ts';
 import { runDay, type Day } from './daily.ts';
 import type { Digs } from './digs.ts';
+import { daySaid } from './facts.ts';
 import { attachedPicture, handSample, keepCovered, keepFile, pictureOf, SAMPLES, shaOf, soundOf, type NewFile, type SampleId } from './intake.ts';
 import { canLookAgain, joinCases, lookAgain, mightBelong, openLetter, toRead } from './repeats.ts';
 import { PLAYS, type Company, type PlayId } from './play_company.ts';
@@ -334,7 +335,7 @@ function onePage({ home, visit, res, url, id, n }: Call) {
   const { name, folder, doc_date, how, pages } = paper;
   const text = pagesOf(home.db, id).get(n) ?? '';
   const lines = linesOf(home.db, id, n);
-  json(res, 200, { name, folder, date: doc_date, how, pages, page: n, text, lines: lines.map((l) => l.box), says: lines.map((l) => text.slice(l.start, l.end)), picture: existsSync(picture) });
+  json(res, 200, { name, folder, date: daySaid(doc_date, textOf(home.db, id)), how, pages, page: n, text, lines: lines.map((l) => l.box), says: lines.map((l) => text.slice(l.start, l.end)), picture: existsSync(picture) });
 }
 
 // An old voice note, from the start or from the moment a browser asks for.

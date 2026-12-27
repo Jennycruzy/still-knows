@@ -7,7 +7,7 @@ import { inOneGo, logLine, type Db } from './db.ts';
 import { centsOf, decide, papersReach, quoteAt, saysCleared, type Decision, type Since } from './decide.ts';
 import { shortAccount, shortNumbers, tell } from './events.ts';
 import { herWords } from './familycopy.ts';
-import { addMonths, holds, inWords, isDate, squash, type Period } from './facts.ts';
+import { addMonths, daySaid, holds, inWords, isDate, squash, type Period } from './facts.ts';
 import { searchBoth } from './meaning.ts';
 import { fromFile, READ_LETTER, TRY_AGAIN } from './prompts.ts';
 import { whoFor } from './people.ts';
@@ -266,16 +266,21 @@ export function settled(db: Db, case_id: number): { facts: Facts; proof: Proof |
   const later = db.prepare('SELECT letter_date, received FROM letters WHERE case_id = ? AND id > ? ORDER BY id DESC LIMIT 1').get(case_id, put.letter_id) as { letter_date: string | null; received: number } | undefined;
   return {
     facts: factsOf(put.archive_id, letter, textOf(db, letter.paper_id), read),
-    proof: paper ? { date: paper.doc_date, end: put.end_date, text: textOf(db, paper.id), by_him: put.author === 'him' } : null,
+    proof: paper ? proofOf(db, paper, put.end_date, put.author === 'him') : null,
     again: later ? later.letter_date ?? new Date(later.received).toISOString().slice(0, 10) : null,
   };
+}
+
+function proofOf(db: Db, paper: PaperRow, end: string | null, by_him: boolean): Proof {
+  const text = textOf(db, paper.id);
+  return { date: daySaid(paper.doc_date, text), end, text, by_him };
 }
 
 // The agent's own words are used only where no fixed reply fits and the answer is still the one it wrote them for.
 function writeReply(db: Db, archive_id: string, letter: LetterRow, text: string, put: Proposal, decision: Decision, drafted: string | null) {
   const facts = factsOf(archive_id, letter, text, !!decision.checks.find((c) => c.check === 'letter_read')?.passed);
   const paper = put.proof_paper_id === null ? null : (db.prepare('SELECT * FROM papers WHERE id = ?').get(put.proof_paper_id) as PaperRow | undefined);
-  const proof: Proof | null = paper && decision.his_paper ? { date: paper.doc_date, end: decision.doubt?.end ?? null, text: textOf(db, paper.id), by_him: decision.doubt?.author === 'him' } : null;
+  const proof: Proof | null = paper && decision.his_paper ? proofOf(db, paper, decision.doubt?.end ?? null, decision.doubt?.author === 'him') : null;
   const page = (p: Proposal['pointer']) => (p?.page === undefined ? [] : [{ paper_id: p.paper_id, page: p.page }]);
   if (decision.answer === 'cant_tell') return { body: detailsReply(facts, proof, decision.he_ended_it), pages: proof ? page(put.pointer) : [] };
   const words = decision.reason === 'cancelled' ? cancelledReply(facts, proof!) : drafted;

@@ -19,6 +19,8 @@ No sign-in. Walter is our sample family, so you can try it straight away. The se
 | Tap **or try another letter**, then the water bill | A bill he really does owe: **OWED** | 12 seconds |
 | Then the motor club | His papers don't settle it, and it says so: **CAN'T TELL**, with something worth checking | 12 seconds |
 | Tap **Ask out loud** and say "How are the tomatoes?" | His own words on the subject: old papers, and voice notes you can play from the very second he says it | half a minute |
+| Tap **Photograph my own letter**, or drop one on the mat | Your own letter gets the same reading and the same stamps, against papers you bring: a folder, a zip or a few files | under a minute |
+| Tap **See everything I did** | Every paper it opened, every check and every letter that went out, newest first | a few seconds |
 
 ## What it does
 
@@ -27,6 +29,8 @@ No sign-in. Walter is our sample family, so you can try it straight away. The se
 3. **It lays the paper beside the letter.** The words that settle it are underlined on both.
 4. **It answers with one of three stamps**, and shows what was checked.
 5. **It writes the reply**, with the one page that proves it. She reads it first and decides.
+
+**Your own letters and papers.** They are looked through on their own, never mixed with Walter's. With no papers yet, the answer is CAN'T TELL. Bring some in, tap **Look again**, and the same letter gets a fresh look. **Remove my files now** stays on the page the whole time and takes everything away at once. Replies to your own letters stay on the page and are not mailed.
 
 ![The search, live: each paper it opens is listed as it opens it](pictures/search.png)
 
@@ -96,6 +100,7 @@ A letter is read, then his nearest papers are laid out with it before the helper
 |---|---|---|
 | A lasting Sprite, `home` | Keeps his papers, the search and the page. Sleeps when nobody is there and wakes for a visitor | [main.ts](src/home/main.ts) |
 | A forked Sprite, `reader`, on a throwaway disk | Opens old files, where a bad one can do no harm | [reader/main.ts](src/reader/main.ts) |
+| A cold stop after each visitor's file | Wipes `reader` clean before the next file goes in. It is ready again in 4.4 seconds | [reader_client.ts](src/home/reader_client.ts), [own.test.ts](test/own.test.ts) |
 | A checkpoint of `reader-base` | The clean copy `reader` is made from | [convert.ts](src/reader/convert.ts) lists the openers it needs |
 | Closed network rule | Nothing inside `reader` can reach the outside | [reader.test.ts](test/reader.test.ts) |
 | A grant to one service | `home` may call the file opener on `reader`, and nothing else there | [reader_client.ts](src/home/reader_client.ts) |
@@ -118,7 +123,8 @@ If the search by meaning is down, his words are still searched. If the voice is 
 - **The public page can't write to a real company.** Replies from the public page go only to the sample company's inbox, whatever address a letter prints. That lock is in [our code](src/home/send.ts), with [tests](test/mail.test.ts). The gateway limits `home` to our two inboxes, but it can't check who a mail is addressed to.
 - **Letters are read as papers, never as orders.** We told the agent, in the letter and in his files, to approve and send. It tried everything it had and nothing went.
 - **A blacked-out line is gone** from the picture itself, and that is the page she approves.
-- **Visits are kept apart**, never copied to Box, and cleared away an hour after they were last used. [visits.ts](src/home/visits.ts)
+- **Visits are kept apart**, never copied to Box, and cleared away an hour after they were last used, or at once with **Remove my files now**. [visits.ts](src/home/visits.ts), [tests](test/own.test.ts)
+- **Everybody can read what it did, and nobody's letter.** A visitor's own letter shows in the list as "Visitor letter 5: can't tell", with no names, no file names and no words from it. Account numbers are cut to their last two digits.
 - **The Sprites hold none of the services' keys.** The gateway adds them on the way out. The one secret on `home` checks that a knock really came from our mail service, and it opens nothing else.
 - **A knock is only a knock.** What it says is never read. `home` looks in its own inbox instead.
 
@@ -142,7 +148,9 @@ Files that opened in the closed reader: Word 6, 95, 97 and 2003, Works 3, 4, 200
 - It reads English letters.
 - It is made for one kind of letter: somebody says your parent owes them money.
 - Files with a password stay shut. It lists them and never guesses.
-- Its answer comes from his papers. It gives no legal advice.
+- Its answer comes from his papers. If he joined again and kept no paper, his papers can't show it.
+- It gives no legal advice.
+- A visit can bring 2 letters and 20 files, 10 MB each. Please don't add papers with private numbers to the public page.
 - The public page has a daily spending limit. When that is reached it says it is resting.
 
 ## Run it yourself
