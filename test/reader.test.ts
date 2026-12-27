@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { openFile, redact, type Opened } from '../src/reader/convert.ts';
-import { LETTER, markLocked, office, pixel, scan, sound } from './make.ts';
+import { LETTER, markLocked, NARROW_SHEET, office, pixel, scan, sound } from './make.ts';
 
 const caps = { pages: 10, seconds: 90, soundSeconds: 120 };
 const tools = ['soffice', 'pdftotext', 'pdftoppm', 'tesseract', 'magick', 'ffmpeg'];
@@ -65,6 +65,12 @@ test('a table row stays on one line', { skip }, async () => {
   const xls = office('xls', 'MS Excel 97', 'Company,Account,Paid,For\nTarnbeck Water,3381-07,$44.00,January 2015\nTarnbeck Water,3381-07,$43.10,April 2015\n', 'csv');
   const r = await openFile(xls, 'water.xls', caps);
   assert.ok('pages' in r && r.pages[0].text.split('\n').includes('Tarnbeck Water 3381-07 $44.00 January 2015'), flat(r));
+});
+
+test('a narrow column loses no words, and an account number never becomes a date', { skip }, async () => {
+  const xls = office('xls', 'MS Excel 97', NARROW_SHEET, 'fods');
+  const r = await openFile(xls, 'water.xls', caps);
+  assert.ok('pages' in r && r.pages[0].text.split('\n').includes('July to September 2015 3381-07 3-07 $41.20 12 October 2015'), flat(r));
 });
 
 test('cutting the text at a pointer gives back the piece', { skip }, async () => {

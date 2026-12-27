@@ -27,7 +27,7 @@ function tool(job: Job, cmd: string, args: string[], seconds = 60): Promise<{ ou
     const child = spawn('prlimit', ['--fsize=300000000', '--as=6000000000', '--core=0', cmd, ...args], {
       cwd: job.dir,
       detached: true,
-      env: { PATH: process.env.PATH, HOME: job.dir, TMPDIR: job.dir, LANG: 'C.UTF-8', OMP_THREAD_LIMIT: '2' },
+      env: { PATH: process.env.PATH, HOME: job.dir, TMPDIR: job.dir, LANG: 'C.UTF-8', OMP_THREAD_LIMIT: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     const out: Buffer[] = [];
@@ -126,10 +126,30 @@ async function openText(job: Job, text: string, how: 'text' | 'salvaged'): Promi
   return finish(how, sheets.map((s) => s.page), pngs, Math.max(0, sheets.length - job.pageCap));
 }
 
+const office = (job: Job, args: string[]) => tool(job, 'soffice', [`-env:UserInstallation=file://${job.dir}/office`, '--headless', '--norestore', ...args]);
+
+// A narrow column hides the end of its words. Going through a plain table lets every column grow to fit,
+// and each cell is kept as the words it showed, so an account number can never turn into a date.
+async function widen(job: Job, file: string): Promise<string> {
+  await office(job, ['--convert-to', 'html:HTML (StarCalc)', '--outdir', join(job.dir, 'wide'), file]);
+  const path = join(job.dir, 'wide', 'paper.html');
+  const spans = (attributes: string) => (attributes.match(/\s(col|row)span="?\d+"?/gi) ?? []).join('');
+  const html = (await readFile(path, 'utf8'))
+    .replace(/<\/?(col|colgroup|img|link|a|font|b|i|u)\b[^>]*>/gi, '')
+    .replace(/<(tr|table)\b[^>]*>/gi, '<$1>')
+    .replace(/<(td|th)\b([^>]*)>([^<]*)/gi, (_, tag: string, rest: string, words: string) => {
+      const line = words.trim().replace(/\s+/g, '&nbsp;');
+      return `<${tag} width="${line.replace(/&#?\w+;/g, ' ').length * 10 + 20}" sdnum="1033;0;@"${spans(rest)}>${line}`;
+    });
+  await writeFile(path, html);
+  return path;
+}
+
 async function openOffice(job: Job, file: string, ext: string): Promise<Opened> {
   const sheet = ['xls', 'xlsx', 'ods', 'wks', 'wk1', 'wk3', 'wk4', 'dif', 'slk', 'dbf', 'wdb'].includes(ext);
   const target = sheet ? 'pdf:calc_pdf_Export:{"SinglePageSheets":{"type":"boolean","value":"true"}}' : 'pdf';
-  await tool(job, 'soffice', [`-env:UserInstallation=file://${job.dir}/office`, '--headless', '--norestore', '--convert-to', target, '--outdir', join(job.dir, 'out'), file]);
+  const from = sheet ? ['--infilter=HTML (StarCalc)', await widen(job, file)] : [file];
+  await office(job, ['--convert-to', target, '--outdir', join(job.dir, 'out'), ...from]);
   const made = await readdir(join(job.dir, 'out')).catch(() => []);
   if (!made.length) throw new ToolFailed('nothing came out');
   return openPdf(job, join(job.dir, 'out', made[0]), 'converted', sheet);

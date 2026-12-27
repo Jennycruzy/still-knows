@@ -89,3 +89,20 @@ export function markLocked(doc: Buffer): Buffer {
   }
   throw new Error('no Word block found');
 }
+
+// A spreadsheet whose columns are too narrow for what is in them, with a real money cell and a real date cell.
+export const NARROW_SHEET = `<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" office:version="1.2" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">
+<office:automatic-styles>
+<style:style style:name="thin" style:family="table-column"><style:table-column-properties style:column-width="0.3in"/></style:style>
+<number:number-style style:name="m"><number:text>$</number:text><number:number number:decimal-places="2" number:min-integer-digits="1"/></number:number-style>
+<number:date-style style:name="d"><number:day/><number:text> </number:text><number:month number:style="long" number:textual="true"/><number:text> </number:text><number:year number:style="long"/></number:date-style>
+<style:style style:name="money" style:family="table-cell" style:data-style-name="m"/><style:style style:name="day" style:family="table-cell" style:data-style-name="d"/>
+</office:automatic-styles>
+<office:body><office:spreadsheet><table:table table:name="Bills"><table:table-column table:style-name="thin" table:number-columns-repeated="5"/><table:table-row>
+<table:table-cell office:value-type="string"><text:p>July to September 2015</text:p></table:table-cell>
+<table:table-cell office:value-type="string"><text:p>3381-07</text:p></table:table-cell>
+<table:table-cell office:value-type="string"><text:p>3-07</text:p></table:table-cell>
+<table:table-cell table:style-name="money" office:value-type="float" office:value="41.2"/>
+<table:table-cell table:style-name="day" office:value-type="date" office:date-value="2015-10-12"/>
+</table:table-row></table:table></office:spreadsheet></office:body></office:document>`;
