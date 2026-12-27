@@ -30,6 +30,7 @@ export type Home = {
   unzip?: Unzip | null;
   cleared?: () => void; // tells the services that keep something for a visit that it is gone
   seat?: string; // whose pile this page is, when it is not each visitor's own
+  theirs?: boolean; // a family's own copy, where none of Walter's things are
 };
 
 const whoIs = (home: Home, req: IncomingMessage): Visit | null => (home.seat ? { id: home.seat } : findVisit(home.db, req));
@@ -192,6 +193,7 @@ async function letterCame(call: Call) {
   const name = nameOf(req);
   if (name) return ownLetter(call, name);
   const { sample } = await bodyOf(req);
+  if (home.theirs) throw new Refused(404);
   if (!SAMPLES.includes(sample as SampleId)) throw new Refused(400);
   const paper = handSample(home.db, home.dataDir, sample as SampleId, visit.id);
   if (!paper) throw new Refused(503, 'still reading his papers');
@@ -405,7 +407,7 @@ function papers({ home, visit, res }: Call) {
     mine: (count.get(visit.id, visit.id) as { n: number }).n,
     ready: ready.n,
     locked: locked.map((p) => p.name),
-    unopened: visit.id === FAMILY ? [] : unopened.map((p) => p.name),
+    unopened: visit.id === FAMILY && !home.theirs ? [] : unopened.map((p) => p.name),
     waiting: now.n,
     letters: visit.id === FAMILY ? 0 : letters.n,
     removable: !home.seat,
@@ -463,7 +465,13 @@ function sendPage(home: Home, req: IncomingMessage, res: ServerResponse, path: s
   if (!file || !size || !size.isFile()) throw new Refused(404);
   if (path === '/' && !whoIs(home, req) && !startVisit(home.db, req, res)) throw new Refused(429);
   if (path === '/') home.cameIn?.();
-  res.writeHead(200, { 'content-type': TYPES[name.split('.').at(-1)!] ?? 'application/octet-stream', 'content-length': size.size, 'cache-control': 'no-cache' });
+  const type = { 'content-type': TYPES[name.split('.').at(-1)!] ?? 'application/octet-stream', 'cache-control': 'no-cache' };
+  if (path === '/' && home.theirs) {
+    const page = Buffer.from(readFileSync(file, 'utf8').replace('<html ', '<html data-own '));
+    res.writeHead(200, { ...type, 'content-length': page.length });
+    return void res.end(page);
+  }
+  res.writeHead(200, { ...type, 'content-length': size.size });
   createReadStream(file).pipe(res);
 }
 

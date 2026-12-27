@@ -69,7 +69,8 @@ export function joinCases(db: Db, id: number, other: number, visitId: string): n
 
 // Papers she brought in after a letter of her own was looked into can change the answer. Nobody has written to anyone yet.
 export function canLookAgain(db: Db, row: CaseRow): boolean {
-  if (row.archive_id === FAMILY || row.state !== 'judged' || toRead(db, row) || wrote(db, row.id)) return false;
+  // A sample letter on the page is looked into among Walter's papers, and a visitor cannot add to those.
+  if ((row.archive_id === FAMILY && row.visit_id !== FAMILY) || row.state !== 'judged' || toRead(db, row) || wrote(db, row.id)) return false;
   const { looks } = db.prepare("SELECT count(*) AS looks FROM log WHERE case_id = ? AND kind = 'again'").get(row.id) as { looks: number };
   return looks < config.looks_again_per_letter && !!db.prepare("SELECT 1 FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND state = 'done' AND added > ?").get(row.archive_id, row.visit_id, row.opened);
 }

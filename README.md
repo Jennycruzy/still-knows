@@ -183,9 +183,34 @@ DATA_DIR=./data PORT=8080 READER_URL=http://localhost:8081 MODEL_URL=... MODEL_N
 | `BOX_URL`, `BOX_FOLDER` | The family's folder, and the one name it may use there. Leave empty to go without |
 | `MAIL_URL`, `MAIL_INBOX`, `COMPANY_INBOX` | The mail, our inbox, and the only inbox a reply may go to. Leave empty and replies stay in the inbox on the page |
 | `MAIL_DOOR_PORT`, `MAIL_SECRET_FILE` | Where the knock comes in, and the file with the secret that checks it |
+| `FAMILY_MODE` | Set it on a family's own copy and nowhere else. It unlocks real mail, so it is only ever read at the start |
+| `FAMILY_NAME`, `FAMILY_SIGN_OFF` | On that copy, whose letters they are and how a reply is signed |
 | `PAGE_OPEN_FILE` | While a file is there, the same door shows the page to anyone. Take the file away and only the knock is left |
 
 On Sprites the service addresses are gateway addresses, so no setting is a key. The same list is in [start.example](start.example), and every limit is in [config.ts](src/config.ts).
+
+## A copy for your own family
+
+It suits someone who already looks after a parent's post, has their old files, and is happy with a command line for an hour. You put it on your own Fly account, and the web address stays private: Fly turns away anyone who isn't signed in to your organization. The page itself has no other sign-in, so never make that address public.
+
+On your own copy:
+
+- It starts empty. Nothing of Walter's is there, and nothing is cleared away after a visit.
+- **Yes, send it** mails the company, at the address printed on its letter. If the letter has none, or you gave it no mail, you print the reply and post it.
+- When nobody answers in two weeks it writes again and waits for your yes.
+- A file can be 50 MB and a folder can be any size.
+
+The steps, with the `fly` command:
+
+1. Make the file opener. `fly sprites create reader-base`, install Node 24, LibreOffice, Tesseract, poppler, ImageMagick, ffmpeg, antiword and catdoc on it, and copy this repo there. Register a service called `open` on port 8081 that runs `node src/reader/main.ts`.
+2. Close it. Give `reader-base` a network policy with one rule, `{"rules": [{"domain": "*", "action": "deny"}]}`, and save a checkpoint.
+3. Fork it with `fly sprites fork reader-base --checkpoint v1 --name reader --ephemeral-disk`.
+4. Make home with `fly sprites create home` and copy this repo there. Let it use the opener: `fly sprites grants create home-to-reader --source home --target reader/open`.
+5. In the Fly dashboard, connect OpenRouter and allow `home` to use it. AgentMail, Deepgram, Pinecone and Box are optional.
+6. Register a service called `page` on `home`, port 8080, that runs `npm start` with the [settings](#settings), and with `FAMILY_MODE=1`, `FAMILY_NAME` and `FAMILY_SIGN_OFF`.
+7. For the morning look at the mail, add an automation that runs `node src/home/daily.ts` with the same settings.
+
+The page is written for a father: it says "Dad" and "his papers".
 
 ## Licence
 

@@ -120,6 +120,7 @@ export const SAYS = {
   noAnswer: ['Still no answer.', "I've written three times and nobody has answered. This one needs you now."],
   belong: (company, on) => `Might belong with an earlier letter${company ? ` from ${company}` : ''}, ${on}.`,
   noLetters: 'No letters yet.',
+  forYou: (n) => `${n === 1 ? 'One letter waits' : `${NUMBERS[n] ?? n} letters wait`} for you in the pile.`.replace(/^./, (c) => c.toUpperCase()),
   times: (n) => `They have written ${n} times.`,
   lasting: 'These came to Walter before today. You can open them and look.',
   question: 'Your question',
@@ -170,7 +171,32 @@ export const SAYS = {
   visitor: (id) => `Visitor letter ${id}`,
 };
 
+// On a family's own copy nothing is Walter's, nothing is cleared away and the replies really go.
+export const theirs = 'own' in document.documentElement.dataset;
+if (theirs) {
+  Object.assign(START, {
+    heading: 'What came in the post?',
+    line: "Photograph a letter that asks for money. I'll look in his papers and tell you if he owes it.",
+    button: 'Photograph a letter',
+  });
+  BUTTONS.own = START.button;
+  Object.assign(SAYS, {
+    onMagnet: "Your family's own copy. Nothing goes out without your yes.",
+    gone: "That letter isn't here.",
+    before: 'Your files stay on this copy. The words of a letter, and of papers that may answer it, are read by a model service.',
+    please: 'I never delete any of them.',
+    papersFirst: 'I can only show that something is not owed from his own papers. Bring those in first.',
+    haveMine: (n) => `I have ${papers(n)} to look in.`,
+    mine: (n) => `${papers(n)} here.`.replace(/^./, (c) => c.toUpperCase()),
+    limits: (mb) => `A folder can have as many files as it likes, up to ${mb} MB each. A zip can have 20.`,
+    noRoom: 'That was too big to keep.',
+    noEmail: 'This one goes by post.',
+    examples: ['Did he cancel the gym?', 'Who has the water account now?', 'When did he sell the car?'],
+  });
+}
+
 export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'Now you be the company', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'Every time they wrote', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: "Dad's papers", log: 'Everything I did' };
+if (theirs) Object.assign(HEADS, { inbox: 'The mail, out and in', own: 'A letter for Dad' });
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const day = (iso) => (iso ? `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : '');

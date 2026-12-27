@@ -1,7 +1,7 @@
 import { ask as call, follow, Refused } from './live.js';
 import { choose, hisPapers, lookWhatIsHeld, ownLetter, startHolding } from './own.js';
 import { button, coverLines, h, pencil, sheet } from './sheet.js';
-import { BUTTONS, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, logWords, ranOn, step } from './words.js';
+import { BUTTONS, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, logWords, ranOn, step, theirs } from './words.js';
 
 const screen = document.getElementById('screen');
 const said = document.getElementById('said');
@@ -29,13 +29,29 @@ function failed(words, ...buttons) {
 
 // A letter played back from an earlier run says so on the magnet, on every screen it has.
 const magnet = document.getElementById('sample');
-const live = magnet.textContent;
+const live = theirs ? SAYS.onMagnet : magnet.textContent;
 const onMagnet = (at) => { magnet.textContent = at ? `${SAYS.sample} ${ranOn(at)}` : live; };
 
 // The mat
 
+const onTheMat = (from, to) => h('div', { class: 'floor' }, h('div', { class: 'doormat' }, h('div', { class: 'envelope', 'aria-hidden': 'true' }, h('div', { class: 'flap' }), from, to, h('div', { class: 'post' }))));
+
+// On a family's own copy she starts with her own letter, and with what waits for her.
+function ownMat() {
+  const { signal } = here;
+  const waits = h('p', { class: 'line', hidden: true });
+  const acts = h('div', { class: 'acts' }, h('a', { class: 'main', href: '#own' }, START.button), h('a', { class: 'plain', href: '#papers' }, BUTTONS.papers), toAsk());
+  show('mat', h('section', { class: 'table' }, h('h1', {}, START.heading), h('p', { class: 'line' }, START.line), waits, acts), onTheMat(null, h('p', { class: 'window' }, h('br'), h('br'))));
+  call('GET', '/api/cases', '').then((r) => r.json()).then(({ cases }) => {
+    if (signal.aborted || !cases.length) return;
+    const count = cases.filter((c) => ['judged', 'chase_ready', 'needs_you', 'to_print'].includes(c.state)).length;
+    waits.hidden = !count;
+    waits.textContent = SAYS.forYou(count);
+    acts.append(toPile());
+  }, () => {});
+}
+
 function mat() {
-  const envelope = h('div', { class: 'envelope', 'aria-hidden': 'true' }, h('div', { class: 'flap' }), h('p', { class: 'from' }, 'Brindlemoth Accounts', h('br'), 'PO Box 40, Carroway'), h('p', { class: 'window' }, 'Walter Pruett', h('br'), '118 Tamarack Road'), h('div', { class: 'post' }));
   const others = h('ul', { class: 'others', id: 'others', hidden: true }, Object.entries(LETTERS).filter(([id]) => id !== 'pinefield').map(([id, l]) =>
     h('li', {}, h('button', { type: 'button', class: 'letter-pick', onclick: () => letterCame(id) }, h('strong', {}, l.from), h('span', {}, l.about)))));
   const other = h('button', { type: 'button', class: 'link', 'aria-expanded': 'false', 'aria-controls': 'others', onclick: () => {
@@ -45,7 +61,7 @@ function mat() {
   const acts = h('div', { class: 'acts' }, button(START.button, () => letterCame('pinefield'), 'main'), other, h('a', { class: 'link', href: '#own' }, BUTTONS.own));
   show('mat',
     h('section', { class: 'table' }, h('h1', {}, START.heading), h('p', { class: 'line' }, START.line), acts, others),
-    h('div', { class: 'floor' }, h('div', { class: 'doormat' }, envelope)));
+    onTheMat(h('p', { class: 'from' }, 'Brindlemoth Accounts', h('br'), 'PO Box 40, Carroway'), h('p', { class: 'window' }, 'Walter Pruett', h('br'), '118 Tamarack Road')));
   // Someone who has opened letters before can find them again.
   call('GET', '/api/cases', '').then((r) => r.json()).then(({ cases }) => cases.length && acts.append(toPile()), () => {});
 }
@@ -559,6 +575,7 @@ function route() {
   else if (location.hash === '#log') log();
   else if (location.hash === '#own') ownLetter(forOwn());
   else if (location.hash === '#papers') hisPapers(forOwn());
+  else if (theirs) ownMat();
   else mat();
   lookWhatIsHeld();
 }

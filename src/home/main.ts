@@ -82,8 +82,8 @@ if (import.meta.main) {
   if (READER_URL) readAll();
 
   const ask = modelFromStart(process.env);
-  const digs = startDigs({ db, dataDir, ask, meaning });
   const mailer = mailFromStart(process.env);
+  const digs = startDigs({ db, dataDir, ask, meaning, by_post: theirs && !mailer });
   const post = startPost({ db, dataDir, mailer, family: theirs, company: process.env.COMPANY_INBOX });
   const small = withinTheDay(db, ask);
   const room = mailer && ask && startMailroom({ db, dataDir, mailer, ask: small });
@@ -119,7 +119,7 @@ if (import.meta.main) {
   const cameIn = () => door && Date.now() - door.lookedAt() >= config.door_look_again_seconds * 1000 && look();
 
   const site: Home = {
-    db, dataDir, digs, post, cameIn, day, company, meaning, cleared, ...(theirs ? { seat: FAMILY } : {}),
+    db, dataDir, digs, post, cameIn, day, company, meaning, cleared, ...(theirs ? { seat: FAMILY, theirs } : {}),
     read: READER_URL ? readAll : null, unzip: READER_URL ? unzipAt(READER_URL) : null,
     speech: voice && speechFrom(db, dataDir, voice), blackOut: READER_URL ? blackOutAt(READER_URL) : null,
     pageDir: join(import.meta.dirname, '../../page'),

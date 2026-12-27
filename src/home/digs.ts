@@ -11,7 +11,7 @@ import type { PaperRow } from './search.ts';
 
 // Who is digging, who is waiting, who is watching, and whether there is money left for today.
 
-export type DigsOptions = { db: Db; dataDir: string; ask: Ask | null; meaning?: Run['meaning']; limits?: Limits; day?: number; at_once?: number; page_wait?: number };
+export type DigsOptions = { db: Db; dataDir: string; ask: Ask | null; meaning?: Run['meaning']; by_post?: boolean; limits?: Limits; day?: number; at_once?: number; page_wait?: number };
 
 type Dig = { case_id: number; visit_id: string; hand: AbortController; watchers: Set<ServerResponse>; running: boolean; alone?: boolean; done?: Promise<void>; over?: () => void; leave?: NodeJS.Timeout; recorded?: Recording };
 type Recording = { run_at: number; case_id: number; said: Turn[] };
@@ -133,6 +133,7 @@ export function startDigs(o: DigsOptions) {
     const beat = setInterval(() => dig.watchers.forEach((res) => res.write(': still here\n\n')), 15_000);
     try {
       const out = await runLetter({
+        by_post: o.by_post,
         db, ask: kept, case_id, visit_id, meaning: o.meaning, signal: dig.hand.signal,
         limits: dig.recorded ? { ...limits(), spend: Infinity } : limits(),
         picture: letterPicture(dataDir, paper),

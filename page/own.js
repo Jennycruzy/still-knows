@@ -1,11 +1,11 @@
 import { ask as call } from './live.js';
 import { button, h } from './sheet.js';
-import { BUTTONS, HEADS, SAYS } from './words.js';
+import { BUTTONS, HEADS, SAYS, theirs } from './words.js';
 
 // Her own letter, and his papers from the old computer. Nothing here is kept after the visit.
 
 const LETTER_MB = 10;
-const FILE_MB = 10;
+const FILE_MB = theirs ? 50 : 10;
 const FILES = 20;
 const PICTURES = 'image/jpeg,image/png,application/pdf';
 const NOT_PAPERS = /^(\..*|Thumbs\.db|desktop\.ini|.*\.lnk)$/i;
@@ -210,7 +210,7 @@ export async function hisPapers({ show, failed, plainWords, signal, toMat, again
 
   const slip = h('section', { class: 'slip question' }, h('h1', {}, HEADS.papers), count, h('p', {}, SAYS.proof), privacy(),
     h('div', { class: 'acts' }, chooser(BUTTONS.folder, 'plain wide', addFiles, { webkitdirectory: true }), chooser(BUTTONS.zip, 'plain', addZip, { accept: '.zip,application/zip' }), chooser(BUTTONS.files, 'plain', addFiles, { multiple: true })),
-    h('p', { class: 'small' }, SAYS.limits(FILES, FILE_MB), ' ', SAYS.walters(has.walter)), lists, h('a', { class: 'link', href: '#own' }, BUTTONS.own));
+    h('p', { class: 'small' }, theirs ? SAYS.limits(FILE_MB) : [SAYS.limits(FILES, FILE_MB), ' ', SAYS.walters(has.walter)]), lists, h('a', { class: 'link', href: '#own' }, BUTTONS.own));
   show('papers', slip, tell, h('div', { class: 'acts' }, toMat()));
   draw(has);
   if (has.waiting) watch();

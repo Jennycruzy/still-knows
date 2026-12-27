@@ -28,5 +28,7 @@ MAIL_SECRET_FILE=
 PAGE_OPEN_FILE=
 # A second door to the same page, for this machine only, where the lasting pile is looked after
 PILE_PORT=
-# Set on a family's own copy only
+# Set on a family's own copy only, with whose letters they are and how a reply is signed
 FAMILY_MODE=
+FAMILY_NAME=
+FAMILY_SIGN_OFF=

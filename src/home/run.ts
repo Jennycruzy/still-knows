@@ -23,6 +23,7 @@ export type Run = {
   db: Db; ask: Ask; case_id: number; visit_id: string;
   unchanged: (paper: PaperRow) => boolean;
   meaning?: Meaning | null;
+  by_post?: boolean; // a copy with no mail of its own prints every reply
   picture?: Buffer; limits?: Limits; signal?: AbortSignal; now?: number;
 };
 
@@ -193,7 +194,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
     tell(db, case_id, 'verdict', { answer: decision.answer, reason: decision.reason, words: decision.words, proof_paper_id: proposal.proof_paper_id, failed_check: decision.failed_check });
     // A reply drafted for an earlier answer that nobody said yes to is not put before her again.
     db.prepare('DELETE FROM replies WHERE case_id = ? AND posted_at IS NULL AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.reply_id = replies.id)').run(case_id);
-    if (reply) tell(db, case_id, 'reply_ready', { reply_id: saveDraft(db, { case_id, kind: 'first', ...reply, send_to: letter.printed_email }) });
+    if (reply) tell(db, case_id, 'reply_ready', { reply_id: saveDraft(db, { case_id, kind: 'first', ...reply, send_to: run.by_post ? null : letter.printed_email }) });
     return done('judged', decision);
   } catch (e) {
     if (run.signal?.aborted) {
