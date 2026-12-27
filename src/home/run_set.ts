@@ -9,7 +9,6 @@ import { modelFromStart } from './digs.ts';
 import { accountsIn } from './facts.ts';
 import { bytesOf, keepFile, readWaiting, shelveFamily, unchanged } from './intake.ts';
 import { readerAt, type ReadFile } from './reader_client.ts';
-import { hashOf, saveDraft } from './replies.ts';
 import { runLetter, usualLimits, type Limits } from './run.ts';
 import type { PaperRow } from './search.ts';
 
@@ -33,9 +32,7 @@ function earlierCase(db: Db, archive: string, visit: string, one: SetLetter): nu
   const id = openCase(db, archive, visit);
   if (!one.reply_domain) return id;
   db.prepare("UPDATE cases SET company = ?, account = ? WHERE id = ?").run(one.creditor ?? null, accountsIn(one.letter ?? '')[0] ?? null, id);
-  const reply = { body: 'An earlier reply.', pages: [], send_to: `accounts@${one.reply_domain}` };
-  const reply_id = saveDraft(db, { case_id: id, kind: 'first', ...reply });
-  db.prepare("INSERT INTO approvals(reply_id, full_hash, token_hash, at) VALUES (?, ?, 'part of the set', ?)").run(reply_id, hashOf(reply), Date.now());
+  db.prepare("INSERT INTO messages(case_id, direction, remote_id, went_to, received, body) VALUES (?, 'out', 'part of the set', ?, ?, 'An earlier reply.')").run(id, `accounts@${one.reply_domain}`, Date.now());
   return id;
 }
 

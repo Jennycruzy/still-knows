@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { everyday } from '../fixtures/everyday.ts';
 import { PAPERS, SAMPLES } from '../fixtures/family.ts';
-import { NotTaken, type Mail, type Mailer } from '../src/connectors/agentmail.ts';
+import { NotTaken, type Came, type Mail, type Mailer } from '../src/connectors/agentmail.ts';
 import type { Ask, Said } from '../src/connectors/model.ts';
+import { CLAIMS } from '../src/home/prompts.ts';
 import { FAMILY, openDb, type Db } from '../src/home/db.ts';
 import { datesIn } from '../src/home/facts.ts';
 import { readWaiting, shelveFamily } from '../src/home/intake.ts';
@@ -50,6 +51,17 @@ export function sampleModel(db: Db, proofId: (name: string) => number, id: Id, c
   return { ask, asked };
 }
 
+// Reads a company's message the way a good model would, and looks at it twice.
+export const companyModel: Ask = async ({ job, messages }) => {
+  const text = messages.map((m) => ('text' in m ? m.text : '')).join('\n');
+  if (job === 'doubt') return says(JSON.stringify({ author: 'company', author2: null, period: null, end: null, doubt: 'no', paper: null, why: '' }));
+  const body = text.slice(text.indexOf('[content of an old file'));
+  const quote = (of: RegExp) => of.exec(body)?.[0];
+  const [cleared, due] = [quote(/Nothing is owed for [^.]+\./), quote(/[^.\n]*(?:still due|must pay)[^.]*\./)];
+  return says(JSON.stringify(cleared ? { class: 'answered', quote: cleared } : due ? { class: 'refused', quote: due.trim() } : { class: 'stalling', quote: '' }));
+};
+const aboutMessage = (q: Parameters<Ask>[0]) => q.job === 'small' || (q.job === 'doubt' && !!q.system?.includes(CLAIMS.company_cleared));
+
 export const madeUpReader: ReadFile = async (_, name) => {
   const paper = [...PAPERS, ...everyday()].find((p) => p.name === name);
   if (paper?.locked) return { how: 'locked' };
@@ -72,6 +84,7 @@ export async function wholeHouse() {
   let calls = 0;
   const ask: Ask = async (q) => {
     calls++;
+    if (aboutMessage(q)) return companyModel(q);
     if (pace) await new Promise<void>((ok, no) => { const t = setTimeout(ok, pace); q.signal?.addEventListener('abort', () => { clearTimeout(t); no(q.signal!.reason); }, { once: true }); });
     const row = db.prepare("SELECT c.id, p.name FROM cases c JOIN letters l ON l.case_id = c.id JOIN papers p ON p.id = l.paper_id WHERE c.state = 'digging' ORDER BY c.id DESC").all() as { id: number; name: string }[];
     const words = JSON.stringify(q.messages) + (q.system ?? '');
@@ -85,6 +98,7 @@ export async function wholeHouse() {
 // Mail that lands in a list. `next` makes the next one go wrong: turned away, or taken and then the line drops, or lost with no word.
 export function madeUpMail() {
   const box: Mail[] = [];
+  const letters: Came[] = [];
   const how: { next: 'turned away' | 'line drops' | 'lost' | null; listing: boolean } = { next: null, listing: true };
   const mailer: Mailer = {
     inbox: 'walter@still-knows.example',
@@ -101,8 +115,14 @@ export function madeUpMail() {
       if (!how.listing) throw new Error('no list');
       return box.map((m, i) => ({ id: `mail-${i + 1}`, ...m })).filter((m) => m.from === from);
     },
+    async came(since) {
+      if (!how.listing) throw new Error('no list');
+      return letters.filter((l) => l.received >= since);
+    },
   };
-  return { box, how, mailer };
+  // Something a company writes to one of our addresses.
+  const write = (to: string, body: string, more: Partial<Came> = {}) => letters.push({ id: `in-${letters.length + 1}`, from: 'Accounts <company@still-knows.example>', to: [to], received: Date.now(), headers: {}, body, ...more });
+  return { box, how, mailer, letters, write };
 }
 
 export const madeUpBlackOut: BlackOut = async (png, boxes) => Buffer.concat([png, Buffer.from(JSON.stringify(boxes))]);

@@ -63,6 +63,7 @@ export const config = {
   keepsakes_per_closed_case: 1,
   mail_poll_seconds_open_page: 60,
   mail_unsure_seconds: 120,
+  message_max_chars: 20_000,
   reply_max_chars: 4000,
   black_out_boxes: 60,
   black_out_seconds: 60,

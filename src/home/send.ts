@@ -63,7 +63,7 @@ export function startPost({ db, dataDir, mailer, family = false }: PostOptions) 
       picture: path ? { name: 'copy.png', bytes: readFileSync(path) } : null,
     };
     // Written first, so a mail that may have gone is never sent again by itself.
-    const wrote = db.prepare("INSERT OR IGNORE INTO messages(case_id, reply_id, direction, sender, received, body) VALUES (?,?,'out',?,?,?)").run(reply.case_id, reply.id, mail.from, Date.now(), reply.body);
+    const wrote = db.prepare("INSERT OR IGNORE INTO messages(case_id, reply_id, direction, sender, went_to, received, body) VALUES (?,?,'out',?,?,?,?)").run(reply.case_id, reply.id, mail.from, mail.to, Date.now(), reply.body);
     if (!wrote.changes) return;
     try {
       accepted(reply, await carry(mail, reply.case_id), Date.now());

@@ -202,6 +202,7 @@ const MIGRATIONS = [
     token_hash TEXT NOT NULL UNIQUE
   ) STRICT;
   `,
+  `ALTER TABLE messages ADD COLUMN went_to TEXT;`,
 ];
 
 export function openDb(dataDir: string): Db {

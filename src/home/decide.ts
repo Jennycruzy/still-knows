@@ -112,7 +112,7 @@ function readDoubt(text: string): Pick<Doubt, 'author' | 'author2' | 'period' | 
   return { author: v.author, author2: v.author2 ?? null, period, end: v.end ?? null, doubt: v.doubt, paper: typeof v.paper === 'string' ? v.paper : null, why };
 }
 
-async function secondReader(q: Question, row: Row, proofs: Whole[]): Promise<Doubt | string> {
+async function secondReader(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' | 'signal'>, row: Row, proofs: Whole[]): Promise<Doubt | string> {
   const cents = centsOf(q.letter.amount);
   const { always, perhaps } = papersThatMatter(allPapers(q.db, q.scope), { creditor: q.letter.creditor, account: q.letter.account, cents });
   const given = [...proofs, ...always.filter((p) => !proofs.some((o) => o.id === p.id))];
@@ -147,6 +147,24 @@ async function secondReader(q: Question, row: Row, proofs: Whole[]): Promise<Dou
     }
   }
   return 'I could not take a second look at this.';
+}
+
+// The same second look at one message from the company. When nobody could look, that is an error and not a doubt.
+export async function saysCleared(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' | 'unchanged' | 'signal'>, paper_id: number): Promise<boolean> {
+  const paper = paperInScope(q.db, q.scope, paper_id);
+  if (paper?.role !== 'company_message' || paper.state !== 'done' || !q.unchanged(paper)) return false;
+  let failed: unknown;
+  const ask: Ask = async (question) => {
+    try {
+      return await q.ask(question);
+    } catch (e) {
+      failed = e;
+      throw e;
+    }
+  };
+  const read = await secondReader({ ...q, ask }, 'company_cleared', [{ ...paper, text: textOf(q.db, paper.id) }]);
+  if (failed) throw failed;
+  return typeof read !== 'string' && read.author === 'company' && read.doubt === 'no';
 }
 
 export async function decide(q: Question): Promise<Decision> {

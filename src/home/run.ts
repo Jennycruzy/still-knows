@@ -3,7 +3,7 @@ import type { Ask, Said } from '../connectors/model.ts';
 import { lookThrough, Stuck, type PastCase, type Proposal } from './agent.ts';
 import { getCase, moveCase } from './cases.ts';
 import { inOneGo, logLine, type Db } from './db.ts';
-import { centsOf, decide, papersReach, type Decision } from './decide.ts';
+import { centsOf, decide, papersReach, quoteAt, saysCleared, type Decision } from './decide.ts';
 import { shortAccount, tell } from './events.ts';
 import { holds, inWords, isDate, squash, type Period } from './facts.ts';
 import { fromFile, READ_LETTER, TRY_AGAIN } from './prompts.ts';
@@ -168,11 +168,30 @@ export async function runLetter(run: Run): Promise<Outcome> {
   }
 }
 
+// Mail she said yes to and that was taken. The address is the one it really went to.
+const WENT = "m.direction = 'out' AND m.remote_id IS NOT NULL AND m.went_to IS NOT NULL";
+
 function approvedDomain(db: Db, scope: Scope, creditor: string | null, account: string | null): string | null {
-  const rows = db.prepare(`SELECT r.send_to, c.company, c.account FROM replies r JOIN approvals a ON a.reply_id = r.id AND a.full_hash = r.full_hash JOIN cases c ON c.id = r.case_id
-    WHERE c.archive_id = ? AND c.visit_id = ? AND r.send_to IS NOT NULL ORDER BY a.id DESC`).all(scope.archive_id, scope.visit_id) as { send_to: string; company: string | null; account: string | null }[];
+  const rows = db.prepare(`SELECT m.went_to, c.company, c.account FROM messages m JOIN cases c ON c.id = m.case_id
+    WHERE c.archive_id = ? AND c.visit_id = ? AND ${WENT} ORDER BY m.id DESC`).all(scope.archive_id, scope.visit_id) as { went_to: string; company: string | null; account: string | null }[];
   const match = rows.find((r) => account && squash(r.account ?? '') === squash(account) && squash(r.company ?? '') === squash(creditor ?? ''));
-  return match?.send_to.split('@').at(-1) ?? null;
+  return match?.went_to.split('@').at(-1) ?? null;
+}
+
+// The words a company used, out to whole sentences, or null when they did not write them.
+export const theirQuote = (text: string, quote: string, account: string | null) =>
+  quoteAt(new Map([[1, text]]), { paper_id: 0, page: 1, char_start: 0, char_end: text.length }, quote, account);
+
+// Does this message really settle the newest letter of the case? It has to come from where her reply went, and a second look must find no doubt.
+export async function companyCleared(run: { db: Db; ask: Ask; case_id: number; visit_id: string; paper_id: number; unchanged: (paper: PaperRow) => boolean }): Promise<boolean> {
+  const { db, ask, case_id, visit_id, paper_id, unchanged } = run;
+  const row = getCase(db, case_id, visit_id);
+  const letter = db.prepare('SELECT * FROM letters WHERE case_id = ? ORDER BY id DESC LIMIT 1').get(case_id) as LetterRow | undefined;
+  const from = db.prepare("SELECT sender FROM messages WHERE case_id = ? AND paper_id = ? AND direction = 'in'").get(case_id, paper_id) as { sender: string } | undefined;
+  const wrote = db.prepare(`SELECT m.went_to FROM messages m WHERE m.case_id = ? AND ${WENT}`).all(case_id) as { went_to: string }[];
+  const domain = (address: string) => address.split('@').at(-1)!.toLowerCase();
+  if (!row || !letter || !from || !wrote.some((w) => domain(w.went_to) === domain(from.sender))) return false;
+  return saysCleared({ db, scope: { archive_id: row.archive_id, visit_id }, letter: { ...letter, text: textOf(db, letter.paper_id) }, ask, unchanged }, paper_id);
 }
 
 // The agent's own words are used only where no fixed reply fits and the answer is still the one it wrote them for.

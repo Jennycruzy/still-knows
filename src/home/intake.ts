@@ -3,7 +3,7 @@ import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync,
 import { basename, dirname, join, relative } from 'node:path';
 import { config } from '../config.ts';
 import { FAMILY, inOneGo, type Db } from './db.ts';
-import { writtenOn } from './facts.ts';
+import { inWords, writtenOn } from './facts.ts';
 import type { Read, ReadFile } from './reader_client.ts';
 import type { PaperRow } from './search.ts';
 import { papersFolder } from './visits.ts';
@@ -57,6 +57,28 @@ export function keepFile(db: Db, dataDir: string, f: NewFile): { id: number; fre
   const done = db.prepare("INSERT INTO papers(archive_id, visit_id, sha256, folder, name, bytes, state, role, added) VALUES (?,?,?,?,?,?,'waiting',?,?)")
     .run(f.archive_id, f.visit_id, sha256, f.folder, f.name, f.bytes.length, f.role, Date.now());
   return { id: Number(done.lastInsertRowid), fresh: true };
+}
+
+// A company's mail is kept as one of the papers, with who sent it and when on top. It is plain text, so nothing has to open it.
+export function keepMessage(db: Db, dataDir: string, m: { message_id: number; archive_id: string; visit_id: string; company: string | null; sender: string; received: number; body: string }): number {
+  const day = new Date(m.received).toISOString().slice(0, 10);
+  const text = `From: ${m.sender}\nReceived: ${inWords(day)}\n\n${m.body}`;
+  const bytes = Buffer.from(text);
+  const sha256 = sha(bytes);
+  putDown(fileOf(dataDir, { visit_id: m.visit_id, sha256 }), bytes);
+  return inOneGo(db, () => {
+    const had = db.prepare('SELECT id FROM papers WHERE archive_id = ? AND visit_id = ? AND sha256 = ?').get(m.archive_id, m.visit_id, sha256) as { id: number } | undefined;
+    const id = had?.id ?? Number(db.prepare("INSERT INTO papers(archive_id, visit_id, sha256, folder, name, bytes, state, how, doc_date, role, pages, added) VALUES (?,?,?,'messages',?,?,'done','text',?,'company_message',1,?)")
+      .run(m.archive_id, m.visit_id, sha256, `mail from ${m.company ?? 'the company'}, ${inWords(day)}.txt`, bytes.length, day, m.received).lastInsertRowid);
+    if (!had) {
+      const chunk = db.prepare('INSERT INTO chunks(paper_id, page, char_start, char_end, text) VALUES (?,1,?,?,?)');
+      const lines = [...text.matchAll(/[^\n]+/g)].map((l) => ({ start: l.index, end: l.index + l[0].length, box: null }));
+      for (const l of lines) chunk.run(id, l.start, l.end, text.slice(l.start, l.end));
+      db.prepare('INSERT INTO pages(paper_id, page, lines, picture) VALUES (?,1,?,0)').run(id, JSON.stringify(lines));
+    }
+    db.prepare('UPDATE messages SET paper_id = ? WHERE id = ?').run(id, m.message_id);
+    return id;
+  });
 }
 
 function keepWords(db: Db, dataDir: string, paper: PaperRow, read: Read) {
