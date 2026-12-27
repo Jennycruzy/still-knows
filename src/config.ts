@@ -11,6 +11,7 @@ export const config = {
   model_tokens_to_think: 3000,
   cost_when_not_told: 0.1,
   retries_on_failure: 1,
+  tries_to_propose: 3,
   search_hits_max: 10,
   search_words_max: 100, // a whole letter: its first lines are only addresses
   papers_to_start: 3,

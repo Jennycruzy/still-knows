@@ -123,7 +123,7 @@ test('a proposal needs its proof, and a not-his needs two', () => {
   assert.equal(wrongField(null, schema), 'arguments');
 });
 
-test('two bad proposals, or no proposal, or too many steps, end without an answer', async () => {
+test('bad proposals again and again, no proposal, or too many steps, end without an answer', async () => {
   const wrong: Call = ['propose', { ...NOTHING, answer: 'owed' }];
   await assert.rejects(lookThrough(desk([[wrong]]).d), Stuck);
   await assert.rejects(lookThrough(desk(['He owes nothing.']).d), Stuck);

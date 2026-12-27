@@ -194,7 +194,7 @@ export async function lookThrough(desk: Desk): Promise<Found> {
     if (!tool) return 'not accepted: there is no such tool';
     const bad = wrongField(args, tool.input) ?? (name === 'propose' ? wrongProposal(args) : null);
     if (bad) {
-      if (name === 'propose' && ++faults.propose > config.retries_on_failure) throw new Stuck('the proposal was not in the right form');
+      if (name === 'propose' && ++faults.propose >= config.tries_to_propose) throw new Stuck(`the proposal was not in the right form: ${bad}`);
       return `not accepted: ${bad}${name === 'propose' && HINTS[bad] ? ` (${HINTS[bad]})` : ''}`;
     }
     if (name === 'search_papers') {
