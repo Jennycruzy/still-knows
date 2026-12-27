@@ -33,7 +33,11 @@ export function mailDoor(secret: () => string | null, knocked: () => void): Serv
       return;
     }
     const known = secret();
-    if (!known || !isSigned(known, req.headers, Buffer.concat(parts))) return say(401);
+    if (!known || !isSigned(known, req.headers, Buffer.concat(parts))) {
+      console.log('a knock without the right signature was turned away');
+      return say(401);
+    }
+    console.log('mail knocked');
     say(204);
     knocked();
   });
