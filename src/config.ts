@@ -43,6 +43,7 @@ export const config = {
   digs_at_once: 3,
   reader_jobs_at_once: 1,
   visit_kept_minutes: 60,
+  clear_out_minutes: 10,
 
   log_account_digits_shown: 2,
   keepsakes_per_closed_case: 1,
