@@ -9,7 +9,7 @@ import type { Ask } from '../src/connectors/model.ts';
 import { getCase, moveCase } from '../src/home/cases.ts';
 import { chaseIfDue } from '../src/home/chase.ts';
 import { runDay, type Day } from '../src/home/daily.ts';
-import { FAMILY, type Db } from '../src/home/db.ts';
+import { FAMILY, logLine, type Db } from '../src/home/db.ts';
 import { startDigs } from '../src/home/digs.ts';
 import { inWords } from '../src/home/facts.ts';
 import { handSample } from '../src/home/intake.ts';
@@ -223,7 +223,10 @@ test('two letters she says belong together become one case, looked into again, a
 
   assert.throws(() => joinCases(db, w.case_id, second, w.visit), /cannot be put together/);
   assert.throws(() => joinCases(db, second, w.case_id, startVisit()), /no such case/);
+  // What was written in the log about the later letter goes with it, word for word.
+  logLine(db, { case_id: second, kind: 'check', text: 'proof_exists passed', public: true });
   assert.equal(joinCases(db, second, w.case_id, w.visit), w.case_id);
+  assert.ok(log(w.case_id).includes('proof_exists passed'));
   assert.equal(row(), undefined);
   assert.deepEqual([w.view().history.length, toRead(db, w.now())], [2, true]);
 

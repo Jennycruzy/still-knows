@@ -220,6 +220,11 @@ const MIGRATIONS = [
   ALTER TABLE replies ADD COLUMN posted_shift_days INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE jobs ADD COLUMN case_id INTEGER REFERENCES cases(id) ON DELETE CASCADE;
   `,
+  // What a line says can never change. Which case it hangs on can, when two letters are put together.
+  `
+  DROP TRIGGER log_is_final;
+  CREATE TRIGGER log_is_final BEFORE UPDATE OF id, at, kind, text, public ON log BEGIN SELECT RAISE(ABORT, 'log lines are never edited'); END;
+  `,
 ];
 
 export function openDb(dataDir: string): Db {
