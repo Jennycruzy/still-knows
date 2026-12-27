@@ -4,7 +4,7 @@ import type { Meaning } from '../connectors/pinecone.ts';
 import { lookThrough, Stuck, type PastCase, type Proposal } from './agent.ts';
 import { getCase, moveCase } from './cases.ts';
 import { inOneGo, logLine, type Db } from './db.ts';
-import { centsOf, decide, papersReach, quoteAt, saysCleared, type Decision } from './decide.ts';
+import { centsOf, decide, papersReach, quoteAt, saysCleared, type Decision, type Since } from './decide.ts';
 import { shortAccount, tell } from './events.ts';
 import { addMonths, holds, inWords, isDate, squash, type Period } from './facts.ts';
 import { searchBoth } from './meaning.ts';
@@ -154,6 +154,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
       near: meaning_used ? near.slice(0, config.second_reader_near_papers).map((h) => h.paper_id) : [],
       approved_domain: approvedDomain(db, scope, creditor, account),
       told: (paper) => (db.prepare("SELECT sender FROM messages WHERE paper_id = ? AND direction = 'in'").get(paper.id) as { sender: string } | undefined)?.sender.split('@').at(-1) ?? null,
+      since: heardSince(db, scope, case_id, account),
       found: (paper, quote, pointer) => tell(db, case_id, 'paper_found', { paper_id: paper.id, name: paper.name, doc_date: paper.doc_date, quote, pointer }),
     });
     run.signal?.throwIfAborted();
@@ -200,6 +201,20 @@ function approvedDomain(db: Db, scope: Scope, creditor: string | null, account: 
   return match?.went_to.split('@').at(-1) ?? null;
 }
 
+// The newest message on another case about this account. On this case itself a refusal is shown to her, and the answer stays.
+function heardSince(db: Db, scope: Scope, case_id: number, account: string | null): Since | null {
+  if (!account) return null;
+  const rows = db.prepare(`SELECT m.case_id, m.sender, m.received, m.paper_id, m.body, c.account FROM messages m JOIN cases c ON c.id = m.case_id
+    WHERE m.direction = 'in' AND m.paper_id IS NOT NULL AND m.case_id != ? AND c.archive_id = ? AND c.visit_id = ? ORDER BY m.received DESC, m.id DESC`)
+    .all(case_id, scope.archive_id, scope.visit_id) as { case_id: number; sender: string | null; received: number; paper_id: number; body: string; account: string | null }[];
+  const newest = rows.find((r) => squash(r.account ?? '') === squash(account) || holds(r.body, account));
+  if (!newest) return null;
+  const wrote = db.prepare(`SELECT m.went_to FROM messages m WHERE m.case_id = ? AND ${WENT}`).all(newest.case_id) as { went_to: string }[];
+  return { paper_id: newest.paper_id, came: new Date(newest.received).toISOString().slice(0, 10), known: wrote.some((w) => domainOf(w.went_to) === domainOf(newest.sender ?? '')) };
+}
+
+const domainOf = (address: string) => address.split('@').at(-1)!.toLowerCase();
+
 // The words a company used, out to whole sentences, or null when they did not write them.
 export const theirQuote = (text: string, quote: string, account: string | null) =>
   quoteAt(new Map([[1, text]]), { paper_id: 0, page: 1, char_start: 0, char_end: text.length }, quote, account);
@@ -211,8 +226,7 @@ export async function companyCleared(run: { db: Db; ask: Ask; case_id: number; v
   const letter = db.prepare('SELECT * FROM letters WHERE case_id = ? ORDER BY id DESC LIMIT 1').get(case_id) as LetterRow | undefined;
   const from = db.prepare("SELECT sender FROM messages WHERE case_id = ? AND paper_id = ? AND direction = 'in'").get(case_id, paper_id) as { sender: string } | undefined;
   const wrote = db.prepare(`SELECT m.went_to FROM messages m WHERE m.case_id = ? AND ${WENT}`).all(case_id) as { went_to: string }[];
-  const domain = (address: string) => address.split('@').at(-1)!.toLowerCase();
-  if (!row || !letter || !from || !wrote.some((w) => domain(w.went_to) === domain(from.sender))) return false;
+  if (!row || !letter || !from || !wrote.some((w) => domainOf(w.went_to) === domainOf(from.sender))) return false;
   return saysCleared({ db, scope: { archive_id: row.archive_id, visit_id }, letter: { ...letter, text: textOf(db, letter.paper_id) }, ask, unchanged }, paper_id);
 }
 

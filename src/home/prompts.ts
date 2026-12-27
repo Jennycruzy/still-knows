@@ -75,6 +75,7 @@ export const CLAIMS = {
   paid: `The company or his bank confirms that the money for this exact charge, for this exact period or instalment, was received and kept. Only the company's or the bank's own paper is enough; his own note is not.`,
   not_his: `The account in this letter belongs to somebody else, and he was not responsible for it in the period charged. That person's own plain word is enough. The second paper is put forward to show his own account with this company, which has a different number: that is expected and is not doubt. Neither is a joke or an offer that he may pay it if he likes.`,
   company_cleared: `The company itself has said in writing, clearly and finally, that nothing is owed for this exact charge and period. Only the company's own paper is enough.`,
+  unopposed: `In the message put forward, the company itself does not dispute this for the charge in the letter. If it asks for this money, says the account goes on, or says it cannot or will not confirm that nothing is owed, that is doubt. It is not doubt that the message agrees nothing is owed, only says his letter came or is being looked into, or speaks only of another charge or time.`,
   owed: `This is an ordinary, genuine bill from the same company as the earlier bill, asking to be paid in the ordinary way, and nothing shows it is already paid, closed or sent by mistake. The earlier bill is put forward only to show that this is his usual company and account. It is for earlier months, and a small change in the amount is ordinary.`,
 };
 

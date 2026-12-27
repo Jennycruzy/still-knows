@@ -162,6 +162,57 @@ for (const [name, demand, claim, reader, stopped] of TRAPS) {
   });
 }
 
+const sinceIn = (o: (typeof OPEN)[number], ids: Map<string, number>): Question['since'] => {
+  const m = o.papers.filter((p) => p.role === 'company_message').sort((a, b) => b.date.localeCompare(a.date))[0];
+  return m ? { paper_id: ids.get(m.name)!, came: m.date, known: m.domain === o.reply_domain } : null;
+};
+
+// His own cancellation is good in all of these. What came in after it is what differs.
+async function withWordSince(text: string, says_so: 'yes' | 'no', more: Partial<NonNullable<Question['since']>> = {}) {
+  const db = freshDb();
+  const id = shelve(db, { name: 'cancel.doc', text: textOf(CANCELLED.proof), date: '2009-11-03' });
+  const msg = shelve(db, { name: 'their message', text, role: 'company_message', date: '2026-12-20' });
+  const asked: string[] = [];
+  const reader: Ask = async (q) => {
+    asked.push(q.system);
+    if (!q.messages.some((m) => 'text' in m && m.text.includes('PAPER PUT FORWARD: their message'))) return yes(PINEFIELD, 'cancelled', CANCELLED.proof)(q);
+    return says(JSON.stringify({ author: 'company', author2: null, period: months(PINEFIELD), end: null, doubt: says_so, paper: 'their message', why: 'their message does not confirm it' }));
+  };
+  const d = await decide({ db, scope, letter: PINEFIELD, put: { ...put(CANCELLED), proof_paper_id: id, pointer: pointAt(db, id, CANCELLED.quote) }, ask: reader, papers_reach: REACH, unchanged: () => true, since: { paper_id: msg, came: '2026-12-20', known: true, ...more } });
+  return { d, msg, asked: asked.length };
+}
+
+test('a company that wrote back and would not confirm it stops a not owed, though his paper is good', async () => {
+  const { d, msg } = await withWordSince('We cannot confirm that nothing is owed for January to March 2010 on account PF-20417.', 'yes');
+  assert.deepEqual([d.answer, d.failed_check, d.words], ['cant_tell', 'no_doubt', "I'm not sure: their message does not confirm it."]);
+  assert.deepEqual([d.doubt?.doubt, d.doubt?.paper_id, d.his_paper, d.he_ended_it], ['yes', msg, true, true]);
+  const fine = await withWordSince('Nothing is owed for January to March 2010 on account PF-20417.', 'no');
+  assert.deepEqual([fine.d.answer, fine.asked], ['not_owed', 2]);
+});
+
+test('a message about the account from somebody we never wrote to stops a not owed, whatever it says', async () => {
+  const { d, msg, asked } = await withWordSince('Sorry, our mistake. Nothing is owed on PF-20417 for January to March 2010.', 'no', { known: false });
+  assert.deepEqual([d.answer, d.failed_check, d.doubt?.paper_id, asked], ['cant_tell', 'no_doubt', msg, 1]);
+  assert.match(d.words, /an address we never wrote to \(their message\)/);
+  const older = await withWordSince('Your card is ready, PF-20417.', 'yes', { came: '2009-02-01', known: false });
+  assert.equal(older.d.answer, 'not_owed', 'it was written before his paper');
+});
+
+test('a receipt that names two accounts proves only the one printed with the money', async () => {
+  const demand = readAs('Sawyer Brook Water District. Walter Pruett: the water rate of $158.00 for 2015 on account SB-1029 is overdue.', 'Sawyer Brook Water District', 'Sawyer Brook Water District');
+  const paid = async (text: string) => {
+    const db = freshDb();
+    const id = shelve(db, { name: 'receipt.doc', text, date: '2015-02-11' });
+    const quote = text.split('\n').find((l) => l.includes('$158.00'))!;
+    return decide({ db, scope, letter: demand, put: { ...put(CANCELLED), reason: 'paid', proof_paper_id: id, pointer: pointAt(db, id, quote), quote }, ask: yesReader('paid', months(demand), text), papers_reach: REACH, unchanged: () => true });
+  };
+  const top = 'Sawyer Brook Water District\nOfficial receipt';
+  const sum = 'Received from Mr Walter Pruett the sum of $158.00, being the whole water rate for 2015.';
+  assert.equal((await paid(`${top}\nAccount SB-1029\n11 February 2015\n${sum}`)).answer, 'not_owed', 'one account, on the line above');
+  assert.equal((await paid(`${top}\nAccount SB-2077\n${sum}\nAccount SB-1029\nNo payment yet.`)).failed_check, 'same_account');
+  assert.equal((await paid(`${top}\nAccount SB-2077\nNo payment yet.\nAccount SB-1029\n${sum}`)).answer, 'not_owed');
+});
+
 async function runOpen(reader: 'agrees' | 'doubts') {
   const out = [];
   for (const o of OPEN) {
@@ -171,6 +222,7 @@ async function runOpen(reader: 'agrees' | 'doubts') {
     const proof = o.papers.find((p) => p.name === o.proposal.proof)?.text ?? '';
     const d = await decide({
       db, scope, letter: demand, put: putFrom(db, ids, o.proposal), papers_reach: REACH, unchanged: () => true, approved_domain: o.reply_domain, told: (p) => domains.get(p.id) ?? null,
+      since: sinceIn(o, ids),
       ask: reader === 'agrees' ? yesReader(row, months(demand), proof) : doubter(row, months(demand), o.proposal.proof),
     });
     out.push({ name: o.name, right: o.right_answer, got: d.answer });

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.ts';
 import type { Ask } from '../connectors/model.ts';
-import { accountsIn, addDays, addMonths, asMoney, datesIn, endsMonth, findQuote, holds, holdsName, inWords, isDate, moneyIn, nameWords, payDetails, periodIn, squash, widen, wordsIn, type Period } from './facts.ts';
+import { accountsIn, addDays, addMonths, asMoney, datesIn, endsMonth, findQuote, holds, holdsName, inWords, isDate, moneyIn, nameWords, paidOn, payDetails, periodIn, squash, widen, wordsIn, type Period } from './facts.ts';
 import { CLAIMS, fill, fromFile, SECOND_READER, TRY_AGAIN } from './prompts.ts';
 import { allPapers, pagesOf, paperInScope, papersThatMatter, textOf, type PaperRow, type Pointer, type Scope, type Whole } from './search.ts';
 
@@ -30,12 +30,14 @@ export type Decision = {
   he_ended_it: boolean; // and it is his cancellation
 };
 
+export type Since = { paper_id: number; came: string; known: boolean }; // known: it came from where her reply on that case went
 export type Question = {
   db: DatabaseSync; scope: Scope; letter: Letter; put: Put; ask: Ask;
   papers_reach: string | null;
   unchanged: (paper: PaperRow) => boolean; // the stored file still has the hash it came with
   approved_domain?: string | null; // where her approved reply on this account went
   told?: (paper: PaperRow) => string | null; // the domain a company's message came from
+  since?: Since | null; // the newest message about this account that came in on another case
   found?: (paper: PaperRow, quote: string, pointer: Pointer) => void;
   near?: number[]; // papers the second reader may also see, after the ones it must
   signal?: AbortSignal;
@@ -113,7 +115,7 @@ function readDoubt(text: string): Pick<Doubt, 'author' | 'author2' | 'period' | 
   return { author: v.author, author2: v.author2 ?? null, period, end: v.end ?? null, doubt: v.doubt, paper: typeof v.paper === 'string' ? v.paper : null, why };
 }
 
-async function secondReader(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' | 'signal' | 'near'>, row: Row, proofs: Whole[]): Promise<Doubt | string> {
+async function secondReader(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' | 'signal' | 'near'>, row: keyof typeof CLAIMS, proofs: Whole[]): Promise<Doubt | string> {
   const cents = centsOf(q.letter.amount);
   const papers = allPapers(q.db, q.scope);
   const { always, perhaps } = papersThatMatter(papers, { creditor: q.letter.creditor, account: q.letter.account, cents });
@@ -197,7 +199,7 @@ export async function decide(q: Question): Promise<Decision> {
     return paper?.state === 'done' && c.pointer.paper_id === paper.id && !!quoteAt(pagesOf(db, paper.id), c.pointer, c.quote, letter.account);
   });
 
-  const read = row && papersFound ? await secondReader(q, row, proof2 ? [proof, proof2] : [proof]) : null;
+  const [read, against] = row && papersFound ? await Promise.all([secondReader(q, row, proof2 ? [proof, proof2] : [proof]), theirWordSince()]) : [null, null];
   const second = read && typeof read !== 'string' ? read : null;
   const period = readPeriod(letter);
   const cents = centsOf(letter.amount);
@@ -214,7 +216,7 @@ export async function decide(q: Question): Promise<Decision> {
 
   add('same_account', accountFits() ? null : 'The paper may be about a different account.');
   add('dates_fit', datesWrong());
-  add('no_doubt', second?.doubt === 'no' ? null : doubtWords());
+  add('no_doubt', second?.doubt === 'no' && !against ? null : doubtWords());
   if (MUST_PASS[row].includes('right_source')) add('right_source', rightSource() ? null : "I need the company's own word for this.");
   if (MUST_PASS[row].includes('bill_fits')) {
     const changed = billChanged();
@@ -226,6 +228,17 @@ export async function decide(q: Question): Promise<Decision> {
     add('papers_reach', !period ? NO_MONTHS : reach && period[1] <= reach ? null : stop);
   }
   return finish();
+
+  // His paper may be good and the company may still have answered it. What they wrote after it is weighed too, and so is who wrote it.
+  async function theirWordSince(): Promise<Doubt | string | null> {
+    const since = q.since;
+    if (!since || row === 'owed' || since.paper_id === proof!.id || (proof!.doc_date && since.came < proof!.doc_date)) return null;
+    const paper = paperInScope(db, scope, since.paper_id);
+    if (!paper || paper.state !== 'done' || !q.unchanged(paper)) return "I'm not sure: they have written about this account since, and I could not read it.";
+    if (!since.known) return `I'm not sure: a message about this account came from an address we never wrote to (${paper.name}).`;
+    const said = await secondReader(q, 'unopposed', [{ ...paper, text: textOf(db, paper.id) }]);
+    return typeof said !== 'string' && said.author === 'company' && said.doubt === 'no' ? null : said;
+  }
 
   function letterWrong(): string | null {
     const unsure = 'I could not read the letter for sure.';
@@ -241,6 +254,7 @@ export async function decide(q: Question): Promise<Decision> {
 
   function accountFits(): boolean {
     if (!proof || !letter.account || squash(letter.account).length < 2) return false;
+    if (row === 'paid' && cents !== null) return paidOn(proof.text, cents, letter.account);
     if (row !== 'not_his') return holds(proof.text, letter.account);
     const his = proof2 && letter.name && holdsName(proof2.text, letter.name) && !holds(proof2.text, letter.account)
       && holds(proof2.text, letter.creditor) && accountsIn(proof2.text).some((a) => squash(a) !== squash(letter.account!));
@@ -266,8 +280,10 @@ export async function decide(q: Question): Promise<Decision> {
   function doubtWords(): string {
     if (typeof read === 'string') return read;
     if (!second) return "I'm not sure: I could not take a second look at this.";
-    const why = second.why.replace(/[.\s]+$/, '') || 'something here does not settle it';
-    return `I'm not sure: ${why}${second.paper && !why.includes(second.paper) ? ` (${second.paper})` : ''}.`;
+    if (typeof against === 'string' && second.doubt === 'no') return against;
+    const from = second.doubt === 'no' && against && typeof against !== 'string' ? against : second;
+    const why = from.why.replace(/[.\s]+$/, '') || 'something here does not settle it';
+    return `I'm not sure: ${why}${from.paper && !why.includes(from.paper) ? ` (${from.paper})` : ''}.`;
   }
 
   function rightSource(): boolean {
@@ -306,7 +322,14 @@ export async function decide(q: Question): Promise<Decision> {
     const his_paper = row !== null && row !== 'owed' && checks.slice(0, 4).every((c) => c.passed);
     // The second reader may doubt the claim because of the very paper put forward. Then it is not called a cancellation.
     const he_ended_it = his_paper && row === 'cancelled' && !!second && (second.doubt === 'no' || (second.paper_id !== null && second.paper_id !== proof!.id));
-    return { answer, reason, words: lineFor(answer, first, he_ended_it), failed_check: first?.check ?? null, checks, doubt: second, clues, his_paper, he_ended_it };
+    return { answer, reason, words: lineFor(answer, first, he_ended_it), failed_check: first?.check ?? null, checks, doubt: weighed(), clues, his_paper, he_ended_it };
+  }
+
+  // One record of the second look, with the paper that caused the doubt.
+  function weighed(): Doubt | null {
+    if (!second || !against || second.doubt === 'yes') return second;
+    if (typeof against === 'string') return { ...second, doubt: 'yes', paper_id: q.since!.paper_id, why: against.replace("I'm not sure: ", '') };
+    return { ...second, doubt: 'yes', paper: against.paper, paper_id: against.paper_id ?? q.since!.paper_id, why: against.why, cost: second.cost + against.cost };
   }
 
   function lineFor(answer: Answer, first: Checked | null, he_ended_it: boolean): string {

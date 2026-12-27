@@ -63,7 +63,7 @@ Telling a family that a real bill is not owed is the worst thing this could do. 
 | The right source | A payment needs the company's or the bank's word. His own note never counts |
 | The bill fits | For OWED: same company, account, place to pay and a like amount |
 | His papers reach that far | Papers that stop in 2016 can't settle a new charge |
-| A second look | Another model reads the whole letter and papers, looking only for a reason to doubt |
+| A second look | Another model reads the whole letter and papers, and anything the company has written about it since, looking only for a reason to doubt |
 
 One failed check and the stamp is **CAN'T TELL**. The second look can only say no; it can never turn a no into a yes. Each check has a [test](test/decide.test.ts) where it fails.
 

@@ -221,3 +221,15 @@ export function accountsIn(text: string): string[] {
   for (const m of text.matchAll(/\b(?:account|membership|member|policy|customer|subscriber|subscription|unit|tenant|patient|number)\b(?:\bno\.|[^\n.;$]){0,40}?\b([A-Z]{1,4}-?\d{3,}(?:-\d+)*|\d{2,}-\d{2,}(?:-\d+)*)\b/gi)) out.add(m[1]);
   return [...out];
 }
+
+// A paper can name several accounts. The one printed with the money, or nearest above it, is the one that was paid.
+export function paidOn(text: string, cents: number, account: string): boolean {
+  const others = accountsIn(text).filter((a) => squash(a) !== squash(account));
+  if (!others.length) return holds(text, account);
+  const lines = text.split('\n');
+  return lines.some((line, i) => {
+    if (!moneyIn(line).includes(cents)) return false;
+    const named = lines.slice(0, i + 1).findLast((l) => holds(l, account) || others.some((a) => holds(l, a)));
+    return !!named && holds(named, account) && !others.some((a) => holds(named, a));
+  });
+}

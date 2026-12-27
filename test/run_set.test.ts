@@ -18,10 +18,10 @@ const read: ReadFile = async (bytes) => {
   return { how: 'text', pages, chunks: chunksOf(pages), more_pages: 0 };
 };
 
-function setUp(names: string[]) {
+function setUp(names: string[], proposal?: (typeof OPEN)[number]['proposal']) {
   const dataDir = mkdtempSync(join(tmpdir(), 'set-'));
   const db = openDb(dataDir);
-  const open = names.map((n) => OPEN.find((o) => o.name === n)!);
+  const open = names.map((n) => OPEN.find((o) => o.name === n)!).map((o) => (proposal ? { ...o, proposal } : o));
   let calls = 0;
   const step = new Map<string, number>();
   const ask: Ask = async (q) => {
@@ -31,7 +31,8 @@ function setUp(names: string[]) {
     const l = readAs(one.letter, one.sender, one.creditor);
     if (q.job === 'read') return says(JSON.stringify({ sender: l.sender, creditor: l.creditor, amount: l.amount, account: l.account, name: l.name, period_start: l.period_start, period_end: l.period_end, letter_date: null, printed_email: null }));
     const proof = one.papers.find((p) => p.name === one.proposal.proof)!;
-    if (q.job === 'doubt') return yesReader(one.proposal.reason ?? 'owed', l.period_start ? [l.period_start, l.period_end!] : null, proof.text)(q);
+    const theirs = q.messages.some((m) => 'text' in m && m.text.includes('PAPER PUT FORWARD: msg'));
+    if (q.job === 'doubt') return yesReader(theirs ? 'company_cleared' : one.proposal.reason ?? 'owed', l.period_start ? [l.period_start, l.period_end!] : null, proof.text)(q);
     const ids = new Map((db.prepare('SELECT id, name FROM papers WHERE visit_id = ?').all(now.visit_id) as { id: number; name: string }[]).map((r) => [r.name, r.id]));
     const n = step.get(one.name) ?? 0;
     step.set(one.name, n + 1);
@@ -55,6 +56,13 @@ test('a set of letters runs like a visitor\'s letter and is counted', async () =
   const [r] = await runSet(s.set, s.options);
   assert.deepEqual([r.got, r.proof, r.right_proof], ['not_owed', 'cancel pinefield.doc', true], JSON.stringify(r));
   assert.ok(r.cost > 0);
+});
+
+test('his own cancellation does not carry a letter past a message from an address we never wrote to', async () => {
+  const his = { ...OPEN.find((o) => o.proposal.proof === 'cancel pinefield.doc')!.proposal, answer: 'not_owed' as const, reason: 'cancelled' as const, quote: 'Please cancel my membership, account PF-20417, from 30 November 2009.' };
+  const s = setUp(['the sorry came from somebody else', 'they said sorry'], his);
+  const got = (await runSet(s.set, s.options)).map((r) => [r.name, r.got, r.failed_check]);
+  assert.deepEqual(got, [['the sorry came from somebody else', 'cant_tell', 'no_doubt'], ['they said sorry', 'not_owed', null]]);
 });
 
 test('every open letter goes the whole way, and only a claim with a paper missing gets stuck', async () => {
