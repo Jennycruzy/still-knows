@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { SAMPLES } from '../fixtures/family.ts';
 import type { Ask } from '../src/connectors/model.ts';
 import { ModelFailed } from '../src/connectors/model.ts';
+import { MeaningAway, type Meaning } from '../src/connectors/pinecone.ts';
 import { getCase, openCase } from '../src/home/cases.ts';
 import { FAMILY } from '../src/home/db.ts';
 import { stepsSince } from '../src/home/events.ts';
@@ -45,6 +46,29 @@ for (const id of Object.keys(PLAN) as Id[]) {
     assert.ok(kept.cost > 0 && kept.steps >= 3);
   });
 }
+
+test('the nearest papers are found from the letter itself and the second reader sees them too', async () => {
+  const s = setUp('pinefield');
+  const tomato = shelve(s.db, { name: 'tomato notes.txt', text: 'Water the tomatoes twice a week.' });
+  const { sha256 } = s.db.prepare('SELECT sha256 FROM papers WHERE id = ?').get(tomato) as { sha256: string };
+  const asked: string[] = [];
+  const meaning = { near: async (space: string, texts: string[]) => { asked.push(texts[0]); return [space === FAMILY ? [{ sha256, page: 1, char_start: 0, char_end: 40, score: 1 }] : []]; } } as unknown as Meaning;
+  assert.equal((await s.go({ meaning })).state, 'judged');
+  assert.equal(asked[0], letterText('pinefield'));
+  assert.equal(s.state().answer, 'not_owed');
+  const { papers_given } = s.db.prepare('SELECT papers_given FROM doubts').get() as { papers_given: string };
+  assert.ok(JSON.parse(papers_given).includes(tomato));
+});
+
+test('when the meaning search is away, his words are searched, the log says so once and it is not asked again', async () => {
+  const s = setUp('pinefield');
+  let asked = 0;
+  const meaning = { near: async () => { asked++; throw new MeaningAway('away'); } } as unknown as Meaning;
+  assert.equal((await s.go({ meaning })).state, 'judged');
+  assert.equal(s.state().answer, 'not_owed');
+  assert.equal(asked, 2, 'his papers and the visit, for the first look only');
+  assert.equal((s.db.prepare("SELECT count(*) AS n FROM log WHERE kind = 'away' AND public = 1").get() as { n: number }).n, 1);
+});
 
 test('log-no-account: the log anyone may read never holds a whole account number', async () => {
   const s = setUp('pinefield');

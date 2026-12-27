@@ -16,16 +16,16 @@ export class MeaningAway extends Error {}
 const MODEL = 'llama-text-embed-v2';
 
 export function meaningAt(base: string, index: string): Meaning {
-  const ask = async (path: string, body: unknown): Promise<any> => {
+  const ask = async (path: string, body: unknown, seconds = config.meaning_seconds_per_call): Promise<any> => {
     const res = await fetch(`${base.replace(/\/$/, '')}${path}`, {
-      method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(config.meaning_seconds_per_call * 1000),
+      method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(seconds * 1000),
       headers: { 'content-type': 'application/json', 'x-pinecone-api-version': '2025-10' },
     }).catch(() => null);
     if (!res?.ok) throw new MeaningAway(res ? `the meaning search answered ${res.status}` : 'the meaning search cannot be reached');
     return res.json().catch(() => { throw new MeaningAway('the meaning search gave no answer'); });
   };
-  const vectors = async (texts: string[], input_type: 'passage' | 'query'): Promise<number[][]> => {
-    const { data } = await ask('/embed', { model: MODEL, parameters: { input_type, truncate: 'END' }, inputs: texts.map((text) => ({ text })) });
+  const vectors = async (texts: string[], input_type: 'passage' | 'query', seconds?: number): Promise<number[][]> => {
+    const { data } = await ask('/embed', { model: MODEL, parameters: { input_type, truncate: 'END' }, inputs: texts.map((text) => ({ text })) }, seconds);
     if (data?.length !== texts.length) throw new MeaningAway('the meaning search lost some words');
     return data.map((d: any) => d.values);
   };
@@ -40,9 +40,9 @@ export function meaningAt(base: string, index: string): Meaning {
       }
     },
     async near(space, texts) {
-      const values = await vectors(texts, 'query');
+      const values = await vectors(texts, 'query', config.meaning_seconds_to_look);
       return Promise.all(values.map(async (vector) => {
-        const { matches } = await ask(at('query'), { namespace: space, vector, topK: config.meaning_hits, includeMetadata: true });
+        const { matches } = await ask(at('query'), { namespace: space, vector, topK: config.meaning_hits, includeMetadata: true }, config.meaning_seconds_to_look);
         return (matches ?? []).map((m: any) => ({ ...m.metadata, score: m.score }));
       }));
     },

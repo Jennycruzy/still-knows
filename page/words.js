@@ -86,7 +86,7 @@ export const step = {
   queued: ({ place }) => (place === 1 ? 'One letter is ahead of this one.' : `${NUMBERS[place] ?? place} letters are ahead of this one.`.replace(/^./, (c) => c.toUpperCase())),
   recorded: ({ run_at }) => `${SAYS.recorded}. This ran on ${day(new Date(run_at).toISOString())}.`,
   letter_read: ({ creditor, amount, account }) => `Read the letter.${amount ? ` It asks for $${amount}` : ''}${amount && creditor ? ` for ${creditor}` : ''}${amount && account ? `, account ${account}` : ''}${amount ? '.' : ''}`,
-  search: ({ words, hits }) => `Looked for “${words}”. Found ${papers(hits)}.`,
+  search: ({ words, hits }) => `${words ? `Looked for “${words}”.` : 'Looked for papers like this letter.'} Found ${papers(hits)}.`,
   paper_opened: ({ name, doc_date }) => `Opened ${name}${doc_date ? `, ${day(doc_date)}` : ''}.`,
   paper_found: ({ name }) => `This one matters: ${name}.`,
 };

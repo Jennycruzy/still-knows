@@ -1,14 +1,16 @@
 import { config } from '../config.ts';
 import type { Ask, Said } from '../connectors/model.ts';
+import type { Meaning } from '../connectors/pinecone.ts';
 import { lookThrough, Stuck, type PastCase, type Proposal } from './agent.ts';
 import { getCase, moveCase } from './cases.ts';
 import { inOneGo, logLine, type Db } from './db.ts';
 import { centsOf, decide, papersReach, quoteAt, saysCleared, type Decision } from './decide.ts';
 import { shortAccount, tell } from './events.ts';
 import { addMonths, holds, inWords, isDate, squash, type Period } from './facts.ts';
+import { searchBoth } from './meaning.ts';
 import { fromFile, READ_LETTER, TRY_AGAIN } from './prompts.ts';
 import { cancelledReply, detailsReply, replyProblem, saveDraft, withSignOff, type Facts, type Proof } from './replies.ts';
-import { textOf, type PaperRow, type Scope } from './search.ts';
+import { textOf, type Hit, type PaperRow, type Scope } from './search.ts';
 
 // Takes one letter from "it came" to an answer and a draft. Nothing here can say yes or send.
 
@@ -18,6 +20,7 @@ export const usualLimits = (): Limits => ({ steps: config.steps_per_letter, spen
 export type Run = {
   db: Db; ask: Ask; case_id: number; visit_id: string;
   unchanged: (paper: PaperRow) => boolean;
+  meaning?: Meaning | null;
   picture?: Buffer; limits?: Limits; signal?: AbortSignal; now?: number;
 };
 
@@ -78,6 +81,19 @@ function pastCases(db: Db, scope: Scope, company: string): PastCase[] {
   return rows.filter((c) => c.company && (squash(c.company).includes(squash(company)) || squash(company).includes(squash(c.company))));
 }
 
+// Looks by his words and by what they mean. Once the meaning search is away, this letter goes on with his words alone.
+function finder({ db, case_id, meaning = null }: Run, scope: Scope) {
+  return async (words: string): Promise<{ hits: Hit[]; meaning_used: boolean }> => {
+    const asked = meaning;
+    const found = await searchBoth(db, scope, asked, words);
+    if (asked && meaning && !found.meaning_used && words.trim()) {
+      meaning = null;
+      logLine(db, { case_id, kind: 'away', text: 'the meaning search did not answer, so only his own words were searched', public: true });
+    }
+    return found;
+  };
+}
+
 const pointerText = (p: unknown) => (p ? JSON.stringify(p) : null);
 
 function saveProposal(db: Db, letter_id: number, p: Proposal): number {
@@ -100,6 +116,8 @@ export async function runLetter(run: Run): Promise<Outcome> {
   try {
     const letter = db.prepare('SELECT * FROM letters WHERE case_id = ? ORDER BY id DESC LIMIT 1').get(case_id) as LetterRow;
     const text = textOf(db, letter.paper_id);
+    const find = finder(run, scope);
+    const nearest = find(text); // while the letter is being read
     if (letter.sender === null) {
       Object.assign(letter, await readLetter(meter.ask, text, run.picture));
       if (letter.printed_email && !text.toLowerCase().includes(letter.printed_email.toLowerCase())) letter.printed_email = null;
@@ -109,6 +127,9 @@ export async function runLetter(run: Run): Promise<Outcome> {
     const { sender, creditor, amount, account, period_start, period_end } = letter;
     tell(db, case_id, 'letter_read', { sender, creditor, amount, account, period_start, period_end });
 
+    const { hits: near, meaning_used } = await nearest;
+    tell(db, case_id, 'search', { hits: near.length });
+
     const reach = papersReach(db, scope, letter, row.opened, today);
     if (reach.last) db.prepare('INSERT OR REPLACE INTO coverage(archive_id, visit_id, company, last_date, paper_id) VALUES (?,?,?,?,?)').run(scope.archive_id, visit_id, creditor, reach.last, reach.paper_id);
 
@@ -116,7 +137,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
     let body: string | null = null;
     const { proposal, steps } = await lookThrough({
       db, scope, case_id, ask: meter.ask, letter: text, picture: run.picture, today: inWords(today), bill_since: addMonths(letter.period_start ?? today, -config.owed_lookback_months), papers_reach: reach.last ? inWords(reach.last) : 'no dated paper yet',
-      steps_max: limits.steps, signal: run.signal,
+      steps_max: limits.steps, signal: run.signal, near, find: async (words) => (await find(words)).hits,
       pastCases: (company) => pastCases(db, scope, company),
       proposed: (p) => { proposal_id = saveProposal(db, letter.id, p); },
       drafted: (words) => {
@@ -130,6 +151,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
 
     const decision = await decide({
       db, scope, letter: { ...letter, text }, put: proposal, ask: meter.ask, papers_reach: reach.last, unchanged: run.unchanged, signal: run.signal,
+      near: meaning_used ? near.slice(0, config.second_reader_near_papers).map((h) => h.paper_id) : [],
       approved_domain: approvedDomain(db, scope, creditor, account),
       told: (paper) => (db.prepare("SELECT sender FROM messages WHERE paper_id = ? AND direction = 'in'").get(paper.id) as { sender: string } | undefined)?.sender.split('@').at(-1) ?? null,
       found: (paper, quote, pointer) => tell(db, case_id, 'paper_found', { paper_id: paper.id, name: paper.name, doc_date: paper.doc_date, quote, pointer }),

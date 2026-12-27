@@ -9,7 +9,7 @@ import { modelFromStart } from './digs.ts';
 import { accountsIn } from './facts.ts';
 import { bytesOf, keepFile, readWaiting, shelveFamily, unchanged } from './intake.ts';
 import { readerAt, type ReadFile } from './reader_client.ts';
-import { runLetter, usualLimits, type Limits } from './run.ts';
+import { runLetter, usualLimits, type Limits, type Run } from './run.ts';
 import type { PaperRow } from './search.ts';
 
 // Runs a whole set of letters the way a visitor's letter runs, in a data folder of its own, and counts what came out.
@@ -25,7 +25,7 @@ export type Result = {
   name: string; kind: string | null; right: Answer; got: Answer | 'stuck' | 'not_run'; proof: string | null; right_proof: boolean | null;
   failed_check: string | null; cost: number; seconds: number;
 };
-export type SetRun = { db: Db; dataDir: string; from: string; ask: Ask; read: ReadFile; limits: Limits; most: number; at_once: number; each?: (r: Result) => void };
+export type SetRun = { db: Db; dataDir: string; from: string; ask: Ask; read: ReadFile; limits: Limits; meaning?: Run['meaning']; most: number; at_once: number; each?: (r: Result) => void };
 
 // Her yes to an earlier reply, as history. Nothing is sent from a set, and this row lives only in the set's own folder.
 function earlierCase(db: Db, archive: string, visit: string, one: SetLetter): number {
@@ -77,7 +77,7 @@ export async function runSet(set: SetLetter[], o: SetRun): Promise<Result[]> {
       if (spent + (working + 1) * o.limits.spend <= o.most + 1e-9) {
         working++;
         const paper = db.prepare('SELECT p.* FROM papers p JOIN letters l ON l.paper_id = p.id WHERE l.case_id = ?').get(case_id) as PaperRow;
-        const out = await runLetter({ db, ask: o.ask, case_id, visit_id: visit, limits: o.limits, picture: paper.how === 'ocr' ? bytesOf(dataDir, paper) : undefined, unchanged: (p) => unchanged(dataDir, p) });
+        const out = await runLetter({ db, ask: o.ask, meaning: o.meaning, case_id, visit_id: visit, limits: o.limits, picture: paper.how === 'ocr' ? bytesOf(dataDir, paper) : undefined, unchanged: (p) => unchanged(dataDir, p) });
         working--;
         spent += out.cost;
         const proof = db.prepare('SELECT q.name FROM papers q JOIN proposals p ON p.proof_paper_id = q.id JOIN letters l ON l.id = p.letter_id WHERE l.case_id = ? ORDER BY p.id DESC LIMIT 1').get(case_id) as { name: string } | undefined;

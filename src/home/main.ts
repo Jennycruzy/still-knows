@@ -53,7 +53,7 @@ if (import.meta.main) {
   };
   if (READER_URL) readAll();
 
-  const digs = startDigs({ db, dataDir, ask: modelFromStart(process.env) });
+  const digs = startDigs({ db, dataDir, ask: modelFromStart(process.env), meaning });
   const post = startPost({ db, dataDir, mailer: null, family: process.env.FAMILY_MODE !== undefined });
   post.settle().catch((e) => console.error(e));
   serve({ db, dataDir, digs, post, blackOut: READER_URL ? blackOutAt(READER_URL) : null, pageDir: join(import.meta.dirname, '../../page') }).listen(Number(process.env.PORT ?? 8080));

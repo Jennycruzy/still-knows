@@ -5,12 +5,12 @@ import { getCase, moveCase, WrongState } from './cases.ts';
 import { logLine, type Db } from './db.ts';
 import { LAST, latestTry, startSteps, stepsSince, tell } from './events.ts';
 import { bytesOf, SAMPLES, unchanged, type SampleId } from './intake.ts';
-import { CUT_SHORT, runLetter, usualLimits, type Limits } from './run.ts';
+import { CUT_SHORT, runLetter, usualLimits, type Limits, type Run } from './run.ts';
 import type { PaperRow } from './search.ts';
 
 // Who is digging, who is waiting, who is watching, and whether there is money left for today.
 
-export type DigsOptions = { db: Db; dataDir: string; ask: Ask | null; limits?: Limits; day?: number; at_once?: number; page_wait?: number };
+export type DigsOptions = { db: Db; dataDir: string; ask: Ask | null; meaning?: Run['meaning']; limits?: Limits; day?: number; at_once?: number; page_wait?: number };
 
 type Dig = { case_id: number; visit_id: string; hand: AbortController; watchers: Set<ServerResponse>; running: boolean; done?: Promise<void>; leave?: NodeJS.Timeout; recorded?: Recording };
 type Recording = { run_at: number; case_id: number; said: Turn[] };
@@ -138,7 +138,7 @@ export function startDigs(o: DigsOptions) {
     const beat = setInterval(() => dig.watchers.forEach((res) => res.write(': still here\n\n')), 15_000);
     try {
       const out = await runLetter({
-        db, ask: kept, case_id, visit_id, signal: dig.hand.signal,
+        db, ask: kept, case_id, visit_id, meaning: o.meaning, signal: dig.hand.signal,
         limits: dig.recorded ? { ...limits(), spend: Infinity } : limits(),
         picture: paper.how === 'ocr' ? bytesOf(dataDir, paper) : undefined,
         unchanged: (p) => unchanged(dataDir, p),

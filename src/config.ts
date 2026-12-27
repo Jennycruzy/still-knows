@@ -12,7 +12,10 @@ export const config = {
   cost_when_not_told: 0.1,
   retries_on_failure: 1,
   search_hits_max: 10,
+  papers_to_start: 3,
+  papers_to_start_chars: 6000,
   meaning_seconds_per_call: 15,
+  meaning_seconds_to_look: 2, // someone is waiting
   meaning_pieces_at_once: 90,
   meaning_piece_chars: 700,
   meaning_hits: 40,
@@ -25,6 +28,7 @@ export const config = {
   cancel_no_end_min_days: 60,
   coverage_gap_years: 2,
   second_reader_papers_max: 60,
+  second_reader_near_papers: 5,
   second_reader_retries: 1,
   second_reader_chars_max: 80_000,
   second_reader_tokens: 400,

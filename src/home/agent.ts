@@ -1,9 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.ts';
 import type { Ask, Message, Tool } from '../connectors/model.ts';
-import { fill, fromFile, HELPER, REDRAFT } from './prompts.ts';
+import { fill, fromFile, HELPER, NEAREST, REDRAFT } from './prompts.ts';
 import { findQuote } from './facts.ts';
-import { openPaper, pagesOf, paperInScope, searchPapers, type Ask as Search, type Pointer, type Scope } from './search.ts';
+import { openPaper, pagesOf, paperInScope, searchPapers, type Ask as Search, type Hit, type Pointer, type Scope } from './search.ts';
 
 // Looks through the papers and proposes. It can search, read and suggest; it has no way to decide, approve or send.
 
@@ -153,11 +153,29 @@ export type Desk = {
   letter: string; picture?: Buffer; today: string; papers_reach: string;
   bill_since?: string; // an earlier bill older than this is too old to compare with
   steps_max?: number; signal?: AbortSignal;
+  near?: Hit[]; // what code found for the letter before anyone asked, best first
+  find?: (words: string) => Promise<Hit[]>; // a wider search than his words alone
   pastCases: (company: string) => PastCase[];
   proposed: (p: Proposal) => void;
   drafted: (body: string) => string | null; // what is wrong with the words, if anything
   tell: (event: string, fields: Record<string, unknown>) => void;
 };
+
+// The best papers are laid out with the letter, whole when they are short, so the first look costs no step.
+function laidOut({ db, scope, near = [], tell }: Desk): string {
+  if (!near.length) return '';
+  let room = config.papers_to_start_chars;
+  const papers = near.map((hit, i) => {
+    const parts = i < config.papers_to_start ? openPaper(db, scope, hit.paper_id) : null;
+    const size = parts?.reduce((n, p) => n + p.text.length, 0) ?? Infinity;
+    if (!parts || size > room) return hit;
+    room -= size;
+    const { how } = paperInScope(db, scope, hit.paper_id)!;
+    tell('paper_opened', { paper_id: hit.paper_id, name: hit.name, doc_date: hit.doc_date, how });
+    return { paper_id: hit.paper_id, name: hit.name, doc_date: hit.doc_date, parts };
+  });
+  return `\n\n${NEAREST}\n${fromFile(JSON.stringify({ papers }))}`;
+}
 
 export type Found = { proposal: Proposal; steps: number };
 
@@ -170,7 +188,7 @@ export async function lookThrough(desk: Desk): Promise<Found> {
   const faults = { propose: 0, draft: 0, silent: 0 };
   let askedForNewer = false;
 
-  function use(name: string, given: any): string {
+  function use(name: string, given: any): string | Promise<string> {
     const tool = TOOLS.find((t) => t.name === name);
     const args = name === 'propose' ? inOrder(db, scope, given) : given;
     if (!tool) return 'not accepted: there is no such tool';
@@ -180,9 +198,12 @@ export async function lookThrough(desk: Desk): Promise<Found> {
       return `not accepted: ${bad}${name === 'propose' && HINTS[bad] ? ` (${HINTS[bad]})` : ''}`;
     }
     if (name === 'search_papers') {
-      const hits = searchPapers(db, scope, args as Search);
-      tell('search', { words: args.words, hits: hits.length });
-      return JSON.stringify({ hits });
+      const { words, ...only } = args as Search;
+      const show = (hits: Hit[]) => {
+        tell('search', { words, hits: hits.length });
+        return JSON.stringify({ hits });
+      };
+      return desk.find && !Object.keys(only).length ? desk.find(words).then(show) : show(searchPapers(db, scope, args));
     }
     if (name === 'open_paper') {
       const paper = paperInScope(db, scope, args.paper_id);
@@ -216,7 +237,7 @@ export async function lookThrough(desk: Desk): Promise<Found> {
   }
 
   const system = fill(HELPER, { today: desk.today, papers_reach: desk.papers_reach, case_id, max_steps: steps_max });
-  const messages: Message[] = [{ role: 'user', text: `The letter:\n${fromFile(desk.letter)}`, picture: desk.picture }];
+  const messages: Message[] = [{ role: 'user', text: `The letter:\n${fromFile(desk.letter)}${laidOut(desk)}`, picture: desk.picture }];
   for (;;) {
     desk.signal?.throwIfAborted();
     const said = await desk.ask({ job: 'propose', system, messages, tools: TOOLS, max_tokens: config.model_tokens_per_step, signal: desk.signal });
@@ -226,13 +247,15 @@ export async function lookThrough(desk: Desk): Promise<Found> {
       if (++faults.silent > config.retries_on_failure) throw new Stuck('no answer was proposed');
       messages.push({ role: 'user', text: 'Use a tool. When you are done looking, record your answer with propose.' });
     }
+    const answers: { id: string; text: string | Promise<string> }[] = [];
     for (const call of said.calls) {
       if (++steps > steps_max) {
         if (proposal) return { proposal, steps: steps_max };
         throw new Stuck('too many steps');
       }
-      messages.push({ role: 'tool', id: call.id, text: fromFile(use(call.name, call.args)) });
+      answers.push({ id: call.id, text: use(call.name, call.args) });
     }
+    for (const { id, text } of answers) messages.push({ role: 'tool', id, text: fromFile(await text) });
     if (proposal && (drafted || !needsWords(proposal))) return { proposal, steps };
   }
 }

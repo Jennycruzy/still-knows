@@ -37,6 +37,7 @@ export type Question = {
   approved_domain?: string | null; // where her approved reply on this account went
   told?: (paper: PaperRow) => string | null; // the domain a company's message came from
   found?: (paper: PaperRow, quote: string, pointer: Pointer) => void;
+  near?: number[]; // papers the second reader may also see, after the ones it must
   signal?: AbortSignal;
 };
 
@@ -112,13 +113,15 @@ function readDoubt(text: string): Pick<Doubt, 'author' | 'author2' | 'period' | 
   return { author: v.author, author2: v.author2 ?? null, period, end: v.end ?? null, doubt: v.doubt, paper: typeof v.paper === 'string' ? v.paper : null, why };
 }
 
-async function secondReader(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' | 'signal'>, row: Row, proofs: Whole[]): Promise<Doubt | string> {
+async function secondReader(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' | 'signal' | 'near'>, row: Row, proofs: Whole[]): Promise<Doubt | string> {
   const cents = centsOf(q.letter.amount);
-  const { always, perhaps } = papersThatMatter(allPapers(q.db, q.scope), { creditor: q.letter.creditor, account: q.letter.account, cents });
+  const papers = allPapers(q.db, q.scope);
+  const { always, perhaps } = papersThatMatter(papers, { creditor: q.letter.creditor, account: q.letter.account, cents });
   const given = [...proofs, ...always.filter((p) => !proofs.some((o) => o.id === p.id))];
   const size = (list: Whole[]) => list.reduce((n, p) => n + p.text.length, 0);
   if (given.length > config.second_reader_papers_max || size(given) > config.second_reader_chars_max) return 'There is too much here for me to be sure.';
-  for (const p of perhaps) {
+  const near = (q.near ?? []).flatMap((id) => papers.find((p) => p.id === id) ?? []);
+  for (const p of [...perhaps, ...near]) {
     if (given.length === config.second_reader_papers_max) break;
     if (!given.some((g) => g.id === p.id) && size(given) + p.text.length <= config.second_reader_chars_max) given.push(p);
   }
