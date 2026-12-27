@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { SAMPLES } from '../fixtures/family.ts';
+import { cancelledReply, detailsReply, hashOf, replyProblem, type Facts } from '../src/home/replies.ts';
+
+const [pinefield, , evergreen] = SAMPLES;
+const A: Facts = { letter_date: '2026-12-02', cents: 8900, account: 'PF-20417', period: ['2010-01-01', '2010-03-31'], name: 'Walter Pruett', creditor: 'Pinefield Health Club' };
+
+test('the fixed replies are the sample replies, word for word', () => {
+  assert.equal(cancelledReply(A, { date: '2009-11-03', end: '2009-11-30', text: 'Please cancel my membership', by_him: true }), pinefield.reply);
+  const c: Facts = { ...A, account: 'EM-5530', creditor: 'Evergreen Motor Club' };
+  assert.equal(detailsReply(c, { date: '2011-03-14', end: null, text: 'membership', by_him: true }, true), evergreen.reply);
+});
+
+test('a reply never accuses, never owns the debt and never offers to pay', () => {
+  for (const bad of ['Walter does not owe this debt and you must stop writing. Or we will see you in court.', 'You received his cancellation in 2009.', 'If this is right we will pay at once.', 'He forgot.', 'He is ill.', 'I write on behalf of my father.', 'word '.repeat(121), 'One. Two. Three. Four. Five. Six. Seven.']) {
+    assert.ok(replyProblem(bad, 'first', null), bad.slice(0, 40));
+  }
+  for (const good of [pinefield.reply!, evergreen.reply!, 'He still will not settle for less.'.replace('settle', 'accept'), detailsReply(A, null, false), 'You wrote from Court Street Dental. Please send a copy.']) {
+    assert.equal(replyProblem(good, 'first', 'Court Street Dental'), null, good.slice(0, 40));
+  }
+  assert.equal(replyProblem(pinefield.chase!, 'chase', 'Pinefield Health Club'), null);
+});
+
+test('her yes covers the words, the pages and the address', () => {
+  const one = { body: 'Hello.', pages: [{ paper_id: 1, page: 1 }], send_to: 'a@b.example' };
+  const all = [one, { ...one, body: 'Hello!' }, { ...one, pages: [{ paper_id: 1, page: 2 }] }, { ...one, send_to: 'a@c.example' }, { ...one, send_to: null }].map(hashOf);
+  assert.equal(new Set(all).size, 5);
+  assert.equal(hashOf({ ...one }), all[0]);
+});

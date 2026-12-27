@@ -1,0 +1,190 @@
+import { config } from '../config.ts';
+import type { Ask, Said } from '../connectors/model.ts';
+import { lookThrough, Stuck, type PastCase, type Proposal } from './agent.ts';
+import { getCase, moveCase } from './cases.ts';
+import { inOneGo, logLine, type Db } from './db.ts';
+import { centsOf, decide, papersReach, type Decision } from './decide.ts';
+import { shortAccount, tell } from './events.ts';
+import { holds, inWords, isDate, squash, type Period } from './facts.ts';
+import { fromFile, READ_LETTER, TRY_AGAIN } from './prompts.ts';
+import { cancelledReply, detailsReply, replyProblem, saveDraft, withSignOff, type Facts, type Proof } from './replies.ts';
+import { textOf, type PaperRow, type Scope } from './search.ts';
+
+// Takes one letter from "it came" to an answer and a draft. Nothing here can say yes or send.
+
+export type Limits = { steps: number; spend: number; seconds: number };
+export const usualLimits = (): Limits => ({ steps: config.steps_per_letter, spend: config.spend_per_letter, seconds: config.seconds_per_letter });
+
+export type Run = {
+  db: Db; ask: Ask; case_id: number; visit_id: string;
+  unchanged: (paper: PaperRow) => boolean;
+  picture?: Buffer; limits?: Limits; signal?: AbortSignal; now?: number;
+};
+
+type LetterRow = {
+  id: number; paper_id: number; sender: string | null; creditor: string | null; amount: string | null; account: string | null; name: string | null;
+  period_start: string | null; period_end: string | null; letter_date: string | null; printed_email: string | null;
+};
+export type Outcome = { state: 'judged' | 'stuck' | 'stopped'; decision?: Decision; cost: number; seconds: number };
+
+// Counts money, time and tries for one letter. Past any limit nothing more is asked.
+function metered(ask: Ask, limits: Limits, stop?: AbortSignal) {
+  const started = Date.now();
+  const time = AbortSignal.timeout(Math.max(1, limits.seconds * 1000));
+  const signal = stop ? AbortSignal.any([stop, time]) : time;
+  const spent = { cost: 0, over: '' };
+  const past = (limit: string) => {
+    spent.over = limit;
+    return new Stuck(limit);
+  };
+  const careful: Ask = async (question) => {
+    for (let turn = 0; ; turn++) {
+      stop?.throwIfAborted();
+      if (time.aborted) throw past('out of time');
+      if (spent.cost >= limits.spend) throw past('the money for this letter is used up');
+      try {
+        const said: Said = await ask({ ...question, signal });
+        spent.cost += said.cost;
+        return said;
+      } catch (e) {
+        if (stop?.aborted || turn >= config.retries_on_failure) throw e;
+      }
+    }
+  };
+  return { ask: careful, spent, signal, seconds: () => (Date.now() - started) / 1000 };
+}
+
+const FIELDS = ['sender', 'creditor', 'amount', 'account', 'name', 'period_start', 'period_end', 'letter_date', 'printed_email'] as const;
+
+async function readLetter(ask: Ask, text: string, picture?: Buffer): Promise<Record<(typeof FIELDS)[number], string | null>> {
+  const letter = picture ? READ_LETTER : `${READ_LETTER}\n\n${fromFile(text)}`;
+  for (let turn = 0; turn <= config.retries_on_failure; turn++) {
+    const said = await ask({ job: 'read', messages: [{ role: 'user', text: turn ? `${letter}\n\n${TRY_AGAIN}` : letter, picture }], max_tokens: config.second_reader_tokens });
+    try {
+      const v = JSON.parse(said.text.slice(said.text.indexOf('{'), said.text.lastIndexOf('}') + 1));
+      const right = Object.keys(v).length === FIELDS.length && FIELDS.every((f) => v[f] === null || typeof v[f] === 'string');
+      const dates = ['period_start', 'period_end', 'letter_date'].every((f) => v[f] === null || isDate(v[f]));
+      if (right && dates) return v;
+    } catch {}
+  }
+  throw new Stuck('the letter could not be read');
+}
+
+function pastCases(db: Db, scope: Scope, company: string): PastCase[] {
+  const rows = db.prepare('SELECT id AS case_id, company, state, answer, opened, closed FROM cases WHERE archive_id = ? AND visit_id = ? ORDER BY id DESC').all(scope.archive_id, scope.visit_id) as PastCase[];
+  return rows.filter((c) => c.company && (squash(c.company).includes(squash(company)) || squash(company).includes(squash(c.company))));
+}
+
+const pointerText = (p: unknown) => (p ? JSON.stringify(p) : null);
+
+function saveProposal(db: Db, letter_id: number, p: Proposal): number {
+  return Number(db.prepare(`INSERT INTO proposals(letter_id, answer, reason, proof_paper_id, pointer, quote, proof2_paper_id, pointer2, quote2, ruled_out, clues, what_to_check)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(letter_id, p.answer, p.reason, p.proof_paper_id, pointerText(p.pointer), p.quote, p.proof2_paper_id, pointerText(p.pointer2), p.quote2, p.ruled_out, JSON.stringify(p.clues), p.what_to_check).lastInsertRowid);
+}
+
+export async function runLetter(run: Run): Promise<Outcome> {
+  const { db, case_id, visit_id } = run;
+  const now = run.now ?? Date.now();
+  const today = new Date(now).toISOString().slice(0, 10);
+  const row = getCase(db, case_id, visit_id);
+  if (!row) throw new Error('no such case');
+  const scope: Scope = { archive_id: row.archive_id, visit_id };
+  moveCase(db, case_id, visit_id, 'dig', 'her');
+  const limits = run.limits ?? usualLimits();
+  const meter = metered(run.ask, limits, run.signal);
+  const done = (state: Outcome['state'], decision?: Decision): Outcome => ({ state, decision, cost: meter.spent.cost, seconds: meter.seconds() });
+  try {
+    const letter = db.prepare('SELECT * FROM letters WHERE case_id = ? ORDER BY id DESC LIMIT 1').get(case_id) as LetterRow;
+    const text = textOf(db, letter.paper_id);
+    if (letter.sender === null) {
+      Object.assign(letter, await readLetter(meter.ask, text, run.picture));
+      if (letter.printed_email && !text.toLowerCase().includes(letter.printed_email.toLowerCase())) letter.printed_email = null;
+      db.prepare(`UPDATE letters SET ${FIELDS.map((f) => `${f} = :${f}`).join(', ')} WHERE id = :id`).run({ id: letter.id, ...Object.fromEntries(FIELDS.map((f) => [f, letter[f]])) });
+      db.prepare('UPDATE cases SET company = ?, account = ? WHERE id = ?').run(letter.creditor, letter.account, case_id);
+    }
+    const { sender, creditor, amount, account, period_start, period_end } = letter;
+    tell(db, case_id, 'letter_read', { sender, creditor, amount, account, period_start, period_end });
+
+    const reach = papersReach(db, scope, letter, row.opened, today);
+    if (reach.last) db.prepare('INSERT OR REPLACE INTO coverage(archive_id, visit_id, company, last_date, paper_id) VALUES (?,?,?,?,?)').run(scope.archive_id, visit_id, creditor, reach.last, reach.paper_id);
+
+    let proposal_id = 0;
+    let body: string | null = null;
+    const { proposal, steps } = await lookThrough({
+      db, scope, case_id, ask: meter.ask, letter: text, picture: run.picture, today: inWords(today), papers_reach: reach.last ? inWords(reach.last) : 'no dated paper yet',
+      steps_max: limits.steps, signal: run.signal,
+      pastCases: (company) => pastCases(db, scope, company),
+      proposed: (p) => { proposal_id = saveProposal(db, letter.id, p); },
+      drafted: (words) => {
+        const { answer, reason } = db.prepare('SELECT answer, reason FROM proposals WHERE id = ?').get(proposal_id) as Proposal;
+        const problem = answer === 'not_owed' && reason !== 'cancelled' ? replyProblem(withSignOff(words), 'first', creditor) : null;
+        if (!problem) body = withSignOff(words);
+        return problem;
+      },
+      tell: (event, fields) => tell(db, case_id, event as 'search', fields),
+    });
+
+    const decision = await decide({
+      db, scope, letter: { ...letter, text }, put: proposal, ask: meter.ask, papers_reach: reach.last, unchanged: run.unchanged, signal: run.signal,
+      approved_domain: approvedDomain(db, scope, creditor, account),
+      told: (paper) => (db.prepare("SELECT sender FROM messages WHERE paper_id = ? AND direction = 'in'").get(paper.id) as { sender: string } | undefined)?.sender.split('@').at(-1) ?? null,
+      found: (paper, quote, pointer) => tell(db, case_id, 'paper_found', { paper_id: paper.id, name: paper.name, doc_date: paper.doc_date, quote, pointer }),
+    });
+    run.signal?.throwIfAborted();
+    if (meter.spent.over) throw new Stuck(meter.spent.over);
+    if (getCase(db, case_id, visit_id)?.state !== 'digging') return done('stopped');
+
+    const reply = decision.answer === 'owed' ? null : writeReply(db, letter, text, proposal, decision, body);
+    const seconds = meter.seconds();
+    inOneGo(db, () => {
+      db.prepare('UPDATE proposals SET steps = ?, cost = ?, seconds = ? WHERE id = ?').run(steps, meter.spent.cost, seconds, proposal_id);
+      const d = decision.doubt;
+      if (d) db.prepare('INSERT INTO doubts(proposal_id, author, author2, period_start, period_end, end_date, doubt, paper_id, why, papers_given, model, cost, seconds) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(proposal_id, d.author, d.author2, d.period?.[0] ?? null, d.period?.[1] ?? null, d.end, d.doubt, d.paper_id, d.why, JSON.stringify(d.papers_given), d.model, d.cost, d.seconds);
+      for (const c of decision.checks) {
+        db.prepare('INSERT INTO checks(proposal_id, check_id, passed, detail, at) VALUES (?,?,?,?,?)').run(proposal_id, c.check, c.passed ? 1 : 0, c.words, Date.now());
+        tell(db, case_id, 'check', c);
+        logLine(db, { case_id, kind: 'check', text: `${c.check} ${c.passed ? 'passed' : 'failed'}, account ${shortAccount(account)}`, public: true });
+      }
+    });
+    moveCase(db, case_id, visit_id, 'judge', 'code', { answer: decision.answer, reason: decision.reason, proposal_id });
+    logLine(db, { case_id, kind: 'verdict', text: `${decision.answer}, account ${shortAccount(account)}`, public: true });
+    tell(db, case_id, 'verdict', { answer: decision.answer, reason: decision.reason, words: decision.words, proof_paper_id: proposal.proof_paper_id, failed_check: decision.failed_check });
+    if (reply) tell(db, case_id, 'reply_ready', { reply_id: saveDraft(db, { case_id, kind: 'first', ...reply, send_to: letter.printed_email }) });
+    return done('judged', decision);
+  } catch (e) {
+    if (run.signal?.aborted) {
+      tell(db, case_id, 'stopped');
+      return done('stopped');
+    }
+    if (getCase(db, case_id, visit_id)?.state === 'digging') moveCase(db, case_id, visit_id, 'give_up', 'code');
+    logLine(db, { case_id, kind: 'stuck', text: e instanceof Stuck ? `stopped: ${e.message}` : 'stopped: something we rely on did not answer', public: true });
+    tell(db, case_id, 'stuck', { words: 'I could not finish. Nothing was sent. Try again.' });
+    return done('stuck');
+  }
+}
+
+function approvedDomain(db: Db, scope: Scope, creditor: string | null, account: string | null): string | null {
+  const rows = db.prepare(`SELECT r.send_to, c.company, c.account FROM replies r JOIN approvals a ON a.reply_id = r.id AND a.full_hash = r.full_hash JOIN cases c ON c.id = r.case_id
+    WHERE c.archive_id = ? AND c.visit_id = ? AND r.send_to IS NOT NULL ORDER BY a.id DESC`).all(scope.archive_id, scope.visit_id) as { send_to: string; company: string | null; account: string | null }[];
+  const match = rows.find((r) => account && squash(r.account ?? '') === squash(account) && squash(r.company ?? '') === squash(creditor ?? ''));
+  return match?.send_to.split('@').at(-1) ?? null;
+}
+
+// The agent's own words are used only where no fixed reply fits and the answer is still the one it wrote them for.
+function writeReply(db: Db, letter: LetterRow, text: string, put: Proposal, decision: Decision, drafted: string | null) {
+  const printed = (what: string | null) => (holds(text, what) ? what : null);
+  const read = decision.checks.find((c) => c.check === 'letter_read')?.passed;
+  const facts: Facts = {
+    letter_date: letter.letter_date, account: printed(letter.account), name: printed(letter.name) ?? 'Walter Pruett', creditor: letter.creditor,
+    cents: read ? centsOf(letter.amount) : null,
+    period: read && letter.period_start && letter.period_end ? ([letter.period_start, letter.period_end] as Period) : null,
+  };
+  const paper = put.proof_paper_id === null ? null : (db.prepare('SELECT * FROM papers WHERE id = ?').get(put.proof_paper_id) as PaperRow | undefined);
+  const proof: Proof | null = paper && decision.his_paper ? { date: paper.doc_date, end: decision.doubt?.end ?? null, text: textOf(db, paper.id), by_him: decision.doubt?.author === 'him' } : null;
+  const page = (p: Proposal['pointer']) => (p?.page === undefined ? [] : [{ paper_id: p.paper_id, page: p.page }]);
+  if (decision.answer === 'cant_tell') return { body: detailsReply(facts, proof, decision.he_ended_it), pages: proof ? page(put.pointer) : [] };
+  const words = decision.reason === 'cancelled' ? cancelledReply(facts, proof!) : drafted;
+  if (!words) throw new Stuck('no reply was written');
+  return { body: words, pages: page(put.pointer) };
+}
