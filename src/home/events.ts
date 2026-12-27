@@ -24,3 +24,6 @@ export const latestTry = (db: Db, case_id: number) => (db.prepare("SELECT ifnull
 
 // "PF-20417" is written down as "…17" wherever anyone may read it.
 export const shortAccount = (account: string | null) => (account ? `…${account.replace(/[^A-Za-z0-9]/g, '').slice(-config.log_account_digits_shown)}` : 'no number');
+
+// The name of a file can have an account number in it too.
+export const shortNumbers = (text: string) => text.replace(/\d{5,}/g, (n) => `…${n.slice(-config.log_account_digits_shown)}`);

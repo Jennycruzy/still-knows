@@ -8,7 +8,7 @@ import { FAMILY, logLine, type Db } from './db.ts';
 import { runDay, type Day } from './daily.ts';
 import type { Digs } from './digs.ts';
 import { attachedPicture, handSample, keepCovered, keepFile, pictureOf, SAMPLES, shaOf, soundOf, type NewFile, type SampleId } from './intake.ts';
-import { joinCases, mightBelong, openLetter, toRead } from './repeats.ts';
+import { canLookAgain, joinCases, lookAgain, mightBelong, openLetter, toRead } from './repeats.ts';
 import { PLAYS, type Company, type PlayId } from './play_company.ts';
 import type { BlackOut, Unzip } from './reader_client.ts';
 import { askPapers } from './question.ts';
@@ -77,7 +77,7 @@ async function oneCase({ home, visit, res, id }: Call) {
   const row = seeCase(home.db, id, visit.id);
   if (!row) throw new Refused(404);
   const view = caseView(home.db, row);
-  json(res, 200, { ...caseCard(row), mine: row.visit_id === visit.id, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read: toRead(home.db, row), might_belong: mightBelong(home.db, row), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
+  json(res, 200, { ...caseCard(row), mine: row.visit_id === visit.id, kept: row.archive_id !== FAMILY, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read: toRead(home.db, row), might_belong: mightBelong(home.db, row), look_again: canLookAgain(home.db, row), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
 }
 
 // A file comes as its bytes, with its name beside them. The name is only shown to her, and nothing here looks inside.
@@ -220,6 +220,13 @@ function dealtWith(call: Call) {
 }
 
 // Two letters about one matter. She says so, and the later one goes on the earlier case.
+function lookOnceMore(call: Call) {
+  ownCase(call);
+  if (!call.home.digs.canStart(null)) throw new Refused(503, 'resting');
+  lookAgain(call.home.db, call.id, call.visit.id);
+  json(call.res, 200, { case_id: call.id });
+}
+
 async function putTogether(call: Call) {
   const { home, visit, req, res, id } = call;
   ownCase(call);
@@ -389,18 +396,24 @@ function papers({ home, visit, res }: Call) {
   const now = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND state IN ('waiting','reading')").get(visit.id, visit.id) as { n: number };
   const unopened = home.db.prepare("SELECT name FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND state = 'unopened' ORDER BY name").all(visit.id, visit.id) as { name: string }[];
   const locked = home.db.prepare("SELECT name FROM papers WHERE archive_id = ? AND visit_id = ? AND state = 'locked' ORDER BY name").all(visit.id, visit.id) as { name: string }[];
+  const ready = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND state = 'done'").get(visit.id, visit.id) as { n: number };
+  const letters = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'demand'").get(visit.id, visit.id) as { n: number };
   json(res, 200, {
     walter: (count.get(FAMILY, FAMILY) as { n: number }).n,
     mine: (count.get(visit.id, visit.id) as { n: number }).n,
+    ready: ready.n,
     locked: locked.map((p) => p.name),
     unopened: visit.id === FAMILY ? [] : unopened.map((p) => p.name),
     waiting: now.n,
+    letters: visit.id === FAMILY ? 0 : letters.n,
+    removable: !home.seat,
   });
 }
 
 function publicLog({ home, res, url }: Call) {
-  const only = url.searchParams.get('checks') === '1' ? "AND kind = 'check'" : '';
-  json(res, 200, { lines: home.db.prepare(`SELECT id, at, case_id, kind, text FROM log WHERE public = 1 ${only} ORDER BY id DESC LIMIT 300`).all() });
+  const only = url.searchParams.get('checks') === '1' ? "AND l.kind = 'check'" : '';
+  json(res, 200, { lines: home.db.prepare(`SELECT l.id, l.at, l.case_id, l.kind, l.text, CASE WHEN c.archive_id = '${FAMILY}' THEN c.company END AS company
+    FROM log l LEFT JOIN cases c ON c.id = l.case_id WHERE l.public = 1 ${only} ORDER BY l.id DESC LIMIT 300`).all() });
 }
 
 function removeVisit({ home, visit, res }: Call) {
@@ -423,6 +436,7 @@ const ROUTES: [method: string, path: RegExp, run: (call: Call) => void | Promise
   ['POST', /^\/api\/cases\/(\d{1,12})\/stop$/, stopDig],
   ['POST', /^\/api\/cases\/(\d{1,12})\/dealt$/, dealtWith],
   ['POST', /^\/api\/cases\/(\d{1,12})\/join$/, putTogether],
+  ['POST', /^\/api\/cases\/(\d{1,12})\/again$/, lookOnceMore],
   ['POST', /^\/api\/cases\/(\d{1,12})\/company$/, playCompany],
   ['POST', /^\/api\/cases\/(\d{1,12})\/later$/, twoWeeksLater],
   ['PUT', /^\/api\/replies\/(\d{1,12})$/, changeWords],

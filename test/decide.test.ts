@@ -53,6 +53,27 @@ test('letter_read stops a field that is not printed, two amounts, and months rea
   assert.deepEqual([other.answer, other.failed_check], ['cant_tell', 'letter_read']);
 });
 
+test('readings-differ-cant-tell: when the photo reads two ways on the amount, there is no answer', async () => {
+  for (const claim of [put(CANCELLED), { ...put(CANCELLED), answer: 'cant_tell', reason: null, ruled_out: 'cancelled' } as Put]) {
+    const d = await ask({ ...PINEFIELD, amount: '98.00' }, claim, yes(PINEFIELD, 'cancelled', CANCELLED.proof));
+    assert.deepEqual([d.answer, d.failed_check], ['cant_tell', 'letter_read']);
+    assert.match(d.words, /I could not read the amount for sure\./);
+  }
+});
+
+test('bare-balance-is-no-period: a balance with only a date on it can never be not owed', async () => {
+  const text = PINEFIELD.text.replace(/for January to March 2010/, 'as of 31 March 2010');
+  assert.notEqual(text, PINEFIELD.text);
+  const bare = readAs(text, 'Brindlemoth Accounts', 'Pinefield Health Club');
+  assert.deepEqual([bare.period_start, bare.period_end], [null, null]);
+  const d = await ask(bare, put(CANCELLED), yesReader('cancelled', null, textOf(CANCELLED.proof)));
+  assert.equal(d.answer, 'cant_tell');
+  assert.ok(failed(d).includes('dates_fit'));
+  // A first reading that makes months out of that date is stopped by the second.
+  const guessed = await ask({ ...PINEFIELD, text }, put(CANCELLED), yesReader('cancelled', null, textOf(CANCELLED.proof)));
+  assert.equal(guessed.answer, 'cant_tell');
+});
+
 test('proof_exists stops a paper that is missing, locked, changed, or a recording', async () => {
   const p = put(CANCELLED);
   const reader = yes(PINEFIELD, 'cancelled', CANCELLED.proof);

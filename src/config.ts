@@ -88,6 +88,7 @@ export const config = {
   // visits
   visits_per_address_per_hour: 20,
   own_letters_per_visit: 2,
+  looks_again_per_letter: 2,
   visit_total_mb: 25,
   letter_photo_mb: 10,
   model_picture_mb: 4,

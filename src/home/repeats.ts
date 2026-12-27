@@ -1,5 +1,6 @@
+import { config } from '../config.ts';
 import { getCase, moves, openCase, WrongState, type CaseRow } from './cases.ts';
-import { inOneGo, logLine, type Db } from './db.ts';
+import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
 import { shortAccount } from './events.ts';
 import { holds, squash } from './facts.ts';
 import { textOf } from './search.ts';
@@ -63,5 +64,23 @@ export function joinCases(db: Db, id: number, other: number, visitId: string): n
     db.prepare('DELETE FROM cases WHERE id = ?').run(row.id);
     logLine(db, { case_id: old.id, kind: 'letter', text: `she put two letters together, account ${shortAccount(old.account ?? row.account)}`, public: true });
     return old.id;
+  });
+}
+
+// Papers she brought in after a letter of her own was looked into can change the answer. Nobody has written to anyone yet.
+export function canLookAgain(db: Db, row: CaseRow): boolean {
+  if (row.archive_id === FAMILY || row.state !== 'judged' || toRead(db, row) || wrote(db, row.id)) return false;
+  const { looks } = db.prepare("SELECT count(*) AS looks FROM log WHERE case_id = ? AND kind = 'again'").get(row.id) as { looks: number };
+  return looks < config.looks_again_per_letter && !!db.prepare("SELECT 1 FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND state = 'done' AND added > ?").get(row.archive_id, row.visit_id, row.opened);
+}
+
+// It is as if the letter came now, so what she has brought in since counts among the papers he kept before it.
+export function lookAgain(db: Db, id: number, visitId: string) {
+  inOneGo(db, () => {
+    const row = getCase(db, id, visitId);
+    if (!row || !canLookAgain(db, row)) throw new WrongState('nothing new to look at');
+    db.prepare('DELETE FROM proposals WHERE letter_id = (SELECT max(id) FROM letters WHERE case_id = ?)').run(id);
+    db.prepare('UPDATE cases SET opened = ? WHERE id = ?').run(Date.now(), id);
+    logLine(db, { case_id: id, kind: 'again', text: 'looking again, because she brought in more of his papers', public: true });
   });
 }

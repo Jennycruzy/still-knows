@@ -5,7 +5,7 @@ import { lookThrough, Stuck, type PastCase, type Proposal } from './agent.ts';
 import { getCase, moveCase } from './cases.ts';
 import { inOneGo, logLine, type Db } from './db.ts';
 import { centsOf, decide, papersReach, quoteAt, saysCleared, type Decision, type Since } from './decide.ts';
-import { shortAccount, tell } from './events.ts';
+import { shortAccount, shortNumbers, tell } from './events.ts';
 import { herWords } from './familycopy.ts';
 import { addMonths, holds, inWords, isDate, squash, type Period } from './facts.ts';
 import { searchBoth } from './meaning.ts';
@@ -136,6 +136,13 @@ export async function runLetter(run: Run): Promise<Outcome> {
     const reach = papersReach(db, scope, letter, row.opened, today);
     if (reach.last) db.prepare('INSERT OR REPLACE INTO coverage(archive_id, visit_id, company, last_date, paper_id) VALUES (?,?,?,?,?)').run(scope.archive_id, visit_id, creditor, reach.last, reach.paper_id);
 
+    const listed = new Set<string>();
+    const paperOpened = (name: string) => {
+      if (listed.has(name)) return;
+      listed.add(name);
+      logLine(db, { case_id, kind: 'paper', text: `opened ${shortNumbers(name)}`, public: true });
+    };
+
     let proposal_id = 0;
     let body: string | null = null;
     const { proposal, steps } = await lookThrough({
@@ -150,7 +157,10 @@ export async function runLetter(run: Run): Promise<Outcome> {
         if (!problem) body = whole;
         return problem;
       },
-      tell: (event, fields) => tell(db, case_id, event as 'search', fields),
+      tell: (event, fields) => {
+        tell(db, case_id, event as 'search', fields);
+        if (event === 'paper_opened') paperOpened(String(fields.name));
+      },
     });
 
     const decision = await decide({

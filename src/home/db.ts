@@ -255,7 +255,7 @@ export function inOneGo<T>(db: Db, work: () => T): T {
 
 // A visitor's own letter is told of in these words only, whatever the caller wrote.
 const OWN_LINES: Record<string, string> = {
-  letter: 'another letter came', wake: 'looked at again', chase: 'the wait is over', mail: 'a message was kept', play: 'the company was played',
+  letter: 'another letter came', paper: 'opened a paper', again: 'looking again, with more papers', wake: 'looked at again', chase: 'the wait is over', mail: 'a message was kept', play: 'the company was played',
   stuck: 'could not finish', late: 'waiting', refused: 'refused a request', away: 'the search by meaning did not answer', note: 'a note was read',
 };
 const IN_WORDS: Record<string, string> = { not_owed: 'not owed', owed: 'owed', cant_tell: "can't tell" };
