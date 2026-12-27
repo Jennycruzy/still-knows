@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import { config } from '../config.ts';
-import { meaningAt, type Meaning, type Near, type Place } from '../connectors/pinecone.ts';
+import { MeaningAway, meaningAt, type Meaning, type Near, type Place } from '../connectors/pinecone.ts';
 import { FAMILY, type Db } from './db.ts';
 import { openPaper, searchPapers, type Hit, type PaperRow, type Scope } from './search.ts';
 
 // Finds a paper by what it means, for letters that do not use his words. It only points: every paper it names is looked up again here.
 
 export const meaningFromStart = (env: NodeJS.ProcessEnv): Meaning | null => (env.MEANING_URL ? meaningAt(env.MEANING_URL, env.MEANING_INDEX || 'still-knows') : null);
+
+export { MeaningAway };
 
 // A visit's own name is what lets a browser in, so it never leaves this machine.
 export const spaceOf = (visit_id: string) => (visit_id === FAMILY ? FAMILY : `visit-${createHash('sha256').update(visit_id).digest('hex').slice(0, 32)}`);

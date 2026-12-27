@@ -4,7 +4,7 @@ import { moveCase } from './cases.ts';
 import { openDb, type Db } from './db.ts';
 import { modelFromStart, startDigs } from './digs.ts';
 import { readWaiting, shelveFamily } from './intake.ts';
-import { clearSpaces, meaningFromStart, placeNew } from './meaning.ts';
+import { clearSpaces, MeaningAway, meaningFromStart, placeNew } from './meaning.ts';
 import { blackOutAt, readerAt } from './reader_client.ts';
 import { serve } from './routes.ts';
 import { startPost } from './send.ts';
@@ -32,9 +32,15 @@ if (import.meta.main) {
   const meaning = meaningFromStart(process.env);
   const placeAll = async () => {
     if (!meaning) return;
-    const count = await placeNew(db, meaning);
-    if (count) console.log(`placed ${count} papers by meaning`);
-    await clearSpaces(db, meaning);
+    try {
+      const count = await placeNew(db, meaning);
+      if (count) console.log(`placed ${count} papers by meaning`);
+      await clearSpaces(db, meaning);
+    } catch (e) {
+      if (!(e instanceof MeaningAway)) throw e;
+      console.error(`${e.message}; his words are still searched, and it is asked again later`);
+      setTimeout(() => placeAll().catch((e) => console.error(e)), config.reader_away_minutes * 60_000).unref();
+    }
   };
   const hearAll = async () => {
     const count = voice ? await hearWaiting(db, dataDir, voice) : 0;
@@ -49,7 +55,7 @@ if (import.meta.main) {
       setTimeout(readAll, config.reader_away_minutes * 60_000).unref();
     }
     await hearAll().catch(() => console.error('the voice service cannot be reached; the notes wait'));
-    await placeAll().catch(() => console.error('the meaning search cannot be reached; his words are still searched'));
+    await placeAll().catch((e) => console.error(e));
   };
   if (READER_URL) readAll();
 
