@@ -143,7 +143,7 @@ export const SAYS = {
   visitLimit: "That's the limit for one visit. Remove your files to start again.",
   unopenable: "I can't open files just now. Nothing was kept. Try again in a while.",
   empty: 'No papers yet. It still works. Every letter you keep becomes memory.',
-  proof: 'To show something is not owed, add the proof, and any dated paper with his name on it from after the months they are charging for.',
+  proof: 'To show something is not owed, add the proof, and any dated paper with his name on it from after the months they are charging for. If more than two years lie between the two, add one from in between.',
   mine: (n) => `${papers(n)} from you.`.replace(/^./, (c) => c.toUpperCase()),
   walters: (n) => `Walter's ${n} papers are kept apart from yours. Your letters are never looked up in his.`,
   limits: (files, mb) => `Up to ${files} files for one visit, ${mb} MB each.`,
