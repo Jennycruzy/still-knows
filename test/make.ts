@@ -16,8 +16,11 @@ export function makeZip(files: ZipInput[]): Buffer {
     const name = Buffer.from(f.name);
     const packed = deflateRawSync(f.bytes);
     const size = f.claimedSize ?? f.bytes.length;
+    // Says the name is written the new way, as any zip program does when it has more than plain letters.
+    const flags = name.length === f.name.length ? 0 : 0x800;
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(flags, 6);
     local.writeUInt16LE(8, 8);
     local.writeUInt32LE(crc32(f.bytes), 14);
     local.writeUInt32LE(packed.length, 18);
@@ -25,6 +28,7 @@ export function makeZip(files: ZipInput[]): Buffer {
     local.writeUInt16LE(name.length, 26);
     const entry = Buffer.alloc(46);
     entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt16LE(flags, 8);
     entry.writeUInt16LE(8, 10);
     entry.writeUInt32LE(crc32(f.bytes), 16);
     entry.writeUInt32LE(packed.length, 20);

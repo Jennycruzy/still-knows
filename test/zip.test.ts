@@ -18,6 +18,11 @@ test('zip names cannot point outside, and links are dropped', () => {
   assert.deepEqual(files.map((f) => f.name), ['passwd', 'water.txt', 'water (2).txt']);
 });
 
+test('marks that turn letters round are taken out of zip names', () => {
+  const files = unzip(makeZip([{ name: 'bill\u2066\u202egpj.exe', bytes: Buffer.from('a') }]), { files: 5, bytes: 1000 });
+  assert.equal(files[0].name, 'billgpj.exe');
+});
+
 test('a zip that is too much is refused whole', () => {
   const many = Array.from({ length: 21 }, (_, i) => ({ name: `${i}.txt`, bytes: letter }));
   assert.throws(() => unzip(makeZip(many), limits), ZipRefused);
