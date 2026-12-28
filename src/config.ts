@@ -39,6 +39,7 @@ export const config = {
   owed_lookback_months: 18,
   owed_amount_tolerance: 0.25,
   cancel_max_gap_months: 24,
+  not_his_max_gap_months: 24,
   cancel_quiet_after_months: 12,
   cancel_quiet_max_months: 3,
   cancel_no_end_min_days: 60,

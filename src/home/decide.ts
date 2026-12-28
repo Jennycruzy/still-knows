@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.ts';
 import type { Ask } from '../connectors/model.ts';
-import { accountsIn, addDays, addMonths, asMoney, datesIn, endsMonth, findQuote, holds, holdsName, inWords, isDate, moneyIn, nameWords, notRenewed, paidOn, payDetails, periodIn, saysNothingOwed, saysPaid, squash, strangePayee, widen, wordsIn, type Period } from './facts.ts';
+import { accountsIn, addDays, addMonths, asMoney, datesIn, endsMonth, findQuote, holds, holdsName, inWords, isDate, moneyIn, nameWords, notRenewed, paidOn, payDetails, periodIn, saysNothingOwed, saysPaid, squash, strangePayee, unbroken, widen, wordsIn, type Period } from './facts.ts';
 import { CLAIMS, fill, fromFile, SECOND_READER, TRY_AGAIN } from './prompts.ts';
 import { allPapers, pagesOf, paperInScope, papersThatMatter, textOf, type PaperRow, type Pointer, type Scope, type Whole } from './search.ts';
 import { askedOn, clausesOf, markedPaid, restExplained } from './sums.ts';
@@ -112,7 +112,8 @@ export function quoteAt(pages: Map<number, string>, pointer: Pointer | null, quo
   const at = findQuote(page, quote, pointer.char_start, pointer.char_end);
   if (!at) return null;
   if (wordsIn(quote) < config.quote_min_words) {
-    const row = page.slice(page.lastIndexOf('\n', at.start - 1) + 1, `${page}\n`.indexOf('\n', at.end));
+    const lines = `${unbroken(page)}\n`;
+    const row = page.slice(lines.lastIndexOf('\n', at.start - 1) + 1, lines.indexOf('\n', at.end));
     if (squash(row) !== squash(quote) || !(holds(row, account) || accountsIn(row).length || moneyIn(row).length)) return null;
   }
   const { start, end } = widen(page, at);
@@ -331,22 +332,25 @@ export async function decide(q: Question): Promise<Decision> {
       return from >= earliest && to <= addMonths(end ?? proof.doc_date!, config.cancel_max_gap_months) ? null : wrong;
     }
     // A receipt that says which months it is for is no proof of others.
-    const paidFor = row === 'paid' && words ? periodIn(words.slice(Math.max(0, words.search(/\bfor (?=(?:the )?(?:months? of |year |quarter )?(?:[A-Z][a-z]{2,8}\.? (?:19|20)\d\d|\d))/)))) : null;
+    const said = (words ?? '').replace(/\s+/g, ' ');
+    const paidFor = row === 'paid' && words ? periodIn(said.slice(Math.max(0, said.search(/\bfor (?=(?:the )?(?:months? of |year |quarter )?(?:[A-Z][a-z]{2,8}\.? (?:19|20)\d\d|\d))/)))) : null;
     if (paidFor && (paidFor[1] < from || paidFor[0] > to)) return wrong;
     if (row === 'paid' || row === 'company_cleared') return proof.doc_date && proof.doc_date > from ? null : wrong;
+    // Whose account it was years ago does not say whose it is now.
+    if (row === 'not_his') return !proof.doc_date || (from <= addMonths(proof.doc_date, config.not_his_max_gap_months) && to >= addMonths(proof.doc_date, -config.not_his_max_gap_months)) ? null : wrong;
     return null;
   }
 
   // A paper about this account or company, from the ending onwards or with no date, that speaks of it going on. No reader has a say in this.
   function wentOn(ended: Whole): Whole | null {
     return allPapers(db, scope).find((p) => p.id !== ended.id && (!p.doc_date || !ended.doc_date || p.doc_date >= ended.doc_date)
-      && (holds(p.text, letter.account) || holds(p.text, letter.creditor)) && WENT_ON.test(p.text)) ?? null;
+      && (holds(p.text, letter.account) || holds(p.text, letter.creditor)) && (WENT_ON.test(p.text) || WENT_ON.test(p.text.replace(/\s+/g, ' ')))) ?? null;
   }
 
   // The same for money: a paper from the receipt onwards, or with no date, that speaks of a payment to them coming back.
   function wentBack(receipt: Whole): Whole | null {
     const { always } = papersThatMatter(allPapers(db, scope), { creditor: letter.creditor, account: letter.account, cents });
-    return always.find((p) => p.id !== receipt.id && (!p.doc_date || !receipt.doc_date || p.doc_date >= receipt.doc_date) && WENT_BACK.test(p.text.replace(/\bnos?\./gi, 'no').replace(/(\d)\.(?=\d)/g, '$1,'))) ?? null;
+    return always.find((p) => p.id !== receipt.id && (!p.doc_date || !receipt.doc_date || p.doc_date >= receipt.doc_date) && WENT_BACK.test(p.text.replace(/\s+/g, ' ').replace(/\bnos?\./gi, 'no').replace(/(\d)\.(?=\d)/g, '$1,'))) ?? null;
   }
 
   // Long after he left, his papers have to go on through the months charged without a long silence in which he may have come back.

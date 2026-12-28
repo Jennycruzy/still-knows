@@ -85,6 +85,27 @@ export function daySaid(day: string | null, text: string): string | null {
   return day && !dateOnTop(text, dates) && new Set(dates.map((d) => d.iso)).size > 1 && day === latest(dates) ? null : day;
 }
 
+const FULL_LINE = 24;
+const JOINS = /\b(?:a|an|the|to|at|in|on|of|for|from|by|and|or|with|into|via|through|is|are|was|not|no|your|our|my)$/i;
+
+// A photo or a narrow page breaks a sentence where its line is full, when the next word had no room left.
+// This turns such a break into a space, so every word keeps its place. Rows of a list or a form, headings
+// and lines that end with a sum are left as they are.
+export function unbroken(text: string): string {
+  const lines = text.split('\n');
+  const width = Math.max(...lines.map((l) => l.trim().length));
+  let out = lines[0];
+  for (let i = 1; i < lines.length; i++) {
+    const [last, next] = [lines[i - 1].trim(), lines[i].trim()];
+    const rows = moneyIn(last).length > 0 && moneyIn(next).length > 0;
+    const noRoom = last.length + 1 + next.split(' ', 1)[0].length > width * 0.85;
+    const full = noRoom && last.length >= FULL_LINE && !rows && !/^[A-Z][\w ]{1,30}:/.test(next) && !/\d\.\d\d$|\S {3,}\S|\.{3}/.test(last);
+    const goesOn = last && next && !/[.!?:;]["')]?$/.test(last) && (/^[a-z]/.test(next) || JOINS.test(last) || full);
+    out += (goesOn ? ' ' : '\n') + lines[i];
+  }
+  return out;
+}
+
 export type Period = [from: string, to: string];
 
 // The months a bill is for. More than one answer is no answer.
@@ -156,7 +177,7 @@ export function monthsNamed(text: string): Period[] {
 
 // "Do not renew it in April" ends it the day before that April. Nothing with an "if" in it does.
 export function notRenewed(text: string, written: string): string | null {
-  const m = new RegExp(`(?:^|[.!;\\n]\\s*|\\b(?:please|and)\\s+)do not renew\\b(?: (?:it|this|my [a-z]+|the [a-z]+))? (?:in|from) (${MONTH})(?!\\s+\\d)(?=\\s*(?:[.!\\n]|$))`, 'i').exec(text);
+  const m = new RegExp(`(?:^|[.!;\\n]\\s*|\\b(?:please|and)\\s+)do not renew\\b(?: (?:it|this|my [a-z]+|the [a-z]+))? (?:in|from) (${MONTH})(?!\\s+\\d)(?=\\s*(?:[.!\\n]|$))`, 'i').exec(unbroken(text));
   if (!m) return null;
   const month = monthNumber(m[1]);
   const first = `${+written.slice(0, 4) + (month <= +written.slice(5, 7) ? 1 : 0)}-${two(month)}-01`;
@@ -208,8 +229,9 @@ export function findQuote(page: string, quote: string, from = 0, to = page.lengt
 
 export const wordsIn = (s: string) => (s.match(/[A-Za-z0-9$£€][^\s]*/g) ?? []).length;
 
-// From where the quote starts, out to whole sentences.
-export function widen(page: string, at: { start: number; end: number }): { start: number; end: number } {
+// From where the quote starts, out to whole sentences, past a line that broke in the middle of one.
+export function widen(printed: string, at: { start: number; end: number }): { start: number; end: number } {
+  const page = unbroken(printed);
   const before = page.slice(0, at.start);
   const stops = [...before.matchAll(/[.!?]["')]?\s+(?=[A-Z$"'(])|\n/g)];
   const start = stops.length ? stops.at(-1)!.index + stops.at(-1)![0].length : 0;
@@ -245,8 +267,14 @@ const PLACE = /\bp\.? ?o\.? ?box +\w+|\b\d{1,5} +(?:[A-Z][a-z]+ +){1,4}(?:Street
 // These are also everyday words, so they only count where they are printed as a name.
 const PLACE_BY_NAME = /\b\d{1,5}[A-Za-z]? +(?:[A-Z][\w'’.-]* +){1,4}(?:Passage|Gate|Wharf|Close|Crescent|Boulevard|Blvd|Walk|Parade|Circle|Parkway|Pkwy|Hill|Park|Quay|Mews|Grove|Gardens?|Green|Rise|Path|Trail|Plaza|Buildings?|House|Estate|Cent(?:re|er)|Broadway|Bridge|Market|Arcade|Turnpike|Pike|Loop|PASSAGE|GATE|WHARF|CLOSE|CRESCENT|BOULEVARD|WALK|PARADE|CIRCLE|PARKWAY|HILL|PARK|QUAY|MEWS|GROVE|GARDENS?|GREEN|HOUSE|PLAZA)\b/g;
 
-// Everything on a bill that says where the money should go or whom to ring.
+// Everything on a bill that says where the money should go or whom to ring, whether or not a line breaks in the middle of it.
 export function payDetails(text: string): Map<string, string> {
+  const printed = payLines(text);
+  const joined = [...payLines(unbroken(text))].filter(([key]) => ![...printed.keys()].some((k) => k.startsWith('address:') && key.startsWith(k)));
+  return new Map([...printed, ...joined]);
+}
+
+function payLines(text: string): Map<string, string> {
   const found = new Map<string, string>();
   const add = (kind: string, value: string) => { if (squash(value)) found.set(`${kind}:${squash(value)}`, value.trim()); };
   for (const m of text.matchAll(/\b(?:pay(?:able)?|payments?|cheques?|checks?|money)(?: only)? to:?\s+([^\n]+?)(?=\.(?:\s|$)|\n|$)/gi)) add('pay to', m[1]);
@@ -283,8 +311,19 @@ const USUAL = new Set(('a an and any at before both by call card cards cash cheq
 
 const OURSELVES = new Set(['a', 'above', 'address', 'at', 'company', 'office', 'our', 'the', 'this', 'us']);
 
+// Words an office of the company itself may be called by. Nobody who collects for others is among them.
+const AN_OFFICE = /^(?:(?:the|and|of|for|your|our|accounts?|billing|bills|customers?|members?|membership|subscriptions?|subscribers?|circulation|delivery|deliveries|payments?|renewals?|bookings?|services?|care|help|desk|office|team|department|dept)\b[\s,.&-]*)+$/i;
+
+// "Subscriptions and Delivery" signs for the company whose name heads the letter. Then it is the company that writes.
+export function whoWrites(sender: string | null, creditor: string | null, text: string): string | null {
+  const heading = text.split('\n').find((line) => line.trim()) ?? '';
+  return sender && creditor && AN_OFFICE.test(sender.trim()) && squash(creditor) !== '' && squash(heading) === squash(creditor) ? creditor : sender;
+}
+
 // Somebody or somewhere the money is to go that is neither the company nor a place already known.
-export function strangePayee(text: string, company: string, known: string[]): string | null {
+export const strangePayee = (text: string, company: string, known: string[]): string | null => payeeIn(text, company, known) ?? payeeIn(unbroken(text), company, known);
+
+function payeeIn(text: string, company: string, known: string[]): string | null {
   const own = new Set([company, ...known].flatMap((name) => name.toLowerCase().match(/[a-z][\w'’-]*/g) ?? []).map(squash));
   const odd = (words: string, usual = USUAL) => (words.match(/[A-Za-z][\w'’-]*/g) ?? []).filter((w) => /[a-z]{2}|[A-Z]/i.test(w)).find((w) => !own.has(squash(w)) && !usual.has(squash(w)));
   const pays = "\\b(?:pay(?:able|ing|ments?)?|cheques?|checks?|money|cash|send|sent|post(?:ed)?|mail(?:ed)?|forward(?:ed)?|remit|transfer(?:red)?|settle|made out|drop(?:ped)?)\\b";
@@ -305,7 +344,7 @@ export function strangePayee(text: string, company: string, known: string[]): st
 // Numbers that a paper itself calls an account, a membership and so on.
 export function accountsIn(text: string): string[] {
   const out = new Set<string>();
-  for (const m of text.matchAll(/\b(?:account|membership|member|policy|customer|subscriber|subscription|unit|tenant|patient|number)\b(?:\bno\.|[^\n.;$]){0,40}?\b([A-Z]{1,4}-?\d{3,}(?:-\d+)*|\d{2,}-\d{2,}(?:-\d+)*)\b/gi)) out.add(m[1]);
+  for (const m of `${text}\n${unbroken(text)}`.matchAll(/\b(?:account|membership|member|policy|customer|subscriber|subscription|unit|tenant|patient|number)\b(?:\bno\.|[^\n.;$]){0,40}?\b([A-Z]{1,4}-?\d{3,}(?:-\d+)*|\d{2,}-\d{2,}(?:-\d+)*)\b/gi)) out.add(m[1]);
   return [...out];
 }
 
@@ -313,7 +352,7 @@ export function accountsIn(text: string): string[] {
 export function paidOn(text: string, cents: number, account: string): boolean {
   const others = accountsIn(text).filter((a) => squash(a) !== squash(account));
   if (!others.length) return holds(text, account);
-  const lines = text.split('\n');
+  const lines = unbroken(text).split('\n');
   return lines.some((line, i) => {
     if (!moneyIn(line).includes(cents)) return false;
     const named = lines.slice(0, i + 1).findLast((l) => holds(l, account) || others.some((a) => holds(l, a)));
@@ -321,11 +360,14 @@ export function paidOn(text: string, cents: number, account: string): boolean {
   });
 }
 
+// A word against it counts however the lines are broken.
+const anyWay = (words: string, against: RegExp) => [unbroken(words), words.replace(/\s+/g, ' ')].some((w) => against.test(w.replace(CLEARED, ' # ')));
+
 const PAY = /\b(?:paid|received|(?<!on )receipt|payment (?:taken|accepted|cleared)|thank(?:s| you) for (?:your |the )?(?:[a-z]+ )?(?:payment|cheque|check)|we have your (?:payment|cheque|check)|collected|debited)\b/i;
 const NOT_PAID = /\b(?:unpaid|(?:not|never|nor)\b[^.;\n]{0,30}\b(?:paid|received|cleared)|yet to|to be paid|(?:is|are|now|still|remains?|falls?|was) (?:now |still )?(?:due|overdue|owed|owing|outstanding|payable)|overdue|please pay|must pay|asking|enquir\w+|inquir\w+|received (?:your|a|the) (?:letter|note|message|e-?mail|call|request|question)|returned|bounced|refund\w*|void|will be|provided|unless|until|if we|if you|once)\b/i;
 
 // Do these words themselves say that this sum came in? A sum in a bill, a question or a promise does not.
-export const saysPaid = (words: string, cents: number) => moneyIn(words).includes(cents) && PAY.test(words) && !NOT_PAID.test(words.replace(CLEARED, ' # '));
+export const saysPaid = (words: string, cents: number) => moneyIn(words).includes(cents) && PAY.test(unbroken(words)) && !anyWay(words, NOT_PAID);
 
 const CLEARED = new RegExp([
   "\\bnothing (?:more |further |else )?(?:(?:is|was|remains|is now) )?(?:owed|owing|due|outstanding|payable|to pay)\\b",
@@ -340,6 +382,11 @@ const OTHER_DAY = /\b(?:next|will|due|by|before|until|since|paid|payment receive
 
 // The one day a charge is for, when a letter names no month or year and all that was done was done on that day. Two days are no answer.
 export function dayCharged(text: string): Period | null {
+  const [day, again] = [dayIn(text), dayIn(unbroken(text))];
+  return day && String(day) === String(again) ? day : null;
+}
+
+function dayIn(text: string): Period | null {
   if (periodIn(text)) return null;
   const done = new Set<string>();
   const beside = new Set<string>(); // a day beside a sum can only speak against it
@@ -357,7 +404,7 @@ export function dayCharged(text: string): Period | null {
 const NOT_CLEARED = /\b(?:cannot|can['’]t|could not|unable|not able|not (?:yet )?(?:been )?(?:cleared|waived|withdrawn|written|settled|cancell?ed|zero|nil|paid|true|the case|agree|accept)|(?:is|are|now|still|remains?|falls?) (?:now |still )?(?:due|overdue|owed|owing|outstanding|payable)|still owe|overdue|must (?:be paid|pay)|please pay|provided|unless|until|subject to|as long as|on condition|once (?:we|you|your|the|it)|if (?:we|you|your|the|it) (?!have (?:any )?(?:question|quer)))\b/i;
 
 // Do these words themselves say that nothing is owed, with no condition on it and no "still due" beside it?
-export const saysNothingOwed = (words: string) => words.search(CLEARED) >= 0 && !NOT_CLEARED.test(words.replace(CLEARED, ' # '));
+export const saysNothingOwed = (words: string) => unbroken(words).search(CLEARED) >= 0 && !anyWay(words, NOT_CLEARED);
 
 const ONLINE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*|\b(?:https?:\/\/|www\.)\S+|(?<![\w@.-])(?:[a-z0-9-]{2,}\.)+(?!(?:docx?|pdf|jpe?g|tiff?|xls|txt|eml|wps)\b)[a-z]{2,}(?:\/\S*)?/gi;
 

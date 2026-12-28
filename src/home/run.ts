@@ -7,7 +7,7 @@ import { inOneGo, logLine, type Db } from './db.ts';
 import { centsOf, decide, papersReach, quoteAt, saysCleared, type Decision, type Since } from './decide.ts';
 import { shortAccount, shortNumbers, tell } from './events.ts';
 import { herWords } from './familycopy.ts';
-import { addMonths, dayCharged, daySaid, holds, inWords, isDate, squash, type Period } from './facts.ts';
+import { addMonths, dayCharged, daySaid, holds, inWords, isDate, squash, whoWrites, type Period } from './facts.ts';
 import { likenLetter, searchBoth } from './meaning.ts';
 import { fromFile, READ_LETTER, TRY_AGAIN } from './prompts.ts';
 import { whoFor } from './people.ts';
@@ -125,6 +125,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
     const likened = run.meaning && letter.paper_id ? likenLetter(db, run.meaning, case_id, letter.paper_id).catch(() => {}) : null;
     if (letter.sender === null) {
       Object.assign(letter, await readLetter(meter.ask, text, run.picture));
+      letter.sender = whoWrites(letter.sender, letter.creditor, text);
       const day = !letter.period_start && !letter.period_end ? dayCharged(text) : null;
       if (day) [letter.period_start, letter.period_end] = day;
       if (letter.printed_email && !text.toLowerCase().includes(letter.printed_email.toLowerCase())) letter.printed_email = null;

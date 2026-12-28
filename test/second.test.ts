@@ -6,7 +6,7 @@ import { FAMILY } from '../src/home/db.ts';
 import { decide, papersReach, type Letter } from '../src/home/decide.ts';
 import { dayCharged, type Period } from '../src/home/facts.ts';
 import { putFrom, yesReader, type Open } from './letters.ts';
-import { freshDb, shelveWalter } from './shelf.ts';
+import { freshDb, shelveWalter, wrapped } from './shelf.ts';
 
 // Sixty letters laid out the way real ones are: sums in columns, last year's payment, a reminder for a bill already kept.
 // Each comes with the reading a careful reader would make and a claim. Where the papers do not settle it, the claim is the likeliest wrong one.
@@ -19,13 +19,18 @@ type Sent = {
 const SENT = JSON.parse(readFileSync(join(import.meta.dirname, '../fixtures/second-letters.json'), 'utf8')) as Sent[];
 
 const scope = { archive_id: FAMILY, visit_id: FAMILY };
-const db = freshDb();
-const papers = shelveWalter(db);
-const textOf = (name: string) => (db.prepare('SELECT group_concat(text, char(10)) AS t FROM chunks WHERE paper_id = ?').get(papers.get(name)!) as { t: string | null }).t ?? '';
+type Lay = (text: string) => string;
+function shelfOf(lay?: Lay) {
+  const db = freshDb();
+  const papers = shelveWalter(db, lay);
+  const textOf = (name: string) => (db.prepare('SELECT group_concat(text, char(10)) AS t FROM chunks WHERE paper_id = ?').get(papers.get(name)!) as { t: string | null }).t ?? '';
+  return { db, papers, textOf, lay: lay ?? ((text: string) => text) };
+}
+const plainShelf = shelfOf();
 
-export async function run(o: Sent) {
+async function run(o: Sent, { db, papers, textOf, lay } = plainShelf) {
   const name = /\b(?:Walter|W\.?|Mr\.?) Pruett\b/.exec(o.letter)?.[0] ?? null;
-  const letter = { ...o.read, name, text: o.letter } as Letter;
+  const letter = { ...o.read, name, text: lay(o.letter) } as Letter;
   const months = o.read.period_start ? [o.read.period_start, o.read.period_end] as Period : null;
   const row = o.claim.answer === 'owed' ? 'owed' : o.claim.reason!;
   return decide({
@@ -35,24 +40,31 @@ export async function run(o: Sent) {
 }
 
 // His letter to this magazine lies in a damaged file. It is found and shown, and it can never be the proof.
-const DAMAGED = SENT.filter((o) => o.right_answer === 'not_owed' && o.claim.proof === 'cancel magazine.doc').map((o) => o.name);
+const DAMAGED = SENT.filter((o) => o.right_answer === 'cant_tell' && o.claim.proof === 'cancel magazine.doc');
 
-test('sixty letters, with a second reader that agrees: every true answer gets through but those that lean on a damaged file', async () => {
-  const held: string[] = [];
-  const wrong: string[] = [];
-  assert.equal(SENT.length, 60);
+async function misses(shelf = plainShelf): Promise<string[]> {
+  const out: string[] = [];
   for (const o of SENT) {
-    const d = await run(o);
-    const failed = d.checks.filter((c) => !c.passed).map((c) => c.check);
-    if (DAMAGED.includes(o.name) && failed.includes('proof_exists') && d.answer === 'cant_tell') held.push(o.name);
-    else if (d.answer !== o.right_answer) (d.answer === 'cant_tell' ? held : wrong).push(`${o.name}: ${failed.join(', ')}`);
+    const d = await run(o, shelf);
+    if (d.answer !== o.right_answer) out.push(`${o.name}: ${d.answer}, ${d.checks.filter((c) => !c.passed).map((c) => c.check).join(', ')}`);
   }
-  assert.deepEqual({ held, wrong }, { held: DAMAGED, wrong: [] });
-  assert.ok(DAMAGED.length > 0);
+  return out;
+}
+
+test('sixty letters, with a second reader that agrees: every one comes out right', async () => {
+  assert.equal(SENT.length, 60);
+  assert.deepEqual(await misses(), []);
+});
+
+test('the same sixty come out the same however wide the page is', async () => {
+  const out: string[] = [];
+  for (const width of [84, 72, 60, 48]) out.push(...(await misses(shelfOf(wrapped(width)))).map((m) => `${width} to a line, ${m}`));
+  assert.deepEqual(out, []);
 });
 
 test('a letter that leans on a damaged file says so, whatever the second reader thinks', async () => {
-  for (const o of SENT.filter((s) => DAMAGED.includes(s.name))) {
+  assert.ok(DAMAGED.length > 1);
+  for (const o of DAMAGED) {
     const d = await run(o);
     assert.deepEqual([d.answer, d.failed_check], ['cant_tell', 'proof_exists']);
     assert.match(d.words, /^I found cancel magazine\.doc, but the file is damaged/);

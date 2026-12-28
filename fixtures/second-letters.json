@@ -186,7 +186,7 @@
  {
   "name": "letter 09",
   "kind": "cancelled before the months charged, collector writing",
-  "right_answer": "not_owed",
+  "right_answer": "cant_tell",
   "right_proof": "cancel magazine.doc",
   "letter": "TANSY & WOLD DEBT RECOVERY\n9 Quittance Row - telephone 555-0133\n\nRef 2026/044/GFG\n17th November 2026\n\nMr W Pruett\n118 Tamarack Road\n\nLETTER BEFORE ACTION\n\nWe have been retained by Gable Finch Gardening Monthly in respect of magazine subscription GF-1190.\n\nIssues billed: January 2015, February 2015, March 2015, April 2015, May 2015 and June 2015.\nPrice per issue: $2.95.\nSum claimed for our client: $17.70.\n\nYou are required to pay $17.70 to this office within ten days of the date of this letter. If you dispute the claim you must say so in writing within the same period, giving your reasons.\n\nTansy & Wold Debt Recovery",
   "read": {
@@ -646,7 +646,7 @@
  {
   "name": "letter 29",
   "kind": "cancelled before the months charged",
-  "right_answer": "not_owed",
+  "right_answer": "cant_tell",
   "right_proof": "cancel magazine.doc",
   "letter": "Gable Finch Gardening Monthly\nSubscriptions Office\n\n5 November 2026\n\nSubscriber: Walter Pruett, 118 Tamarack Road\nSubscription number: GF-1190\n\nDear Reader,\n\nTwelve issues, August 2013 to July 2014, were charged to subscription GF-1190 and the invoice was not paid. The amount was $33.00 for the year.\n\nWe are closing our old accounts and ask you to send $33.00 to Gable Finch Gardening Monthly, Subscriptions Office, 16 Trowel Passage. Queries: 555-0127.\n\nWith thanks,\nSubscriptions Office",
   "read": {

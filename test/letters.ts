@@ -35,12 +35,12 @@ export function pointAt(db: Db, paper_id: number, quote: string): Pointer {
   return { paper_id, page: 1, char_start: 0, char_end: 1 };
 }
 
-export function shelfFor(open: Open) {
+export function shelfFor(open: Open, lay = (text: string) => text) {
   const db = freshDb();
   const ids = new Map<string, number>();
   const domains = new Map<number, string | null>();
   for (const p of open.papers) {
-    const id = shelve(db, { name: p.name, text: p.text, role: p.role, date: p.role === 'company_message' ? p.date : writtenOn(p.text) ?? p.date });
+    const id = shelve(db, { name: p.name, text: lay(p.text), role: p.role, date: p.role === 'company_message' ? p.date : writtenOn(p.text) ?? p.date });
     ids.set(p.name, id);
     domains.set(id, p.domain);
   }

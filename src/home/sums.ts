@@ -1,13 +1,13 @@
 // Which of the sums printed on a letter is the one it asks for, and what are the others doing there?
 
-import { moneyIn, monthsNamed, periodIn, type Period } from './facts.ts';
+import { moneyIn, monthsNamed, periodIn, unbroken, type Period } from './facts.ts';
 
 const NUMBERS = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 
 // One line, or one sentence of it. A sentence broken over two lines is put together again.
 export function clausesOf(text: string): string[] {
   const lines: string[] = [];
-  for (const raw of text.split('\n')) {
+  for (const raw of unbroken(text).split('\n')) {
     const line = raw.replace(/[.·…_-]{3,}|(?: \.){3,}/g, ' ').trim();
     const last = lines.at(-1);
     if (last && /^[a-z]/.test(line) && !/[.!?:;]$/.test(last)) lines[lines.length - 1] = `${last} ${line}`;
