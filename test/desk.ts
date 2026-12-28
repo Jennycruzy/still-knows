@@ -1,5 +1,3 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { everyday } from '../fixtures/everyday.ts';
 import { PAPERS, SAMPLES } from '../fixtures/family.ts';
@@ -13,6 +11,7 @@ import type { BlackOut, ReadFile } from '../src/home/reader_client.ts';
 import { saveDraft, type Page } from '../src/home/replies.ts';
 import { chunksOf, layOut } from '../src/reader/pages.ts';
 import { pointAt, readAs, says } from './letters.ts';
+import { tempDir } from './tmp.ts';
 
 // A scripted model that answers the three sample letters well, and a plain reader that knows the words of every paper.
 
@@ -73,7 +72,7 @@ export const plainReader: ReadFile = async (_, name) => {
 
 // Walter's whole computer put away the way the real server does it.
 export async function wholeHouse() {
-  const dataDir = mkdtempSync(join(tmpdir(), 'house-'));
+  const dataDir = tempDir('house-');
   const db = openDb(dataDir);
   const count = shelveFamily(db, dataDir, join(import.meta.dirname, '../fixtures'));
   await readWaiting(db, dataDir, plainReader);

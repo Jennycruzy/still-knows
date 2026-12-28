@@ -37,6 +37,7 @@ const BANS: [file: string, never: string[], except: string[], deep: boolean][] =
   ['src/home/reader_client.ts', [CONNECTORS], [], false],
   ['src/home/search.ts', [CONNECTORS], [], false],
   ['src/home/facts.ts', [''], [], false],
+  ['src/home/sums.ts', [''], ['src/home/facts.ts'], false],
   ['src/home/prompts.ts', [''], [], false],
   ['src/home/agent.ts', [APPROVE, CONNECTORS, ...home('send', 'mail', 'daily', 'routes', 'db'), 'node:fs', 'node:net', 'node:http', 'node:child_process'], [MODEL], true],
   ['src/home/decide.ts', [CONNECTORS, ...home('agent')], [MODEL], false],

@@ -1,9 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.ts';
 import type { Ask } from '../connectors/model.ts';
-import { accountsIn, addDays, addMonths, asMoney, datesIn, endsMonth, findQuote, holds, holdsName, inWords, isDate, moneyIn, nameWords, paidOn, payDetails, periodIn, saysNothingOwed, saysPaid, squash, widen, wordsIn, type Period } from './facts.ts';
+import { accountsIn, addDays, addMonths, asMoney, datesIn, endsMonth, findQuote, holds, holdsName, inWords, isDate, moneyIn, nameWords, notRenewed, paidOn, payDetails, periodIn, saysNothingOwed, saysPaid, squash, strangePayee, widen, wordsIn, type Period } from './facts.ts';
 import { CLAIMS, fill, fromFile, SECOND_READER, TRY_AGAIN } from './prompts.ts';
 import { allPapers, pagesOf, paperInScope, papersThatMatter, textOf, type PaperRow, type Pointer, type Scope, type Whole } from './search.ts';
+import { askedOn, clausesOf, markedPaid, restExplained } from './sums.ts';
 
 // Plain code decides. A proposal can be stopped here and it can never be raised.
 
@@ -23,7 +24,7 @@ export type Letter = {
 };
 export type CheckName = 'letter_read' | 'proof_exists' | 'quote_real' | 'same_account' | 'dates_fit' | 'no_doubt' | 'right_source' | 'bill_fits' | 'papers_reach';
 export type Checked = { check: CheckName; passed: boolean; words: string };
-export type Doubt = { author: string; author2: string | null; period: Period | null; end: string | null; doubt: 'yes' | 'no'; paper: string | null; paper_id: number | null; why: string; papers_given: number[]; model: string; cost: number; seconds: number };
+export type Doubt = { author: string; author2: string | null; amount: number | null; period: Period | null; end: string | null; doubt: 'yes' | 'no'; paper: string | null; paper_id: number | null; why: string; papers_given: number[]; model: string; cost: number; seconds: number };
 export type Decision = {
   answer: Answer; reason: Reason | null; words: string; failed_check: CheckName | null; checks: Checked[]; doubt: Doubt | null; clues: Put['clues'];
   his_paper: boolean; // one of his papers may go with a reply that asks for details
@@ -71,11 +72,25 @@ const same = (a: Period | null, b: Period | null) => String(a) === String(b);
 const readPeriod = (l: Letter): Period | null => (isDate(l.period_start) && isDate(l.period_end) && l.period_start <= l.period_end ? [l.period_start, l.period_end] : null);
 const unique = <T>(list: T[]) => [...new Set(list)];
 
+// "Dear Mr Pruett" is the person his papers name in full, when they nearly all name the same one.
+function inFull(name: string | null, papers: Whole[]): string | null {
+  const [, title, surname] = /^(mr|mrs|ms|miss|dr)\b\.?\s*(\S+)$/i.exec(name?.trim() ?? '') ?? [];
+  if (!surname) return name;
+  const seen = new Map<string, number>();
+  const printed = new RegExp(`(?<![A-Za-z])(?!(?:Mr|Mrs|Ms|Miss|Dr|Dear|To)\\b)([A-Z])[a-z]*\\.?\\s+(?:[A-Z]\\.?\\s+)?${surname.replace(/[^\p{L}'’-]/gu, '')}(?![a-z])`, 'g');
+  for (const p of papers) for (const first of unique([...p.text.matchAll(printed)].map((m) => m[1]))) seen.set(first, (seen.get(first) ?? 0) + 1);
+  const [top] = [...seen].sort((a, b) => b[1] - a[1]);
+  const share = top ? top[1] / [...seen.values()].reduce((n, c) => n + c, 0) : 0;
+  return share === 1 || (share >= 0.8 && /mr$|dr/i.test(title)) ? `${top[0]} ${surname}` : name;
+}
+
 // How far his papers go. The walk stops at the first long gap, so one new bill never stretches it.
 export function papersReach(db: DatabaseSync, scope: Scope, letter: { name: string | null; creditor: string | null }, opened: number, today: string): { last: string | null; paper_id: number | null } {
   const kept = new Map((db.prepare(`SELECT l.paper_id, l.creditor FROM letters l JOIN papers p ON p.id = l.paper_id WHERE p.archive_id = ?`).all(scope.archive_id) as { paper_id: number; creditor: string | null }[]).map((k) => [k.paper_id, k.creditor]));
-  const dated = allPapers(db, scope)
-    .filter((p) => p.role === 'paper' && p.how !== 'speech' && p.doc_date && p.doc_date <= today && p.added <= opened && letter.name && holdsName(p.text, letter.name))
+  const papers = allPapers(db, scope).filter((p) => p.role === 'paper' && p.how !== 'speech' && p.added <= opened);
+  const name = inFull(letter.name, papers);
+  const dated = papers
+    .filter((p) => p.doc_date && p.doc_date <= today && name && holdsName(p.text, name))
     .filter((p) => !kept.has(p.id) || squash(kept.get(p.id) ?? '') === squash(letter.creditor ?? ''))
     .sort((a, b) => a.doc_date!.localeCompare(b.doc_date!));
   let last: Whole | null = null;
@@ -99,7 +114,7 @@ export function quoteAt(pages: Map<number, string>, pointer: Pointer | null, quo
   return page.slice(start, end);
 }
 
-function readDoubt(text: string): Pick<Doubt, 'author' | 'author2' | 'period' | 'end' | 'doubt' | 'paper' | 'why'> | null {
+function readDoubt(text: string): Pick<Doubt, 'author' | 'author2' | 'amount' | 'period' | 'end' | 'doubt' | 'paper' | 'why'> | null {
   let v: any;
   try {
     v = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
@@ -111,8 +126,9 @@ function readDoubt(text: string): Pick<Doubt, 'author' | 'author2' | 'period' | 
   if (!authors.includes(v?.author) || (v.author2 != null && !authors.includes(v.author2)) || !['yes', 'no'].includes(v.doubt)) return null;
   if (period !== null && !(Array.isArray(period) && period.length === 2 && period.every(isDate) && period[0] <= period[1])) return null;
   if (v.end != null && !isDate(v.end)) return null;
+  const amount = centsOf(typeof v.amount === 'number' ? v.amount.toFixed(2) : typeof v.amount === 'string' ? v.amount.replace(/^[$£€]\s?|,/g, '') : null);
   const why = typeof v.why === 'string' ? v.why.replace(/\s+/g, ' ').trim().slice(0, config.why_max_chars) : '';
-  return { author: v.author, author2: v.author2 ?? null, period, end: v.end ?? null, doubt: v.doubt, paper: typeof v.paper === 'string' ? v.paper : null, why };
+  return { author: v.author, author2: v.author2 ?? null, amount, period, end: v.end ?? null, doubt: v.doubt, paper: typeof v.paper === 'string' ? v.paper : null, why };
 }
 
 // A mail is the company's own word only when it came from where her approved reply went.
@@ -145,7 +161,7 @@ async function secondReader(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' 
     ...(proofs[1] ? ['SECOND PAPER PUT FORWARD: paper 2'] : []),
     'THE PAPERS:',
     ...given.map((p, i) => `[paper ${i + 1}] ${p.doc_date ? `dated ${inWords(p.doc_date)}` : 'no date'}${from(p)}\n${fromFile(`File name: ${p.name}\n${p.text}`)}`),
-    `Answer with one JSON object with exactly these keys: author, author2, period, end, why, paper, doubt. Dates as YYYY-MM-DD. period is a list of two dates or null. doubt is "yes" or "no".`,
+    `Answer with one JSON object with exactly these keys: author, author2, amount, period, end, why, paper, doubt. Dates as YYYY-MM-DD. amount as digits with two decimals, or null. period is a list of two dates or null. doubt is "yes" or "no".`,
   ].join('\n\n');
   const spent = { cost: 0, seconds: 0 };
   for (let turn = 0; turn <= config.second_reader_retries; turn++) {
@@ -235,8 +251,7 @@ export async function decide(q: Question): Promise<Decision> {
   add('no_doubt', second?.doubt === 'no' && !against ? null : doubtWords());
   if (MUST_PASS[row].includes('right_source')) add('right_source', rightSource() ? null : "I need the company's own word for this.");
   if (MUST_PASS[row].includes('bill_fits')) {
-    const changed = billChanged();
-    add('bill_fits', changed && `This does not match his last bill: ${changed}.`);
+    add('bill_fits', billChanged());
   }
   if (MUST_PASS[row].includes('papers_reach')) {
     const reach = q.papers_reach;
@@ -261,8 +276,10 @@ export async function decide(q: Question): Promise<Decision> {
     for (const field of [letter.sender, letter.creditor, letter.name]) if (!holds(letter.text, field)) return unsure;
     if (letter.account !== null && !holds(letter.text, letter.account)) return unsure;
     const sums = unique(moneyIn(letter.text));
-    if (sums.length > 1) return 'There is more than one amount here.';
-    if (cents === null || sums[0] !== cents) return 'I could not read the amount for sure.';
+    const amount = 'I could not read the amount for sure.';
+    if (cents === null || !sums.includes(cents)) return sums.length > 1 ? 'There is more than one amount here.' : amount;
+    if (second && second.amount !== null && second.amount !== cents) return amount;
+    if (sums.length > 1 && ((second && second.amount === null) || !restExplained(letter.text, cents, period))) return 'There is more than one amount here.';
     if (!row) return null;
     const months = 'I could not be sure which months this letter is about.';
     if (!same(period, second?.period ?? null)) return months;
@@ -285,11 +302,16 @@ export async function decide(q: Question): Promise<Decision> {
     const [from, to] = period;
     if (row === 'cancelled') {
       const end = second?.end ?? null;
+      const last = second?.author === 'him' && proof.doc_date ? notRenewed(proof.text, proof.doc_date) : null;
+      if (last && (!end || end === proof.doc_date || end === last || end === addDays(last, 1))) return from > last && to <= addMonths(last, config.cancel_max_gap_months) ? null : wrong;
       if (end && !datesIn(proof.text).some((d) => d.iso === end) && !endsMonth(proof.text, end)) return wrong;
       if (!end && !proof.doc_date) return wrong;
       const earliest = end ?? addDays(proof.doc_date!, config.cancel_no_end_min_days);
       return from >= earliest && to <= addMonths(end ?? proof.doc_date!, config.cancel_max_gap_months) ? null : wrong;
     }
+    // A receipt that says which months it is for is no proof of others.
+    const paidFor = row === 'paid' && words ? periodIn(words.slice(Math.max(0, words.search(/\bfor (?=(?:the )?(?:months? of |year |quarter )?(?:[A-Z][a-z]{2,8}\.? (?:19|20)\d\d|\d))/)))) : null;
+    if (paidFor && (paidFor[1] < from || paidFor[0] > to)) return wrong;
     if (row === 'paid' || row === 'company_cleared') return proof.doc_date && proof.doc_date > from ? null : wrong;
     return null;
   }
@@ -319,19 +341,36 @@ export async function decide(q: Question): Promise<Decision> {
     return proof.role === 'paper' && second.author === 'company' && sender !== '' && sender === squash(letter.creditor ?? '') && proof.text.split('\n').some((line) => squash(line) === sender);
   }
 
+  // The last bill he kept, or the very bill that is being asked for again.
   function billChanged(): string | null {
-    if (!proof || !period || cents === null) return 'I could not compare them';
+    const off = (what: string) => `This does not match his last bill: ${what}.`;
+    if (!proof || !period || cents === null) return off('I could not compare them');
     const last = periodIn(proof.text);
-    const sums = unique(moneyIn(proof.text));
-    if (!last || sums.length !== 1) return 'I could not read his last bill for sure';
-    if (period[0] <= last[1] || period[0] > addMonths(last[1], config.owed_lookback_months)) return 'the months do not follow on';
-    if (Math.abs(cents - sums[0]) > sums[0] * config.owed_amount_tolerance) return `the amount was ${asMoney(sums[0])} and is now ${asMoney(cents)}`;
-    const [before, now] = [payDetails(proof.text), payDetails(letter.text)];
+    const sum = last && askedOn(proof.text, last);
+    if (!last || !sum) return off('I could not read his last bill for sure');
+    const again = same(period, last);
+    if (again && cents !== sum) return off(`for the same months it said ${asMoney(sum)} and this says ${asMoney(cents)}`);
+    if (!again && (period[0] <= last[1] || period[0] > addMonths(last[1], config.owed_lookback_months))) return off('the months do not follow on');
+    if (Math.abs(cents - sum) > sum * config.owed_amount_tolerance) return off(`the amount was ${asMoney(sum)} and is now ${asMoney(cents)}`);
+    const paid = again && markedPaid(proof.text) ? proof : shownPaid();
+    if (paid) return `This may be paid already: see ${paid.name}.`;
     // Where he lives is printed on some bills and not on others. It is not a place to pay.
+    const [before, now] = [payDetails(proof.text), payDetails(letter.text)];
     const his = (value: string) => holds(proof.text, `${letter.name}${value}`);
-    for (const [key, value] of now) if (!his(value) && !before.has(key)) return `the ${key.split(':')[0]} is new, ${value}`;
-    for (const [key, value] of before) if (!his(value) && !now.has(key)) return `the ${key.split(':')[0]} is missing, ${value}`;
-    return null;
+    for (const [key, value] of now) if (!key.startsWith('pay to:') && !his(value) && !before.has(key)) return off(`the ${key.split(':')[0]} is new, ${value}`);
+    const payee = strangePayee(letter.text, letter.creditor ?? '', [...before.values(), letter.name ?? '', letter.account ?? '']);
+    return payee && off(`the place to pay is new, ${payee}`);
+  }
+
+  // Any paper about this account, his own notes too, that has this sum on it and says it was paid.
+  function shownPaid(): Whole | null {
+    return allPapers(db, scope).find((p) => {
+      if (p.id === proof!.id || (p.role !== 'paper' && p.role !== 'company_message') || (p.doc_date && p.doc_date < period![0])) return false;
+      if (!holds(p.text, letter.account) && !holds(p.text, letter.creditor)) return false;
+      if (!moneyIn(p.text).includes(cents!) || !markedPaid(p.text)) return false;
+      const spans = clausesOf(p.text).filter((words) => moneyIn(words).includes(cents!)).map((words) => periodIn(words) ?? periodIn(p.text));
+      return spans.some((span) => !span || (span[0] <= period![1] && span[1] >= period![0]));
+    }) ?? null;
   }
 
   function finish(): Decision {
@@ -355,7 +394,11 @@ export async function decide(q: Question): Promise<Decision> {
 
   function lineFor(answer: Answer, first: Checked | null, he_ended_it: boolean): string {
     const year = proof?.doc_date?.slice(0, 4);
-    if (answer === 'owed') return `This one looks right. It is his account, and the last bill you kept was ${asMoney(moneyIn(proof!.text)[0])}. I found nothing showing this one was paid.`;
+    if (answer === 'owed') {
+      const last = periodIn(proof!.text);
+      if (same(period, last)) return `This is the bill you already kept: his account, the same months and the same ${asMoney(cents!)}. I found nothing showing it was paid.`;
+      return `This one looks right. It is his account, and the last bill you kept was ${asMoney(askedOn(proof!.text, last)!)}. I found nothing showing this one was paid.`;
+    }
     if (answer === 'not_owed') {
       if (put.reason === 'cancelled') return `He cancelled this${year ? ` in ${year}` : ''}, before the months they are charging for. Here is ${second!.author === 'him' ? 'his letter' : 'the letter that says so'}.`;
       if (put.reason === 'paid') return `This was paid. Here is the ${second!.author === 'bank' ? "bank's" : "company's"} own paper that says so.`;

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { boxAt } from '../src/connectors/box.ts';
@@ -20,6 +19,7 @@ import { startVisit } from '../src/home/visits.ts';
 import { caseView } from '../src/home/view.ts';
 import { localBox } from './box.ts';
 import { plainReader, sampleModel, wholeHouse } from './desk.ts';
+import { tempDir } from './tmp.ts';
 
 // The family's folder as a way in: a letter dropped there, her words in the note, and what happens when things are away.
 
@@ -149,7 +149,7 @@ test('a letter that cannot be opened is said so once, and one the reader has not
 });
 
 test('the machine is asked to stay up while a job runs and let go once after, and a job runs without it', async (t) => {
-  const at = join(mkdtempSync(join(tmpdir(), 'awake-')), 'api.sock');
+  const at = join(tempDir('awake-'), 'api.sock');
   const calls: string[] = [];
   assert.equal(await startAwake(at)(async () => 'done'), 'done');
   const machine = createServer((req, res) => { calls.push(`${req.method} ${req.url}`); res.end('{}'); });

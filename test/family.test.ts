@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { build, checkEverydayPaper } from '../fixtures/build.ts';
 import { everyday } from '../fixtures/everyday.ts';
 import { HOUSE, inWords, PAPERS, SAMPLES, WALTER, type Paper } from '../fixtures/family.ts';
 import { openFile } from '../src/reader/convert.ts';
+import { tempDir } from './tmp.ts';
 
 const all = [...PAPERS, ...everyday()];
 const words = (p: Paper) => p.text.join('\n');
@@ -62,7 +62,7 @@ const missing = ['soffice', 'pdftoppm', 'magick', 'tesseract'].filter((t) => {
 });
 
 test('pointer-roundtrip', { skip: missing.length ? `needs ${missing.join(', ')}` : false }, async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'walter-'));
+  const root = tempDir('walter-');
   build(root, PAPERS);
   const flat = (s: string) => s.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
   const how = { doc: 'converted', xls: 'converted', wps: 'converted', txt: 'text', eml: 'text', pdf: 'text', jpg: 'ocr', tif: 'ocr' };

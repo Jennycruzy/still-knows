@@ -22,13 +22,13 @@ A model puts forward a paper and a quote. [Plain code](../src/home/decide.ts) ch
 
 | Check | What has to be true |
 |---|---|
-| The letter was read | Company, amount, account and months are printed there |
+| The letter was read | Company, amount, account and months are printed there. When there is more than one sum, plain code must account for each: parts that add up to the total, a price for each month, or a payment that came in. One it can't explain stops it |
 | The paper is there | It is in his files, just as he saved it |
 | The words are real | The quote is in that paper, word for word |
 | Same account | The bill and the paper are about the same one |
 | The dates line up | He cancelled before the months they charge for |
 | The right source | For a payment, the quoted line is the company's or the bank's and says how much was paid. For a cleared account, the company's own line says nothing is owed. A mail counts as the company's only when it comes from the address we already knew. His own note never counts |
-| The bill fits | For OWED: same company, account, place to pay and a like amount |
+| The bill fits | For OWED: same company, account and a like amount, or the very bill he kept being asked for again. A new address, phone, web address, name or way to pay stops it, and so does any paper that shows it paid |
 | His papers reach that far | Papers that stop in 2016 can't settle a new charge |
 | A second look | Another model reads the whole letter and papers, and anything the company has written about it since, looking only for a reason to doubt |
 

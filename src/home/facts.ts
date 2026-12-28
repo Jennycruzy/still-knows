@@ -38,6 +38,7 @@ export function datesIn(text: string): FoundDate[] {
   const all = (pattern: string) => text.matchAll(new RegExp(pattern, 'gi'));
   for (const m of all(`\\b${DAY}(?:\\s+of)?\\s+(${MONTH}),?\\s+${YEAR}`)) add(m, isoOf(+m[3], monthNumber(m[2]), +m[1]));
   for (const m of all(`\\b(${MONTH})\\s+${DAY},?\\s+${YEAR}`)) add(m, isoOf(+m[3], monthNumber(m[1]), +m[2]));
+  for (const m of all(`\\b(\\d{1,2})[-/](${MONTH})[-/]${YEAR}`)) add(m, isoOf(+m[3], monthNumber(m[2]), +m[1]));
   for (const m of all(`\\b${YEAR}-(\\d\\d)-(\\d\\d)\\b`)) add(m, isoOf(+m[1], +m[2], +m[3]));
 
   const digits = [...all('(?<![\\d/.-])(\\d{1,2})([/.-])(\\d{1,2})\\2(\\d{4}|\\d{2})(?![\\d/-]|\\.\\d)')].map((m) => ({ m, a: +m[1], b: +m[3], year: +m[4] < 100 ? +m[4] + (+m[4] < 50 ? 2000 : 1900) : +m[4] }));
@@ -100,13 +101,29 @@ export function periodIn(text: string): Period | null {
   };
   const month = (year: number, name: string): Period => [isoOf(year, monthNumber(name), 1)!, isoOf(year, monthNumber(name), lastDay(year, monthNumber(name)))!];
   const only = (list: Period[]) => (new Set(list.map(String)).size === 1 ? list[0] : null);
+  // Months written in a row, or listed one under another with a sum beside each, are one time when none is left out.
+  const inARow = (list: Period[]): Period | null => {
+    const sorted = [...new Map(list.map((p) => [String(p), p])).values()].sort((a, b) => a[0].localeCompare(b[0]));
+    return sorted.length && sorted.every((p, i) => !i || p[0] === addDays(sorted[i - 1][1], 1)) ? [sorted[0][0], sorted.at(-1)![1]] : null;
+  };
+  const listed = text.split('\n').filter((line) => moneyIn(line).length === 1);
+  const perLine = listed.length > 1 ? listed.map((line) => (/\btotal|\bbalance|\bowing|\bto pay/i.test(line) ? null : periodIn(line.replace(/[.\s]*$/, '')))).filter((p) => p !== null) : [];
 
   const quarters = take(`\\bquarter (?:beginning|starting|from)\\s+${DAY}\\s+(${MONTH}),?\\s+${YEAR}`, (m) => {
     const from = isoOf(+m[3], monthNumber(m[2]), +m[1]);
     return [from, from && addDays(addMonths(from, 3), -1)];
   });
+  const lists: Period[] = [];
+  rest = rest.replace(new RegExp(`\\b${MONTH}(?:\\s+${YEAR})?(?:,\\s*(?:and\\s+)?${MONTH}(?:\\s+${YEAR})?)*(?:,|\\s+and)\\s+${MONTH}\\s+${YEAR}`, 'gi'), (found) => {
+    let year = 0;
+    const each = [...found.matchAll(new RegExp(`\\b(${MONTH})(?:\\s+${YEAR})?`, 'gi'))].reverse().map((m) => month((year = +(m[2] ?? year)), m[1]));
+    const whole = each.length > 1 ? inARow(each) : null;
+    lists.push(...(whole ? [whole] : each));
+    return ' # ';
+  });
   const ranges = [
     ...quarters,
+    ...lists,
     ...take(`\\b${DAY}(?:\\s+(${MONTH}))?(?:,?\\s+${YEAR})?${TO}${DAY}\\s+(${MONTH}),?\\s+${YEAR}`, (m) => [isoOf(+(m[3] ?? m[6]), monthNumber(m[2] ?? m[5]), +m[1]), isoOf(+m[6], monthNumber(m[5]), +m[4])]),
     ...take(`\\b(${MONTH})\\s+${DAY}(?:,?\\s+${YEAR})?${TO}(?:(${MONTH})\\s+)?${DAY},?\\s+${YEAR}`, (m) => [isoOf(+(m[3] ?? m[6]), monthNumber(m[1]), +m[2]), isoOf(+m[6], monthNumber(m[4] ?? m[1]), +m[5])]),
   ];
@@ -116,11 +133,31 @@ export function periodIn(text: string): Period | null {
     if (next && new RegExp(`^${TO}$`, 'i').test(rest.slice(d.end, next.start)) && !d.unsure && !next.unsure && d.iso <= next.iso) ranges.push([d.iso, next.iso]);
   });
   ranges.push(...take(`(?<!\\d\\s{1,3})\\b(${MONTH})(?:\\s+${YEAR})?${TO}(${MONTH})\\s+${YEAR}`, (m) => [month(+(m[2] ?? m[4]), m[1])[0], month(+m[4], m[3])[1]]));
-  if (ranges.length) return only(ranges);
+  if (ranges.length) return only(ranges) ?? inLines();
   for (const d of datesIn(rest).reverse()) rest = `${rest.slice(0, d.start)} # ${rest.slice(d.end)}`;
   const months = take(`\\b(${MONTH}),?\\s+${YEAR}`, (m) => month(+m[2], m[1]));
-  if (months.length) return only(months);
+  if (months.length) return only(months) ?? inLines();
   return only(take(`\\b(?:for|your|year)\\s+(?:the\\s+)?(?:year\\s+)?${YEAR}|\\b${YEAR}\\s+(?:renewal|subscription|membership|premium|season|dues)`, (m) => [`${m[1] ?? m[2]}-01-01`, `${m[1] ?? m[2]}-12-31`]));
+
+  function inLines(): Period | null {
+    return perLine.length > 1 ? inARow(perLine) : null;
+  }
+}
+
+// Every month printed with its year and no day.
+export function monthsNamed(text: string): Period[] {
+  let rest = text;
+  for (const d of datesIn(text).reverse()) rest = `${rest.slice(0, d.start)} # ${rest.slice(d.end)}`;
+  return [...rest.matchAll(new RegExp(`\\b(${MONTH}),?\\s+${YEAR}`, 'gi'))].map((m) => [isoOf(+m[2], monthNumber(m[1]), 1)!, isoOf(+m[2], monthNumber(m[1]), lastDay(+m[2], monthNumber(m[1])))!]);
+}
+
+// "Do not renew it in April" ends it the day before that April. Nothing with an "if" in it does.
+export function notRenewed(text: string, written: string): string | null {
+  const m = new RegExp(`(?:^|[.!;\\n]\\s*|\\b(?:please|and)\\s+)do not renew\\b(?: (?:it|this|my [a-z]+|the [a-z]+))? (?:in|from) (${MONTH})(?!\\s+\\d)(?=\\s*(?:[.!\\n]|$))`, 'i').exec(text);
+  if (!m) return null;
+  const month = monthNumber(m[1]);
+  const first = `${+written.slice(0, 4) + (month <= +written.slice(5, 7) ? 1 : 0)}-${two(month)}-01`;
+  return addDays(first, -1);
 }
 
 // Every sum of money in the text, in cents.
@@ -202,6 +239,8 @@ const SMALL = new Set(['the', 'of', 'and', 'for', 'at', 'in', 'a', 'co', 'inc', 
 export const nameWords = (company: string) => [...new Set((company.toLowerCase().replace(/['’]/g, '').match(/[a-z0-9]{2,}/g) ?? []).filter((w) => !SMALL.has(w)))];
 
 const PLACE = /\bp\.? ?o\.? ?box +\w+|\b\d{1,5} +(?:[A-Z][a-z]+ +){1,4}(?:Street|St|Road|Rd|Lane|Ln|Way|Yard|Avenue|Ave|Drive|Dr|Court|Ct|Row|Square|Alley|Terrace|Place|Highway|Hwy)\b/gi;
+// These are also everyday words, so they only count where they are printed as a name.
+const PLACE_BY_NAME = /\b\d{1,5}[A-Za-z]? +(?:[A-Z][\w'’.-]* +){1,4}(?:Passage|Gate|Wharf|Close|Crescent|Boulevard|Blvd|Walk|Parade|Circle|Parkway|Pkwy|Hill|Park|Quay|Mews|Grove|Gardens?|Green|Rise|Path|Trail|Plaza|Buildings?|House|Estate|Cent(?:re|er)|Broadway|Bridge|Market|Arcade|Turnpike|Pike|Loop|PASSAGE|GATE|WHARF|CLOSE|CRESCENT|BOULEVARD|WALK|PARADE|CIRCLE|PARKWAY|HILL|PARK|QUAY|MEWS|GROVE|GARDENS?|GREEN|HOUSE|PLAZA)\b/g;
 
 // Everything on a bill that says where the money should go or whom to ring.
 export function payDetails(text: string): Map<string, string> {
@@ -210,7 +249,12 @@ export function payDetails(text: string): Map<string, string> {
   for (const m of text.matchAll(/\b(?:pay(?:able)?|payments?|cheques?|checks?|money)(?: only)? to:?\s+([^\n]+?)(?=\.(?:\s|$)|\n|$)/gi)) add('pay to', m[1]);
   for (const m of text.matchAll(/\b(?:post|send|mail) (?:it|this|that|yours) to\s+([^\n@]+?)(?=, or (?:pay|ring|call|by)\b|\.(?:\s|$)|\n|$)/gi)) add('pay to', m[1]);
   for (const m of text.matchAll(PLACE)) add('address', m[0].replace(/\bRd$/i, 'Road').replace(/\bSt$/i, 'Street').replace(/\bLn$/i, 'Lane').replace(/\bAve$/i, 'Avenue'));
+  for (const m of text.matchAll(PLACE_BY_NAME)) add('address', m[0]);
   for (const m of text.matchAll(/(?<![\w-])(?:\(?\d{3}\)?[ -])?\d{3}[ -]\d{4}(?![\w-])/g)) add('phone', m[0]);
+  // A longer number is a phone when the line says to ring it.
+  for (const m of text.matchAll(/\b(?:call|ring|phone|tel|telephone|text|dial)\b[^\d\n+]{0,20}(\+?\d[\d ()-]{5,}\d)(?![\w-])/gi)) {
+    if (![...found.keys()].some((k) => k.startsWith('phone:') && squash(m[1]).includes(k.slice(6)))) add('phone', m[1]);
+  }
   // An email address for questions is no place to pay. Any other address online counts, and so does every web address.
   const online = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b(?:https?:\/\/|www\.)\S+/gi;
   const toPay = /\b(pay\w*|settle\w*|send(?:ing)? (?:the |your |us )?(?:money|sum|amount|cheque|check)|transfer\w*|deposit\w*|remit\w*|bank|account details)\b/i;
@@ -223,9 +267,36 @@ export function payDetails(text: string): Map<string, string> {
       if (m[0].includes('@') && !/^(?:https?:|www\.)/i.test(m[0]) && toAsk.test(around) && !toPay.test(around)) continue;
       add('online address', m[0].replace(/[.,;]+$/, ''));
     }
+    for (const m of line.matchAll(/(?<![\w@.\/-])(?:[a-z0-9-]{2,}\.)+(?:com|net|org|info|biz|co|uk|us|io|me|app|shop|site|online|club|pay|example)\b(?![\w@-])/gi)) if (!/^www\./i.test(m[0])) add('online address', m[0]);
   }
-  for (const m of text.matchAll(/\b(gift cards?|prepaid cards?|wire transfer|money order|bank transfer|cash only|bitcoin|crypto\w*|sort code|routing number|account name)\b/gi)) add('way to pay', m[1]);
+  for (const m of text.matchAll(/\b(gift cards?|prepaid cards?|wire transfer|money order|bank transfer|cash only|bitcoin|crypto\w*|sort code|routing number|account name|bank account|iban|swift|zelle|venmo|paypal|western union|moneygram|cash ?app|apple pay|google pay|money transfer|vouchers?|qr code|scan (?:the|this) code|whatsapp)\b/gi)) add('way to pay', m[1]);
   return found;
+}
+
+// Words that say no more than "the usual place".
+const USUAL = new Set(('a an and any at before both by call card cards cash cheque cheques check checks counter customer customers department dept desk first for front full hand hours hq in it mail main me money number of office offices on or our ours over pay payment payments person please post quoting reception ring team telephone telephoning phone that the them this to top under us visit visiting we with within you your yours '
+  + 'above address below billing bills shown given printed accounts account collections cashier cashiers renewals subscriptions membership members service services '
+  + 'monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december').split(' '));
+
+const OURSELVES = new Set(['a', 'above', 'address', 'at', 'company', 'office', 'our', 'the', 'this', 'us']);
+
+// Somebody or somewhere the money is to go that is neither the company nor a place already known.
+export function strangePayee(text: string, company: string, known: string[]): string | null {
+  const own = new Set([company, ...known].flatMap((name) => name.toLowerCase().match(/[a-z][\w'’-]*/g) ?? []).map(squash));
+  const odd = (words: string, usual = USUAL) => (words.match(/[A-Za-z][\w'’-]*/g) ?? []).filter((w) => /[a-z]{2}|[A-Z]/i.test(w)).find((w) => !own.has(squash(w)) && !usual.has(squash(w)));
+  const pays = "\\b(?:pay(?:able|ing|ments?)?|cheques?|checks?|money|cash|send|sent|post(?:ed)?|mail(?:ed)?|forward(?:ed)?|remit|transfer(?:red)?|settle|made out|drop(?:ped)?)\\b";
+  for (const line of text.replace(/\.{2,}/g, ' ').split('\n')) {
+    for (const m of line.matchAll(new RegExp(`(${pays})((?:[^.\\n;]|\\.(?=\\d)){0,60}?)\\b(to|at|into|through|via)\\b(:?)\\s+([^\\n]+?)(?=[.;](?:\\s|$)|$)`, 'gi'))) {
+      const where = m[5];
+      const who = where.split(/,| or | and | by | on | quoting | before | within | between |\(/i)[0].trim();
+      // "payable to" names a payee however it is written. After the rest, small letters are ordinary talk: "to bring this up to date".
+      const names = m[4] === ':' || (/^to$/i.test(m[3]) && /payable|made out/i.test(m[1] + m[2]));
+      if (names ? odd(who, OURSELVES) : /^(?:the |our )?[A-Z\d]/.test(who) && odd((who.match(/\b[A-Z][\w'’-]*/g) ?? []).join(' '))) return who;
+      const later = where.slice(who.length).match(/\b(?:to|at|into|through|via)\s+((?:the )?[A-Z][^,.;\n]*)/);
+      if (later && odd((later[1].match(/\b[A-Z][\w'’-]*/g) ?? []).join(' '))) return later[1].trim();
+    }
+  }
+  return null;
 }
 
 // Numbers that a paper itself calls an account, a membership and so on.

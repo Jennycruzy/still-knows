@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { config } from '../src/config.ts';
@@ -18,8 +17,9 @@ import { startPost, COMPANY_BOX } from '../src/home/send.ts';
 import { speechFrom } from '../src/home/sound.ts';
 import { shelve } from './shelf.ts';
 import { companyModel, judgedLetter, localMail } from './desk.ts';
+import { tempDir } from './tmp.ts';
 
-const dataDir = mkdtempSync(join(tmpdir(), 'routes-'));
+const dataDir = tempDir('routes-');
 const db = openDb(dataDir);
 const mail = localMail();
 const spoken: string[] = [];

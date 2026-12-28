@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import type { Ask } from '../src/connectors/model.ts';
@@ -13,6 +12,7 @@ import { readWaiting } from '../src/home/intake.ts';
 import { serve } from '../src/home/routes.ts';
 import { startPost } from '../src/home/send.ts';
 import { letterText, localMail, plainBlackOut, sampleModel, takesWords } from './desk.ts';
+import { tempDir } from './tmp.ts';
 
 // The same code on a family's own machine: it starts empty, nothing on it is Walter's, and an approved reply really goes to the company.
 process.env.FAMILY_MODE = '1';
@@ -26,7 +26,7 @@ after(async () => {
 });
 
 async function ownCopy(mailer: Mailer | null) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'own-copy-'));
+  const dataDir = tempDir('own-copy-');
   const db = openDb(dataDir);
   const id = (name: string) => (db.prepare('SELECT id FROM papers WHERE name = ? AND visit_id = ?').get(name, FAMILY) as { id: number }).id;
   const models = new Map<number, Ask>();
@@ -46,7 +46,7 @@ async function ownCopy(mailer: Mailer | null) {
   return { db, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
 }
 
-const files = mkdtempSync(join(tmpdir(), 'his-'));
+const files = tempDir('his-');
 const put = (name: string, words: string) => {
   writeFileSync(join(files, name), words);
   return join(files, name);

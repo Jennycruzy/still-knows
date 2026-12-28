@@ -1,8 +1,8 @@
 import { deflateRawSync, crc32 } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { tempDir } from './tmp.ts';
 
 // Builds small files for the tests, so no stranger's file is kept in this repo.
 
@@ -58,7 +58,7 @@ export const LETTER = [
   'Walter Pruett',
 ].join('\n');
 
-const dir = mkdtempSync(join(tmpdir(), 'made-'));
+const dir = tempDir('made-');
 const run = (cmd: string, args: string[]) => execFileSync(cmd, args, { cwd: dir, stdio: 'pipe' });
 
 export function office(ext: string, filter: string, content: string, from = 'txt'): Buffer {

@@ -1,12 +1,10 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { everyday } from '../fixtures/everyday.ts';
 import { PAPERS, type Format } from '../fixtures/family.ts';
 import { FAMILY, inOneGo, openDb, type Db } from '../src/home/db.ts';
 import { writtenOn } from '../src/home/facts.ts';
 import { chunksOf, layOut } from '../src/reader/pages.ts';
+import { tempDir } from './tmp.ts';
 
 // Puts papers on the shelf straight from their words, so these tests need no converters.
 
@@ -14,7 +12,7 @@ const HOW: Record<Format, string> = { doc: 'converted', xls: 'converted', wps: '
 
 export type Shelved = { name: string; text: string; how?: string; role?: string; state?: string; archive?: string; visit?: string; date?: string | null; added?: number };
 
-export const freshDb = (): Db => openDb(mkdtempSync(join(tmpdir(), 'shelf-')));
+export const freshDb = (): Db => openDb(tempDir('shelf-'));
 
 export function shelve(db: Db, p: Shelved): number {
   const { archive = FAMILY, visit = archive, how = 'text', role = 'paper', state = 'done' } = p;

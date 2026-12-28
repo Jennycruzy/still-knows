@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { getCase, moveCase, moves, openCase, WrongState, type CaseState, type Move } from '../src/home/cases.ts';
 import { FAMILY, logLine, openDb, type Db } from '../src/home/db.ts';
 import { clearOldVisits, deleteVisit, papersFolder } from '../src/home/visits.ts';
+import { tempDir } from './tmp.ts';
 
-const fresh = () => mkdtempSync(join(tmpdir(), 'home-'));
+const fresh = () => tempDir('home-');
 const VISIT = 'v'.repeat(43);
 const OTHER = 'o'.repeat(43);
 

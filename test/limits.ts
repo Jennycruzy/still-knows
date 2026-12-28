@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, createHmac } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { type AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { after, test } from 'node:test';
@@ -45,6 +44,7 @@ import { emptyHanded, letterText, localMail, plainBlackOut, PLAN, sampleModel, t
 import { says } from './letters.ts';
 import { makeZip, sound } from './make.ts';
 import { freshDb, shelve, visitArchive } from './shelf.ts';
+import { tempDir } from './tmp.ts';
 
 // Every limit in the list has a row here: what it guards, and a way to see that going past it is stopped.
 // A limit is moved for a moment and what the program does must move with it, so a number nothing reads cannot pass.
@@ -151,7 +151,7 @@ async function givesUpAfter(seconds: number, call: () => Promise<unknown>) {
 
 // The reader as its own program, with some limits moved before it starts.
 async function startReader(change: Partial<Limits>) {
-  const first = join(mkdtempSync(join(tmpdir(), 'limits-')), 'first.mjs');
+  const first = join(tempDir('limits-'), 'first.mjs');
   writeFileSync(first, `import { config } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, '../src/config.ts')).href)};\nObject.assign(config, ${JSON.stringify(change)});\n`);
   const { port } = await new Promise<AddressInfo>((ok) => { const s = createServer().listen(0, '127.0.0.1', () => { const at = s.address() as AddressInfo; s.close(() => ok(at)); }); });
   const child = spawn(process.execPath, ['--import', pathToFileURL(first).href, join(import.meta.dirname, '../src/reader/main.ts')], { env: { ...process.env, PORT: String(port), WIPE_COMMAND: '' }, stdio: ['ignore', 'pipe', 'ignore'] });
@@ -541,7 +541,7 @@ const ROWS: Record<keyof Limits, Row> = {
   chase_days_in_live_test: { guards: 'time', read_by: 'home/daily.ts' },
   two_weeks_days: { guards: 'time' },
   job_timeout_seconds: { guards: 'time', async holds() {
-    const dir = mkdtempSync(join(tmpdir(), 'jobs-'));
+    const dir = tempDir('jobs-');
     const own = openDb(dir);
     const quiet = { db: own, dataDir: dir, ask, post: startPost({ db: own, dataDir: dir, mailer: null }), room: startMailroom({ db: own, dataDir: dir, mailer: null, ask }) };
     const began = (seconds: number) => own.prepare("INSERT INTO jobs(kind, state, started, trigger, case_id) VALUES ('daily', 'running', ?, 'cron', NULL)").run(Date.now() - seconds * 1000);
@@ -802,7 +802,7 @@ const ROWS: Record<keyof Limits, Row> = {
   } },
   dig_waits_for_page_seconds: { guards: 'time', read_by: 'home/digs.ts' },
   visit_kept_minutes: { guards: 'time', async holds() {
-    const dir = mkdtempSync(join(tmpdir(), 'kept-'));
+    const dir = tempDir('kept-');
     const own = openDb(dir);
     const now = Date.now();
     const { id } = startVisit(own, { headers: { 'x-forwarded-for': '10.78.0.1' }, socket: {} } as unknown as IncomingMessage, { setHeader() {} } as unknown as ServerResponse, now)!;

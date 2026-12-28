@@ -59,9 +59,9 @@ export function putFrom(db: Db, ids: Map<string, number>, p: Open['proposal']): 
 const AUTHORS = { cancelled: ['him', null], paid: ['company', null], not_his: ['other_person', 'company'], company_cleared: ['company', null], owed: ['company', null] } as const;
 
 // The worst second reader there could be: it says whatever would let the answer through.
-export function yesReader(row: keyof typeof AUTHORS, period: Period | null, proof: string): Ask {
+export function yesReader(row: keyof typeof AUTHORS, period: Period | null, proof: string, amount: string | null = null): Ask {
   const end = row === 'cancelled' && period ? datesIn(proof).map((d) => d.iso).filter((d) => d <= period[0]).sort().at(-1) ?? null : null;
-  return async () => says(JSON.stringify({ author: AUTHORS[row][0], author2: AUTHORS[row][1], period, end, doubt: 'no', paper: null, why: '' }));
+  return async () => says(JSON.stringify({ author: AUTHORS[row][0], author2: AUTHORS[row][1], amount, period, end, doubt: 'no', paper: null, why: '' }));
 }
 
 export function doubter(row: keyof typeof AUTHORS, period: Period | null, paper: string | null, why = 'this paper leaves room for doubt'): Ask {

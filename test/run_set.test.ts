@@ -1,7 +1,4 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Ask } from '../src/connectors/model.ts';
 import type { Meaning } from '../src/connectors/pinecone.ts';
@@ -12,6 +9,7 @@ import { runSet, totals, type SetLetter } from '../src/home/run_set.ts';
 import { chunksOf, layOut } from '../src/reader/pages.ts';
 import { inWords } from '../src/home/facts.ts';
 import { dueFor, OPEN, putFrom, readAs, says, yesReader } from './letters.ts';
+import { tempDir } from './tmp.ts';
 
 // A plain reader and a scripted model that proposes just what each letter's own notes say. It counts; it does not judge a real model.
 
@@ -21,7 +19,7 @@ const read: ReadFile = async (bytes) => {
 };
 
 function setUp(names: string[], proposal?: (typeof OPEN)[number]['proposal']) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'set-'));
+  const dataDir = tempDir('set-');
   const db = openDb(dataDir);
   const open = names.map((n) => OPEN.find((o) => o.name === n)!).map((o) => (proposal ? { ...o, proposal } : o));
   let calls = 0;

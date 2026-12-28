@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { config } from '../src/config.ts';
@@ -17,6 +16,7 @@ import { kindOf } from '../src/reader/kind.ts';
 import { chunksOf, layOut } from '../src/reader/pages.ts';
 import { htmlToText } from '../src/reader/words.ts';
 import { makeZip } from './make.ts';
+import { tempDir } from './tmp.ts';
 
 // Files built to do harm, sent the way a visitor sends files: through the page, to the reader running beside it as
 // its own program, and back. Every one of them is put together here, so none is kept in this repo.
@@ -40,7 +40,7 @@ async function startReader(wipe?: string) {
   return `http://127.0.0.1:${port}`;
 }
 
-const dataDir = mkdtempSync(join(tmpdir(), 'hostile-'));
+const dataDir = tempDir('hostile-');
 const db = openDb(dataDir);
 const readerUrl = await startReader();
 const really = readerAt(readerUrl, 0.3);
@@ -322,7 +322,7 @@ test('the page itself builds what it shows from text: no script written in the p
 });
 
 test('the reader wipes itself when asked, after the answer has left, and opens nothing more until it is clean', async () => {
-  const mark = join(mkdtempSync(join(tmpdir(), 'wiped-')), 'wiped');
+  const mark = join(tempDir('wiped-'), 'wiped');
   const at = await startReader(`echo wiped >> ${mark}`);
   const zip = new Uint8Array(makeZip([{ name: 'a.txt', bytes: words }]));
   const plain = await fetch(`${at}/unzip`, { method: 'POST', body: zip });
@@ -340,7 +340,7 @@ test('the reader wipes itself when asked, after the answer has left, and opens n
 });
 
 test("a visitor's file that breaks the reader half way is wiped away before anything else is opened there", async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'broke-'));
+  const dir = tempDir('broke-');
   const own = openDb(dir);
   const { keepFile } = await import('../src/home/intake.ts');
   const visit = 'b'.repeat(43);

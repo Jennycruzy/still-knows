@@ -1,7 +1,4 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { giveToken, sayYes } from '../src/approve/approve.ts';
 import { config } from '../src/config.ts';
@@ -18,13 +15,14 @@ import { startPost, COMPANY_BOX } from '../src/home/send.ts';
 import { localBox } from './box.ts';
 import { companyModel, localMail, plainReader, PLAN, sampleModel, wholeHouse } from './desk.ts';
 import { visitArchive } from './shelf.ts';
+import { tempDir } from './tmp.ts';
 
 const OURS = "Dad's post";
 const WORDS = 'He cancelled this in 2009, before the months they are charging for. Here is his letter.';
 const DAY = String.raw`\d{1,2} [A-Z][a-z]+ \d{4}`;
 
 function house(t: TestContext, at?: { db: Db; dataDir: string }) {
-  const dataDir = at?.dataDir ?? mkdtempSync(join(tmpdir(), 'copy-'));
+  const dataDir = at?.dataDir ?? tempDir('copy-');
   const db = at?.db ?? openDb(dataDir);
   const cloud = localBox();
   t.after(cloud.close);

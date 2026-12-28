@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { config } from '../src/config.ts';
@@ -23,10 +22,11 @@ import { unzip, ZipRefused } from '../src/reader/zip.ts';
 import { companyModel, emptyHanded, letterText, localMail, plainBlackOut, plainReader, sampleModel, takesWords } from './desk.ts';
 import { pointAt, readAs, says } from './letters.ts';
 import { makeZip } from './make.ts';
+import { tempDir } from './tmp.ts';
 
 // A visitor's own letter and own files, from the browser's side of the door.
 
-const dataDir = mkdtempSync(join(tmpdir(), 'own-'));
+const dataDir = tempDir('own-');
 const db = openDb(dataDir);
 shelveFamily(db, dataDir, join(import.meta.dirname, '../fixtures'));
 await readWaiting(db, dataDir, plainReader);

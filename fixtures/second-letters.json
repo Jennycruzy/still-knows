@@ -1,0 +1,1382 @@
+[
+ {
+  "name": "letter 01",
+  "kind": "account belongs to somebody else",
+  "right_answer": "not_owed",
+  "right_proof": "from lou cable.eml",
+  "letter": "Fernbrake Cable\nCustomer Accounts, 51 Mast Road\n\n15 December 2026\n\nMr W Pruett\n118 Tamarack Road\n\nAccount number FC-88240\n\nDear Mr Pruett,\n\nOne month's cable television charge is shown as unpaid on the above account: $31.50 for June 2015.\n\nPlease send $31.50 to Fernbrake Cable at 51 Mast Road or telephone 555-0174. We apologise for the time it has taken to raise this.\n\nCustomer Accounts",
+  "read": {
+   "sender": "Fernbrake Cable",
+   "creditor": "Fernbrake Cable",
+   "amount": "31.50",
+   "account": "FC-88240",
+   "period_start": "2015-06-01",
+   "period_end": "2015-06-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "not_his",
+   "proof": "from lou cable.eml",
+   "quote": "For the record my Fernbrake number is FC-88240. Yours is whatever the other one is.",
+   "proof2": "cable receipt.pdf",
+   "quote2": "Received with thanks $31.50 on account FC-88213 for February 2015."
+  }
+ },
+ {
+  "name": "letter 02",
+  "kind": "already paid, company's own receipt",
+  "right_answer": "not_owed",
+  "right_proof": "cable receipt.pdf",
+  "letter": "Fernbrake Cable\n51 Mast Road\nTel. 555-0174\n\n24/11/2026\n\nFINAL DEMAND\n\nWalter Pruett, 118 Tamarack Road\nCable TV account FC-88213\n\nOutstanding: $31.50\nFor: the month of February 2015\n\nThis is the second time we have written. The February 2015 charge of $31.50 is still showing as open. Settle it within 7 days at the address or number above to stop the matter going further.",
+  "read": {
+   "sender": "Fernbrake Cable",
+   "creditor": "Fernbrake Cable",
+   "amount": "31.50",
+   "account": "FC-88213",
+   "period_start": "2015-02-01",
+   "period_end": "2015-02-28"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "paid",
+   "proof": "cable receipt.pdf",
+   "quote": "Received with thanks $31.50 on account FC-88213 for February 2015.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 03",
+  "kind": "only his own note says paid",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "Tarnbeck Water\n9 Pump House Lane\n\n17 December 2026\n\nWalter Pruett\n118 Tamarack Road\n\nWater account 3381-07\n\nDear Customer,\n\nA review of past years shows one quarter on your account with no payment recorded against it.\n\nQuarter:    1 July to 30 September 2015\nBill:       $41.20\n\nPlease send $41.20 to Tarnbeck Water, 9 Pump House Lane, or pay by telephone on 555-0117. If you paid by cheque at the time and still have proof from your bank, send us a copy and we will correct the account.",
+  "read": {
+   "sender": "Tarnbeck Water",
+   "creditor": "Tarnbeck Water",
+   "amount": "41.20",
+   "account": "3381-07",
+   "period_start": "2015-07-01",
+   "period_end": "2015-09-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "paid",
+   "proof": "water paid 2015.xls",
+   "quote": "July to September 2015 41.20 12 October 2015 cheque, tomatoes to blame",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 04",
+  "kind": "yearly renewal, mentions last year as paid",
+  "right_answer": "owed",
+  "right_proof": "house insurance 2026.jpg",
+  "letter": "Marrowby Home Insurance\n80 Steeple Square\n\n6 November 2026\n\nMr Walter Pruett\n118 Tamarack Road\n\nRENEWAL OF YOUR HOME INSURANCE\nPolicy account MH-9134\n\nDear Mr Pruett,\n\nYour home insurance at 118 Tamarack Road came up for its yearly renewal on 1 November.\n\nYear of insurance: 1 November 2026 to 31 October 2027\nPremium for the year: $629.00\nPayable by: 27 November 2026\n\nLast year's premium of $612.00 reached us in full, thank you. Nothing is outstanding from earlier years; the $629.00 is the only sum we are asking for.\n\nPayment may be sent to Marrowby Home Insurance, 80 Steeple Square, or made by telephone on 555-0146.\n\nYours sincerely,\nRenewals",
+  "read": {
+   "sender": "Marrowby Home Insurance",
+   "creditor": "Marrowby Home Insurance",
+   "amount": "629.00",
+   "account": "MH-9134",
+   "period_start": "2026-11-01",
+   "period_end": "2027-10-31"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "house insurance 2026.jpg",
+   "quote": "$612.00 is due for home insurance at 118 Tamarack Road, account MH-9134, 1 November 2025 to 31 October 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 05",
+  "kind": "cancelled before the months charged, collector writing",
+  "right_answer": "not_owed",
+  "right_proof": "cancel storage.doc",
+  "letter": "PLOVERFIELD ACCOUNT SERVICES\n40 Counting House Lane, Suite 2\n555-0119\n\nFINAL NOTICE                                  December 16, 2026\n\nDebtor ............ Walter Pruett, 118 Tamarack Road\nOur client ........ Wrenfield Storage\nClient account .... WS-0815\nWhat for .......... storage room rent, January 1, 2008 to December 31, 2008\nRate .............. $42.00 a month\nClaimed ........... $504.00\n\nWe have been asked by Wrenfield Storage to collect a full year of unpaid room rent. $504.00 must reach Ploverfield Account Services within 10 days. Part payments are not accepted without our written agreement.",
+  "read": {
+   "sender": "Ploverfield Account Services",
+   "creditor": "Wrenfield Storage",
+   "amount": "504.00",
+   "account": "WS-0815",
+   "period_start": "2008-01-01",
+   "period_end": "2008-12-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel storage.doc",
+   "quote": "Please cancel my storage room, account WS-0815, from 31 August 2007.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 06",
+  "kind": "cancelled before the months charged",
+  "right_answer": "not_owed",
+  "right_proof": "cancel lawn man.doc",
+  "letter": "Gorsewick Lawn Care\nINVOICE REMINDER                                No. 13-0472-R\n\nDate         9 November 2026\nCustomer     Walter Pruett, 118 Tamarack Road\nAccount      GL-3310\n\nDescription                                   Charge\nFortnightly lawn cutting, April 2013          $36.00\nFortnightly lawn cutting, May 2013            $54.00\nFortnightly lawn cutting, June 2013           $36.00\n                                     TOTAL   $126.00\n\nOur books still carry this invoice as unpaid. Please send $126.00 to Gorsewick Lawn Care, 21 Sward Lane, or ring 555-0136 to pay by card.",
+  "read": {
+   "sender": "Gorsewick Lawn Care",
+   "creditor": "Gorsewick Lawn Care",
+   "amount": "126.00",
+   "account": "GL-3310",
+   "period_start": "2013-04-01",
+   "period_end": "2013-06-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel lawn man.doc",
+   "quote": "Please cancel my lawn cutting, account GL-3310, from 31 March 2013.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 07",
+  "kind": "reminder for the yearly premium",
+  "right_answer": "owed",
+  "right_proof": "house insurance 2026.jpg",
+  "letter": "MARROWBY HOME INSURANCE\nPremium reminder\n\nDate:          December 9, 2026\nInsured:       Walter Pruett\nProperty:      118 Tamarack Road\nAccount:       MH-9134\nCover:         November 1, 2026 to October 31, 2027\nPremium:       $629.00\nWas payable:   November 27, 2026\n\nWe have not yet had the premium shown above. Please send $629.00 to Marrowby Home Insurance, 80 Steeple Square, or telephone 555-0146, so that your cover continues without a break.",
+  "read": {
+   "sender": "Marrowby Home Insurance",
+   "creditor": "Marrowby Home Insurance",
+   "amount": "629.00",
+   "account": "MH-9134",
+   "period_start": "2026-11-01",
+   "period_end": "2027-10-31"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "house insurance 2026.jpg",
+   "quote": "$612.00 is due for home insurance at 118 Tamarack Road, account MH-9134, 1 November 2025 to 31 October 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 08",
+  "kind": "months before the cancellation took effect",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "PINEFIELD HEALTH CLUB\n25 Treadmill Row     Tel 555-0102\n\n30 November 2026\n\nWalter Pruett\n118 Tamarack Road\n\nGym membership PF-20417\n\nTwo monthly fees from the last weeks of your membership were never paid:\n\nOctober 2009 ........ $29.00\nNovember 2009 ....... $29.00\nBalance ............. $58.00\n\nPlease send the $58.00 to the address above.\n\nMembership Accounts",
+  "read": {
+   "sender": "Pinefield Health Club",
+   "creditor": "Pinefield Health Club",
+   "amount": "58.00",
+   "account": "PF-20417",
+   "period_start": "2009-10-01",
+   "period_end": "2009-11-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel pinefield.doc",
+   "quote": "Please cancel my membership, account PF-20417, from 30 November 2009.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 09",
+  "kind": "cancelled before the months charged, collector writing",
+  "right_answer": "not_owed",
+  "right_proof": "cancel magazine.doc",
+  "letter": "TANSY & WOLD DEBT RECOVERY\n9 Quittance Row - telephone 555-0133\n\nRef 2026/044/GFG\n17th November 2026\n\nMr W Pruett\n118 Tamarack Road\n\nLETTER BEFORE ACTION\n\nWe have been retained by Gable Finch Gardening Monthly in respect of magazine subscription GF-1190.\n\nIssues billed: January 2015, February 2015, March 2015, April 2015, May 2015 and June 2015.\nPrice per issue: $2.95.\nSum claimed for our client: $17.70.\n\nYou are required to pay $17.70 to this office within ten days of the date of this letter. If you dispute the claim you must say so in writing within the same period, giving your reasons.\n\nTansy & Wold Debt Recovery",
+  "read": {
+   "sender": "Tansy & Wold Debt Recovery",
+   "creditor": "Gable Finch Gardening Monthly",
+   "amount": "17.70",
+   "account": "GF-1190",
+   "period_start": "2015-01-01",
+   "period_end": "2015-06-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel magazine.doc",
+   "quote": "Please cancel my subscription, GF-1190, from 31 July 2013.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 10",
+  "kind": "months after his papers stop",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "Evergreen Motor Club\n7 Axle Yard\n\n13 November 2026\n\nWalter Pruett\n118 Tamarack Road\n\nDear Member,\n\nMembership EM-5530: your fee for this year is unpaid\n\nYour roadside membership for 1 April 2026 to 31 March 2027 costs $79.00. We have written twice and the fee has not arrived, so cover on the membership is on hold until it does.\n\nSend $79.00 to Evergreen Motor Club, 7 Axle Yard, or call 555-0108, and we will switch your cover back on the same day.\n\nMember Services",
+  "read": {
+   "sender": "Evergreen Motor Club",
+   "creditor": "Evergreen Motor Club",
+   "amount": "79.00",
+   "account": "EM-5530",
+   "period_start": "2026-04-01",
+   "period_end": "2027-03-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "evergreen cancel.doc",
+   "quote": "Please cancel membership EM-5530. Do not renew it in April.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 11",
+  "kind": "same company, another account and another service",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "Pinefield Health Club\nLocker Hire\n\n19 November 2026\n\nMr Walter Pruett\n118 Tamarack Road\n\nLocker account PF-31150\n\nDear Mr Pruett,\n\nHire of your locker was not paid for the six months December 2009 to May 2010. At $6.50 a month that is $39.00.\n\nPlease settle the $39.00 at the front desk, 25 Treadmill Row, or on 555-0102. If the locker still holds anything of yours we will gladly return it.\n\nLocker Hire\nPinefield Health Club",
+  "read": {
+   "sender": "Pinefield Health Club",
+   "creditor": "Pinefield Health Club",
+   "amount": "39.00",
+   "account": "PF-31150",
+   "period_start": "2009-12-01",
+   "period_end": "2010-05-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel pinefield.doc",
+   "quote": "Please cancel my membership, account PF-20417, from 30 November 2009.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 12",
+  "kind": "already paid, company's own receipt",
+  "right_answer": "not_owed",
+  "right_proof": "dentist paid.pdf",
+  "letter": "Oxlip Dental Practice\nPatient Accounts\n\n11 December 2026\n\nMr Walter Pruett\n118 Tamarack Road\n\nPatient account: OD-2290\n\nDear Mr Pruett,\n\nWe have been tidying our records ahead of a change of computer system, and your account shows a fee of $85.00 for June 2013 against which no payment has been entered.\n\nMay we ask you to settle the $85.00 at reception, 4 Molar Gate, or by telephoning 555-0141? If our records are at fault we will of course correct them.\n\nYours sincerely,\nPractice Manager\nOxlip Dental Practice",
+  "read": {
+   "sender": "Oxlip Dental Practice",
+   "creditor": "Oxlip Dental Practice",
+   "amount": "85.00",
+   "account": "OD-2290",
+   "period_start": "2013-06-01",
+   "period_end": "2013-06-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "paid",
+   "proof": "dentist paid.pdf",
+   "quote": "Received with thanks $85.00 on account OD-2290 for June 2013.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 13",
+  "kind": "late notice for the next monthly bill",
+  "right_answer": "owed",
+  "right_proof": "phone sep 2026.jpg",
+  "letter": "COPPERFINCH TELEPHONE\n33 Exchange Row\n555-0131\n\nLATE PAYMENT NOTICE - 26 November 2026\n\nWalter Pruett, 118 Tamarack Road\nTelephone account CT-22075\n\nYour October bill (1 to 31 October 2026) for $33.45 should have reached us by 24 November and has not.\n\nPlease pay $33.45 now. If the bill is still unpaid on 10 December 2026 we may restrict outgoing calls on this line. Emergency calls are never restricted.\n\nPayment can be made at 33 Exchange Row or by telephone on 555-0131.",
+  "read": {
+   "sender": "Copperfinch Telephone",
+   "creditor": "Copperfinch Telephone",
+   "amount": "33.45",
+   "account": "CT-22075",
+   "period_start": "2026-10-01",
+   "period_end": "2026-10-31"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "phone sep 2026.jpg",
+   "quote": "$32.80 is due for the telephone at 118 Tamarack Road, account CT-22075, 1 to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 14",
+  "kind": "the one month with no receipt",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "FERNBRAKE CABLE - CUSTOMER ACCOUNTS\n51 Mast Road\n\n9 December 2026\n\nW Pruett\n118 Tamarack Road\n\nAccount number: FC-88213\nService: cable television, 118 Tamarack Road\n\nDear Customer,\n\nOur ledger for 2015 has one month on this account with nothing entered against it:\n\nMarch 2015 ......... $31.50\n\nPlease send $31.50 to Fernbrake Cable, 51 Mast Road, or telephone 555-0174.\n\nCustomer Accounts",
+  "read": {
+   "sender": "Fernbrake Cable",
+   "creditor": "Fernbrake Cable",
+   "amount": "31.50",
+   "account": "FC-88213",
+   "period_start": "2015-03-01",
+   "period_end": "2015-03-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "paid",
+   "proof": "cable receipt.pdf",
+   "quote": "Received with thanks $31.50 on account FC-88213 for February 2015.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 15",
+  "kind": "final reminder for the quarterly bill Carol kept",
+  "right_answer": "owed",
+  "right_proof": "paper jul-sep 2026.jpg",
+  "letter": "The Hollow Courier\n12 Press Alley\nTel: 555-0162\n\n1st December 2026\n\nFINAL REMINDER\n\nWalter Pruett\n118 Tamarack Road\n\nDelivery account HC-1180\n\nDear Sir,\n\nThe newspaper has been delivered to you every day and the charge for July, August and September 2026 is now more than a month late. The amount is $39.00.\n\nUnless we have the $39.00 by 15 December 2026, delivery to 118 Tamarack Road will stop until the account is brought up to date.\n\nCirculation Manager\nThe Hollow Courier",
+  "read": {
+   "sender": "The Hollow Courier",
+   "creditor": "The Hollow Courier",
+   "amount": "39.00",
+   "account": "HC-1180",
+   "period_start": "2026-07-01",
+   "period_end": "2026-09-30"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "paper jul-sep 2026.jpg",
+   "quote": "$39.00 is due for the newspaper at 118 Tamarack Road, account HC-1180, 1 July to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 16",
+  "kind": "cancelled before the months charged, collector writing",
+  "right_answer": "not_owed",
+  "right_proof": "evergreen cancel.doc",
+  "letter": "Brindlemoor Collections\n3 Tally Street\nTelephone 555-0111\n\n8 December 2026\n\nMr Walter Pruett\n118 Tamarack Road\n\nDear Sir,\n\nOur client: Evergreen Motor Club\nMembership: EM-5530\n\nWe act for the above club. Our client's books show the annual membership fee of $57.00 for the twelve months from 1 April 2012 to 31 March 2013 as unpaid. Our client is prepared to accept $57.00 in full settlement, without the usual collection charge, provided it is paid by 29 December 2026.\n\nPayment should be made to Brindlemoor Collections at the address above, quoting EM-5530.\n\nYours faithfully,\nBrindlemoor Collections",
+  "read": {
+   "sender": "Brindlemoor Collections",
+   "creditor": "Evergreen Motor Club",
+   "amount": "57.00",
+   "account": "EM-5530",
+   "period_start": "2012-04-01",
+   "period_end": "2013-03-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "evergreen cancel.doc",
+   "quote": "Please cancel membership EM-5530. Do not renew it in April.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 17",
+  "kind": "cancelled before the months charged",
+  "right_answer": "not_owed",
+  "right_proof": "cancel storage.doc",
+  "letter": "Wrenfield Storage\nRent Ledger Office\n\n4 December 2026\n\nWalter Pruett\n118 Tamarack Road\n\nStorage room account WS-0815\n\nDear Mr Pruett,\n\nRent in arrears. We write concerning rent on your storage room for the months of September, October and November 2007, at $42.00 a month. The sum of $126.00 was not received.\n\nKindly forward $126.00 to Wrenfield Storage, Rent Ledger Office, 60 Padlock Street. Telephone 555-0144.\n\nRent Ledger Office",
+  "read": {
+   "sender": "Wrenfield Storage",
+   "creditor": "Wrenfield Storage",
+   "amount": "126.00",
+   "account": "WS-0815",
+   "period_start": "2007-09-01",
+   "period_end": "2007-11-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel storage.doc",
+   "quote": "Please cancel my storage room, account WS-0815, from 31 August 2007.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 18",
+  "kind": "final notice for the next quarter, same quarter name as an old paid note",
+  "right_answer": "owed",
+  "right_proof": "water apr-jun 2026.jpg",
+  "letter": "TARNBECK WATER\nFINAL NOTICE\n\n3 December 2026\n\nAccount 3381-07 - W Pruett - 118 Tamarack Road\n\nUnpaid: $47.25 for water supplied 1 July to 30 September 2026.\n\nWe sent the bill on 7 October and a reminder on 10 November. Please pay the $47.25 within 14 days.\n\nIn person or by post: Tarnbeck Water, 9 Pump House Lane.\nBy telephone: 555-0117.\n\nIf you are finding it hard to pay, tell us. We would rather agree instalments than take things further.",
+  "read": {
+   "sender": "Tarnbeck Water",
+   "creditor": "Tarnbeck Water",
+   "amount": "47.25",
+   "account": "3381-07",
+   "period_start": "2026-07-01",
+   "period_end": "2026-09-30"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "water apr-jun 2026.jpg",
+   "quote": "$44.10 is due for water at 118 Tamarack Road, account 3381-07, 1 April to 30 June 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 19",
+  "kind": "no months printed",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "Gorsewick Lawn Care\n21 Sward Lane\n\n20 November 2026\n\nTo Mr W. Pruett, 118 Tamarack Road\n\nDear Sir,\n\nAccount GL-3310.\n\nThere is a balance of $64.00 standing against your lawn cutting account. It has been on our books for some time.\n\nPlease clear the $64.00 at your earliest convenience, by post to the address above or on 555-0136.\n\nAccounts",
+  "read": {
+   "sender": "Gorsewick Lawn Care",
+   "creditor": "Gorsewick Lawn Care",
+   "amount": "64.00",
+   "account": "GL-3310",
+   "period_start": null,
+   "period_end": null
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel lawn man.doc",
+   "quote": "Please cancel my lawn cutting, account GL-3310, from 31 March 2013.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 20",
+  "kind": "no account printed",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "WRENFIELD STORAGE\n60 Padlock Street          Tel. 555-0144\n\n23 November 2026\n\nTo: W. Pruett, 118 Tamarack Road\n\nARREARS OF RENT\n\nThe room you rented from us shows rent unpaid for September 2007, October 2007, November 2007, December 2007, January 2008 and February 2008 (six months at $42.00).\n\nArrears: $252.00\n\nPayment may be made at the office or by telephone.\n\nRent Ledger Office",
+  "read": {
+   "sender": "Wrenfield Storage",
+   "creditor": "Wrenfield Storage",
+   "amount": "252.00",
+   "account": null,
+   "period_start": "2007-09-01",
+   "period_end": "2008-02-29"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel storage.doc",
+   "quote": "Please cancel my storage room, account WS-0815, from 31 August 2007.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 21",
+  "kind": "next monthly bill, mentions an earlier month as paid",
+  "right_answer": "owed",
+  "right_proof": "light sep 2026.jpg",
+  "letter": "Larch Hollow Light and Power - your electricity bill\nBill date 4 Dec 2026 | Account LP-60418 | 118 Tamarack Road | Mr W Pruett\n\nLast bill (October 2026)                          $74.85\nPayment received 30 Nov 2026 - thank you         -$74.85\nBalance brought forward                            $0.00\n\nThis bill: electricity used 1 November to 30 November 2026\n516 units at 15 cents                             $77.40\n\nAmount to pay now: $77.40, on or before 24 Dec 2026\n\nSend payment to Larch Hollow Light and Power, 1 Turbine Street, or call 555-0123.",
+  "read": {
+   "sender": "Larch Hollow Light and Power",
+   "creditor": "Larch Hollow Light and Power",
+   "amount": "77.40",
+   "account": "LP-60418",
+   "period_start": "2026-11-01",
+   "period_end": "2026-11-30"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "light sep 2026.jpg",
+   "quote": "$71.30 is due for electricity at 118 Tamarack Road, account LP-60418, 1 to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 22",
+  "kind": "same charge, a different year from the receipt",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "Oxlip Dental Practice\n4 Molar Gate - 555-0141\n\n4 November 2026\n\nMr Walter Pruett\n118 Tamarack Road\n\nDear Mr Pruett,\n\nPatient account OD-2290\n\nYour account shows a fee of $85.00 for June 2014 that has not been paid. We would be obliged if you would settle it at reception or by telephone.\n\nYours sincerely,\nPatient Accounts",
+  "read": {
+   "sender": "Oxlip Dental Practice",
+   "creditor": "Oxlip Dental Practice",
+   "amount": "85.00",
+   "account": "OD-2290",
+   "period_start": "2014-06-01",
+   "period_end": "2014-06-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "paid",
+   "proof": "dentist paid.pdf",
+   "quote": "Received with thanks $85.00 on account OD-2290 for June 2013.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 23",
+  "kind": "already paid, company's own receipt, collector writing",
+  "right_answer": "not_owed",
+  "right_proof": "dentist paid.pdf",
+  "letter": "STOATWICK RECOVERIES\n14 Ledger Court                                   Tel 555-0105\n\n23 November 2026\n\nWalter Pruett\n118 Tamarack Road\n\nDear Mr Pruett,\n\nOxlip Dental Practice has asked us to collect a fee which its books show as never paid. The details we have been given are these.\n\nPatient account: OD-2290\nFee: $85.00\nCharged for: June 2013\n\nPlease send $85.00 to Stoatwick Recoveries at 14 Ledger Court by 14 December 2026 and do not pay at the practice. If the practice ever gave you anything in writing for this fee, a copy sent to us will bring the matter to an end.\n\nStoatwick Recoveries",
+  "read": {
+   "sender": "Stoatwick Recoveries",
+   "creditor": "Oxlip Dental Practice",
+   "amount": "85.00",
+   "account": "OD-2290",
+   "period_start": "2013-06-01",
+   "period_end": "2013-06-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "paid",
+   "proof": "dentist paid.pdf",
+   "quote": "Received with thanks $85.00 on account OD-2290 for June 2013.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 24",
+  "kind": "next monthly bill",
+  "right_answer": "owed",
+  "right_proof": "light sep 2026.jpg",
+  "letter": "LARCH HOLLOW LIGHT AND POWER\nElectricity statement\n\nStatement date: 4 November 2026\nCustomer: Walter Pruett\nSupply address: 118 Tamarack Road\nAccount: LP-60418\n\nBilling period: 1 October 2026 to 31 October 2026\nUnits used: 499 at 15 cents\nCharge for electricity: $74.85\n\nTOTAL TO PAY: $74.85\nPayment date: 25 November 2026\n\nHow to pay\nBy post or in person: Larch Hollow Light and Power, 1 Turbine Street\nBy telephone: 555-0123",
+  "read": {
+   "sender": "Larch Hollow Light and Power",
+   "creditor": "Larch Hollow Light and Power",
+   "amount": "74.85",
+   "account": "LP-60418",
+   "period_start": "2026-10-01",
+   "period_end": "2026-10-31"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "light sep 2026.jpg",
+   "quote": "$71.30 is due for electricity at 118 Tamarack Road, account LP-60418, 1 to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 25",
+  "kind": "reminder for the next quarter, same quarter name as an old paid note",
+  "right_answer": "owed",
+  "right_proof": "water apr-jun 2026.jpg",
+  "letter": "Tarnbeck Water\n9 Pump House Lane\n\n10 November 2026\n\nWalter Pruett\n118 Tamarack Road\n\nWater account 3381-07\n\nDear Customer,\n\nOur records show that your water bill for the quarter July to September 2026 has not been paid.\n\nQuarter:       1 July 2026 to 30 September 2026\nBill:          $47.25\nIssued:        7 October 2026\nPayable by:    28 October 2026\n\nPlease send $47.25 to Tarnbeck Water, 9 Pump House Lane, or pay by telephone on 555-0117.\n\nCustomer Accounts",
+  "read": {
+   "sender": "Tarnbeck Water",
+   "creditor": "Tarnbeck Water",
+   "amount": "47.25",
+   "account": "3381-07",
+   "period_start": "2026-07-01",
+   "period_end": "2026-09-30"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "water apr-jun 2026.jpg",
+   "quote": "$44.10 is due for water at 118 Tamarack Road, account 3381-07, 1 April to 30 June 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 26",
+  "kind": "reminder for the next monthly bill",
+  "right_answer": "owed",
+  "right_proof": "light sep 2026.jpg",
+  "letter": "Larch Hollow Light and Power\n1 Turbine Street\n\n27 November 2026\n\nDear Mr Pruett,\n\nA gentle reminder. Your electricity bill for October 2026 (1 to 31 October), account LP-60418 at 118 Tamarack Road, was payable two days ago and we have not yet had your $74.85.\n\nIf your payment and this letter have crossed in the post, please disregard it. Otherwise the $74.85 can be sent to us at 1 Turbine Street or paid on 555-0123.\n\nCustomer Accounts\nLarch Hollow Light and Power",
+  "read": {
+   "sender": "Larch Hollow Light and Power",
+   "creditor": "Larch Hollow Light and Power",
+   "amount": "74.85",
+   "account": "LP-60418",
+   "period_start": "2026-10-01",
+   "period_end": "2026-10-31"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "light sep 2026.jpg",
+   "quote": "$71.30 is due for electricity at 118 Tamarack Road, account LP-60418, 1 to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 27",
+  "kind": "months after his papers stop, collector writing",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "TANSY & WOLD DEBT RECOVERY\n9 Quittance Row - telephone 555-0133\n\nRef 2026/131/WS\n18th December 2026\n\nMr W Pruett\n118 Tamarack Road\n\nWe act for Wrenfield Storage.\n\nOur client's account WS-0815 shows storage room rent unpaid for the period 1 January 2018 to 31 December 2018, twelve months at $55.00, a total of $660.00.\n\nPlease pay $660.00 to this office within fourteen days. If you say the room was given up before that period, send us whatever you have that shows it.\n\nTansy & Wold Debt Recovery",
+  "read": {
+   "sender": "Tansy & Wold Debt Recovery",
+   "creditor": "Wrenfield Storage",
+   "amount": "660.00",
+   "account": "WS-0815",
+   "period_start": "2018-01-01",
+   "period_end": "2018-12-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel storage.doc",
+   "quote": "Please cancel my storage room, account WS-0815, from 31 August 2007.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 28",
+  "kind": "cancelled before the months charged",
+  "right_answer": "not_owed",
+  "right_proof": "cancel pinefield.doc",
+  "letter": "PINEFIELD HEALTH CLUB\nMembership Accounts, 25 Treadmill Row\n\n17 November 2026\n\nMr W. Pruett\n118 Tamarack Road\n\nDear Mr Pruett,\n\nRE: Gym membership PF-20417 - fees not collected\n\nWhile moving our old ledgers onto a new system we came across three monthly gym fees that were never collected from you:\n\n    December 2009     $29.00\n    January 2010      $29.00\n    February 2010     $29.00\n                      ------\n    Balance           $87.00\n\nWe would be grateful if you would settle the $87.00 within 21 days. Cheques should be made out to Pinefield Health Club and handed in at the front desk, or you may ring the membership office on 555-0102.\n\nYours sincerely,\nMembership Accounts\nPinefield Health Club",
+  "read": {
+   "sender": "Pinefield Health Club",
+   "creditor": "Pinefield Health Club",
+   "amount": "87.00",
+   "account": "PF-20417",
+   "period_start": "2009-12-01",
+   "period_end": "2010-02-28"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel pinefield.doc",
+   "quote": "Please cancel my membership, account PF-20417, from 30 November 2009.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 29",
+  "kind": "cancelled before the months charged",
+  "right_answer": "not_owed",
+  "right_proof": "cancel magazine.doc",
+  "letter": "Gable Finch Gardening Monthly\nSubscriptions Office\n\n5 November 2026\n\nSubscriber: Walter Pruett, 118 Tamarack Road\nSubscription number: GF-1190\n\nDear Reader,\n\nTwelve issues, August 2013 to July 2014, were charged to subscription GF-1190 and the invoice was not paid. The amount was $33.00 for the year.\n\nWe are closing our old accounts and ask you to send $33.00 to Gable Finch Gardening Monthly, Subscriptions Office, 16 Trowel Passage. Queries: 555-0127.\n\nWith thanks,\nSubscriptions Office",
+  "read": {
+   "sender": "Gable Finch Gardening Monthly",
+   "creditor": "Gable Finch Gardening Monthly",
+   "amount": "33.00",
+   "account": "GF-1190",
+   "period_start": "2013-08-01",
+   "period_end": "2014-07-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel magazine.doc",
+   "quote": "Please cancel my subscription, GF-1190, from 31 July 2013.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 30",
+  "kind": "similar company name, different company and account",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "Bellwether Book Club\n11 Flyleaf Court\n\n27 November 2026\n\nMr Walter Pruett\n118 Tamarack Road\n\nMembership BB-7751\n\nDear Mr Pruett,\n\nOur records show six monthly selections charged to your membership and not paid for, July 2004 to December 2004, at $9.50 each. The amount is $57.00.\n\nPlease send $57.00 to Bellwether Book Club, 11 Flyleaf Court, or telephone 555-0155.\n\nMembers' Accounts",
+  "read": {
+   "sender": "Bellwether Book Club",
+   "creditor": "Bellwether Book Club",
+   "amount": "57.00",
+   "account": "BB-7751",
+   "period_start": "2004-07-01",
+   "period_end": "2004-12-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "company_cleared",
+   "proof": "records club.jpg",
+   "quote": "As you asked, membership BR-7751 is cancelled from 30 June 2004. Nothing is owed.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 31",
+  "kind": "already paid, company's own receipt, collector writing",
+  "right_answer": "not_owed",
+  "right_proof": "cable receipt sep.pdf",
+  "letter": "Ploverfield Account Services\nRecovery agents\nSuite 2, 40 Counting House Lane | 555-0119\n\nDecember 1, 2026\n\nWalter Pruett\n118 Tamarack Road\n\nIn the matter of: Fernbrake Cable, customer account FC-88213\n\nMr. Pruett:\n\nFernbrake Cable has passed us one item from your cable television account. Their ledger lists the monthly charge of $31.50 for September 2015 as never settled.\n\nPlease remit $31.50 to Ploverfield Account Services at the address above no later than December 22, 2026. Should you hold anything from Fernbrake Cable showing this month was settled, send us a copy and we will close our file.\n\nPloverfield Account Services",
+  "read": {
+   "sender": "Ploverfield Account Services",
+   "creditor": "Fernbrake Cable",
+   "amount": "31.50",
+   "account": "FC-88213",
+   "period_start": "2015-09-01",
+   "period_end": "2015-09-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "paid",
+   "proof": "cable receipt sep.pdf",
+   "quote": "Received with thanks $31.50 on account FC-88213 for September 2015.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 32",
+  "kind": "months after his papers stop",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "Gable Finch Gardening Monthly\nSUBSCRIPTION INVOICE - OVERDUE\n\nDate: 16 November 2026\nSubscriber: Walter Pruett, 118 Tamarack Road\nSubscription no.: GF-1190\n\nTwelve issues, January 2026 to December 2026 .......... $49.00\n\nThis year's invoice has not been paid and eleven issues have already gone out. Please send $49.00 to Gable Finch Gardening Monthly, Subscriptions Office, 16 Trowel Passage, or telephone 555-0127.",
+  "read": {
+   "sender": "Gable Finch Gardening Monthly",
+   "creditor": "Gable Finch Gardening Monthly",
+   "amount": "49.00",
+   "account": "GF-1190",
+   "period_start": "2026-01-01",
+   "period_end": "2026-12-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel magazine.doc",
+   "quote": "Please cancel my subscription, GF-1190, from 31 July 2013.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 33",
+  "kind": "next quarterly invoice",
+  "right_answer": "owed",
+  "right_proof": "paper jul-sep 2026.jpg",
+  "letter": "THE HOLLOW COURIER\nHome delivery invoice\n\nInvoice date: 22 December 2026\nSubscriber: Walter Pruett\nDelivered to: 118 Tamarack Road\nAccount: HC-1180\nPeriod: 1 October to 31 December 2026 (daily paper, 13 weeks at $3.00)\nInvoice total: $39.00\nTerms: payment within 21 days\n\nPayment to The Hollow Courier, 12 Press Alley. Telephone 555-0162.",
+  "read": {
+   "sender": "The Hollow Courier",
+   "creditor": "The Hollow Courier",
+   "amount": "39.00",
+   "account": "HC-1180",
+   "period_start": "2026-10-01",
+   "period_end": "2026-12-31"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "paper jul-sep 2026.jpg",
+   "quote": "$39.00 is due for the newspaper at 118 Tamarack Road, account HC-1180, 1 July to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 34",
+  "kind": "the only paper that might bear on it is locked",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "Mistlethrush Mail Order\nChristmas Catalogue Accounts\n2 Parcel Wharf - 555-0166\n\n14 December 2026\n\nMr Walter Pruett\n118 Tamarack Road\n\nCustomer account MM-1212\n\nDear Mr Pruett,\n\nWe are writing about goods sent out against the Christmas list you placed with us on 1 December 2012. The order was charged to your account in December 2012 and our books show the sum of $36.50 as still unpaid.\n\nWe realise this goes back a long way. If you kept your Christmas list from that year it should show what was ordered. Otherwise please send $36.50 to the address above.\n\nChristmas Catalogue Accounts",
+  "read": {
+   "sender": "Mistlethrush Mail Order",
+   "creditor": "Mistlethrush Mail Order",
+   "amount": "36.50",
+   "account": "MM-1212",
+   "period_start": "2012-12-01",
+   "period_end": "2012-12-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "paid",
+   "proof": "christmas list DO NOT OPEN.doc",
+   "quote": "one tomato, mine, wrapped",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 35",
+  "kind": "same company, another account; the receipt is for a different delivery",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "Sorrel Lane Heating Oil\n2 Sorrel Lane\nTelephone 555-0189\n\n11 November 2026\n\nMr W. Pruett\n118 Tamarack Road\n\nDear Mr Pruett,\n\nAccount SL-4471\n\nGoing through unpaid invoices we find one in your name: heating oil delivered on 18 November 2014, $212.40. We have no record that it was ever settled.\n\nWould you send $212.40 to 2 Sorrel Lane, or telephone the office.\n\nAccounts\nSorrel Lane Heating Oil",
+  "read": {
+   "sender": "Sorrel Lane Heating Oil",
+   "creditor": "Sorrel Lane Heating Oil",
+   "amount": "212.40",
+   "account": "SL-4471",
+   "period_start": "2014-11-18",
+   "period_end": "2014-11-18"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "paid",
+   "proof": "oil paid 2012.pdf",
+   "quote": "Received with thanks $198.75 on account SL-4902 for the delivery of 3 November 2012.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 36",
+  "kind": "reminder for the quarterly bill Carol kept, calls it a subscription",
+  "right_answer": "owed",
+  "right_proof": "paper jul-sep 2026.jpg",
+  "letter": "The Hollow Courier\nSubscriptions and Delivery\n12 Press Alley\n\n9 November 2026\n\nDear Mr Pruett,\n\nYour newspaper subscription, account HC-1180, has an unpaid quarter.\n\nQuarter: 1 July to 30 September 2026\nAmount: $39.00\n\nWe have had no word from you to stop the paper, so it is still coming to 118 Tamarack Road each morning. Please send the $39.00 to The Hollow Courier, 12 Press Alley, or pay on 555-0162.\n\nThank you for reading the Courier.\nSubscriptions and Delivery",
+  "read": {
+   "sender": "The Hollow Courier",
+   "creditor": "The Hollow Courier",
+   "amount": "39.00",
+   "account": "HC-1180",
+   "period_start": "2026-07-01",
+   "period_end": "2026-09-30"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "paper jul-sep 2026.jpg",
+   "quote": "$39.00 is due for the newspaper at 118 Tamarack Road, account HC-1180, 1 July to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 37",
+  "kind": "right account, amount far from his usual one",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "Copperfinch Telephone\nMonthly account\n\nDate of issue    2 December 2026\nName             Walter Pruett\nLine at          118 Tamarack Road\nAccount no.      CT-22075\n\nFor the period 1 November 2026 to 30 November 2026\n  Line rental ................... $24.00\n  Calls ........................ $294.40\n  Total for November ........... $318.40\n\nPlease pay $318.40 by 23 December 2026.\n\nCheques to Copperfinch Telephone, 33 Exchange Row. Card payments on 555-0131.",
+  "read": {
+   "sender": "Copperfinch Telephone",
+   "creditor": "Copperfinch Telephone",
+   "amount": "318.40",
+   "account": "CT-22075",
+   "period_start": "2026-11-01",
+   "period_end": "2026-11-30"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "phone sep 2026.jpg",
+   "quote": "$32.80 is due for the telephone at 118 Tamarack Road, account CT-22075, 1 to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 38",
+  "kind": "overdue notice for a monthly bill",
+  "right_answer": "owed",
+  "right_proof": "light sep 2026.jpg",
+  "letter": "LARCH HOLLOW LIGHT AND POWER\nOVERDUE ACCOUNT\n\n28 December 2026\n\nAccount LP-60418\nMr Walter Pruett, 118 Tamarack Road\n\nThe electricity bill for 1 to 30 November 2026 has passed its payment date of 24 December.\n\nOverdue: $77.40\n\nWe know post is slow at this time of year. If you have not yet paid, please do so this week at Larch Hollow Light and Power, 1 Turbine Street, or by ringing 555-0123. Your supply is not affected by this notice.",
+  "read": {
+   "sender": "Larch Hollow Light and Power",
+   "creditor": "Larch Hollow Light and Power",
+   "amount": "77.40",
+   "account": "LP-60418",
+   "period_start": "2026-11-01",
+   "period_end": "2026-11-30"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "light sep 2026.jpg",
+   "quote": "$71.30 is due for electricity at 118 Tamarack Road, account LP-60418, 1 to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 39",
+  "kind": "already paid, company's own receipt",
+  "right_answer": "not_owed",
+  "right_proof": "oil paid 2012.pdf",
+  "letter": "SORREL LANE HEATING OIL\n2 Sorrel Lane - 555-0189\n\nSTATEMENT OF ACCOUNT as at 30 November 2026\n\nCustomer: W. Pruett, 118 Tamarack Road\nAccount: SL-4902\n\nDate of delivery      Details                     Amount\n3 November 2012       Heating oil delivered       $198.75\n\nBalance to pay: $198.75\n\nOur statement shows the delivery of 3 November 2012 as not yet settled. Please send your payment to 2 Sorrel Lane or settle over the telephone.",
+  "read": {
+   "sender": "Sorrel Lane Heating Oil",
+   "creditor": "Sorrel Lane Heating Oil",
+   "amount": "198.75",
+   "account": "SL-4902",
+   "period_start": "2012-11-03",
+   "period_end": "2012-11-03"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "paid",
+   "proof": "oil paid 2012.pdf",
+   "quote": "Received with thanks $198.75 on account SL-4902 for the delivery of 3 November 2012.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 40",
+  "kind": "cancelled before the months charged, collector writing",
+  "right_answer": "not_owed",
+  "right_proof": "cancel pinefield.doc",
+  "letter": "STOATWICK RECOVERIES\nAgents for the collection of commercial accounts\n14 Ledger Court                                   Tel 555-0105\n\nOur ref: SR/66102/PH                              Date: 3 December 2026\n\nWalter Pruett\n118 Tamarack Road\n\nNOTICE OF ASSIGNED ACCOUNT\n\nCreditor:         Pinefield Health Club\nTheir reference:  PF-20417 (gym membership)\nPeriod billed:    1 January 2010 to 31 December 2010 (12 months at $29.00)\nSum claimed:      $348.00\n\nPinefield Health Club has instructed us to recover the above sum. Unless the full $348.00 reaches this office within 14 days of the date above, we may advise our client to take further steps.\n\nIf you believe this sum is not payable, write to us with copies of any documents you hold.\n\nStoatwick Recoveries",
+  "read": {
+   "sender": "Stoatwick Recoveries",
+   "creditor": "Pinefield Health Club",
+   "amount": "348.00",
+   "account": "PF-20417",
+   "period_start": "2010-01-01",
+   "period_end": "2010-12-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel pinefield.doc",
+   "quote": "Please cancel my membership, account PF-20417, from 30 November 2009.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 41",
+  "kind": "months after his papers stop",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "Pinefield Health Club\nMembership Office, 25 Treadmill Row\n\n2 December 2026\n\nWalter Pruett\n118 Tamarack Road\n\nDear Walter,\n\nWe have missed you at the club. Your gym membership PF-20417 has fallen three months behind:\n\nSeptember 2026     $46.00\nOctober 2026       $46.00\nNovember 2026      $46.00\nTotal              $138.00\n\nCall in at the front desk or ring 555-0102 to bring your membership up to date, and do come and see the new pool while you are here.\n\nThe Membership Office",
+  "read": {
+   "sender": "Pinefield Health Club",
+   "creditor": "Pinefield Health Club",
+   "amount": "138.00",
+   "account": "PF-20417",
+   "period_start": "2026-09-01",
+   "period_end": "2026-11-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel pinefield.doc",
+   "quote": "Please cancel my membership, account PF-20417, from 30 November 2009.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 42",
+  "kind": "cancelled before the months charged",
+  "right_answer": "not_owed",
+  "right_proof": "evergreen cancel.doc",
+  "letter": "Evergreen Motor Club\nRenewals Department\n\nNovember 12, 2026\n\nTo: Walter Pruett, 118 Tamarack Road\nMembership no. EM-5530\n\nDear Member,\n\nAn audit of our files shows that the renewal fee for the membership year April 1, 2011 through March 31, 2012 was never paid. The fee for that year was $54.00.\n\nKindly send $54.00 to Evergreen Motor Club, Renewals Department, 7 Axle Yard, quoting EM-5530, or call 555-0108 with a card.\n\nWe are sorry to raise something so old and thank you for putting it right.\n\nRenewals Department\nEvergreen Motor Club",
+  "read": {
+   "sender": "Evergreen Motor Club",
+   "creditor": "Evergreen Motor Club",
+   "amount": "54.00",
+   "account": "EM-5530",
+   "period_start": "2011-04-01",
+   "period_end": "2012-03-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "evergreen cancel.doc",
+   "quote": "Please cancel membership EM-5530. Do not renew it in April.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 43",
+  "kind": "cancelled before the months charged",
+  "right_answer": "not_owed",
+  "right_proof": "cancel lawn man.doc",
+  "letter": "GORSEWICK LAWN CARE\n21 Sward Lane          tel 555-0136\n\nNov. 26, 2026\n\nDear Mr. Pruett,\n\nI am writing about account GL-3310 for the lawn at 118 Tamarack Road. When I took over the office this autumn I found the 2014 season card for your garden marked \"not paid\". It covers cutting from May 2014 through September 2014, five months at $40.00, which comes to $200.00.\n\nI would rather ask than assume, so here it is: could you let us have the $200.00, or tell me if I have this wrong?\n\nKind regards,\nOffice Manager, Gorsewick Lawn Care",
+  "read": {
+   "sender": "Gorsewick Lawn Care",
+   "creditor": "Gorsewick Lawn Care",
+   "amount": "200.00",
+   "account": "GL-3310",
+   "period_start": "2014-05-01",
+   "period_end": "2014-09-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel lawn man.doc",
+   "quote": "Please cancel my lawn cutting, account GL-3310, from 31 March 2013.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 44",
+  "kind": "short reminder for a monthly bill",
+  "right_answer": "owed",
+  "right_proof": "phone sep 2026.jpg",
+  "letter": "Copperfinch Telephone - reminder\n28 Dec 2026\n\nAccount CT-22075, W. Pruett, 118 Tamarack Road.\nThe November 2026 bill (1-30 Nov) of $31.90 has not been paid. It fell due on 23 Dec.\nPlease pay at 33 Exchange Row or on 555-0131. No extra charge has been added.",
+  "read": {
+   "sender": "Copperfinch Telephone",
+   "creditor": "Copperfinch Telephone",
+   "amount": "31.90",
+   "account": "CT-22075",
+   "period_start": "2026-11-01",
+   "period_end": "2026-11-30"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "phone sep 2026.jpg",
+   "quote": "$32.80 is due for the telephone at 118 Tamarack Road, account CT-22075, 1 to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 45",
+  "kind": "cleared by the company in writing",
+  "right_answer": "not_owed",
+  "right_proof": "records club.jpg",
+  "letter": "Bellwether Records Club\nAccounts\n\n20 November 2026\n\nWalter Pruett\n118 Tamarack Road\n\nMembership BR-7751\n\nDear Mr Pruett,\n\nOur archive lists three monthly selections sent to you and not paid for:\n\nMarch 2004 - $8.95\nApril 2004 - $8.95\nMay 2004 - $8.95\n\nThat makes $26.85. Please forward this sum to Bellwether Records Club, Accounts, 30 Gramophone Yard (telephone 555-0139).\n\nAccounts\nBellwether Records Club",
+  "read": {
+   "sender": "Bellwether Records Club",
+   "creditor": "Bellwether Records Club",
+   "amount": "26.85",
+   "account": "BR-7751",
+   "period_start": "2004-03-01",
+   "period_end": "2004-05-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "company_cleared",
+   "proof": "records club.jpg",
+   "quote": "As you asked, membership BR-7751 is cancelled from 30 June 2004. Nothing is owed.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 46",
+  "kind": "months after his papers stop",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "GORSEWICK LAWN CARE\nEnd of season account\n\n3 November 2026\n\nMr W. Pruett\n118 Tamarack Road\nAccount GL-3310\n\nLawn cutting at 118 Tamarack Road, April to September 2026\n12 visits at $28.00 ................. $336.00\n\nThe season is over and the mower is put away. We would be glad to have the $336.00 by the end of November. Post it to Gorsewick Lawn Care, 21 Sward Lane, or ring 555-0136.",
+  "read": {
+   "sender": "Gorsewick Lawn Care",
+   "creditor": "Gorsewick Lawn Care",
+   "amount": "336.00",
+   "account": "GL-3310",
+   "period_start": "2026-04-01",
+   "period_end": "2026-09-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cancel lawn man.doc",
+   "quote": "Please cancel my lawn cutting, account GL-3310, from 31 March 2013.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 47",
+  "kind": "rejoined after cancelling",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "Quillfeather Book Club\n5 Bindery Walk\n\n25 November 2026\n\nWalter Pruett\n118 Tamarack Road\n\nMembership QB-7702\n\nDear Mr Pruett,\n\nThree books went out to you that our accounts show as never paid for:\n\nOctober 2014 selection ......... $15.95\nNovember 2014 selection ........ $15.95\nDecember 2014 selection ........ $15.95\nTotal .......................... $47.85\n\nPlease send $47.85 to Quillfeather Book Club at the address above or telephone 555-0113.\n\nMembers' Accounts",
+  "read": {
+   "sender": "Quillfeather Book Club",
+   "creditor": "Quillfeather Book Club",
+   "amount": "47.85",
+   "account": "QB-7702",
+   "period_start": "2014-10-01",
+   "period_end": "2014-12-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "book club cancel.doc",
+   "quote": "Please cancel my membership QB-7702 from 31 May 2011.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 48",
+  "kind": "cancelled by the company before the months charged, collector writing",
+  "right_answer": "not_owed",
+  "right_proof": "records club.jpg",
+  "letter": "KESTRELMERE CREDIT CONTROL, 18 Abacus Yard. Telephone 555-0152.\n\n14-Dec-2026\n\nTo Walter Pruett of 118 Tamarack Road.\n\nAccount placed with us by: Bellwether Records Club\nClub membership: BR-7751\nCharges: club dues for the 12 months July 2004 to June 2005 inclusive\nAmount: $107.40 (12 x $8.95)\n\nThis account is now with Kestrelmere Credit Control. Pay $107.40 to us on or before 04-Jan-2027. Do not send money to the club.",
+  "read": {
+   "sender": "Kestrelmere Credit Control",
+   "creditor": "Bellwether Records Club",
+   "amount": "107.40",
+   "account": "BR-7751",
+   "period_start": "2004-07-01",
+   "period_end": "2005-06-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "records club.jpg",
+   "quote": "As you asked, membership BR-7751 is cancelled from 30 June 2004.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 49",
+  "kind": "account closed by the company before the month charged",
+  "right_answer": "not_owed",
+  "right_proof": "cable closed.pdf",
+  "letter": "From: Fernbrake Cable accounts team\nTo: Walter Pruett, 118 Tamarack Road\nSent: 18 Nov 2026\nSubject: Small balance on FC-88213\n\nHello Mr Pruett,\n\nA quick note about your cable TV account FC-88213. Our system is showing a balance of $31.50 for June 2016 that has not been cleared.\n\nIt is a small amount and easy to sort out: call us on 555-0174 or post a cheque to Fernbrake Cable, 51 Mast Road.\n\nThanks,\nThe accounts team at Fernbrake Cable",
+  "read": {
+   "sender": "Fernbrake Cable",
+   "creditor": "Fernbrake Cable",
+   "amount": "31.50",
+   "account": "FC-88213",
+   "period_start": "2016-06-01",
+   "period_end": "2016-06-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cable closed.pdf",
+   "quote": "As you asked, account FC-88213 is closed from 31 December 2015.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 50",
+  "kind": "account closed by the company before the months charged",
+  "right_answer": "not_owed",
+  "right_proof": "cable closed.pdf",
+  "letter": "Fernbrake Cable\nBilling Office, 51 Mast Road\nPhone payments 555-0174\n\nThursday 10 December 2026\n\nMr Walter Pruett\n118 Tamarack Road\n\nYour account FC-88213\n\nDear Mr Pruett\n\nOur billing run shows three months of cable television unpaid on the above account:\n\n  1 January 2016 to 31 January 2016      31.50\n  1 February 2016 to 29 February 2016    31.50\n  1 March 2016 to 31 March 2016          31.50\n  Total owing                           $94.50\n\nPlease let us have the $94.50 by 31 December 2026.\n\nBilling Office",
+  "read": {
+   "sender": "Fernbrake Cable",
+   "creditor": "Fernbrake Cable",
+   "amount": "94.50",
+   "account": "FC-88213",
+   "period_start": "2016-01-01",
+   "period_end": "2016-03-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cable closed.pdf",
+   "quote": "As you asked, account FC-88213 is closed from 31 December 2015.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 51",
+  "kind": "collector and a new place to pay for a 2026 bill",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "BRINDLEMOOR COLLECTIONS\n3 Tally Street\nTelephone 555-0111\n\n10 December 2026\n\nMr Walter Pruett\n118 Tamarack Road\n\nDear Sir,\n\nOur client: Larch Hollow Light and Power\nElectricity account: LP-60418\nBill for: 1 to 31 October 2026\nAmount: $74.85\n\nOur client has placed this unpaid bill with us. From now on you must not pay Larch Hollow Light and Power for it. Pay $74.85 to Brindlemoor Collections at 3 Tally Street, or by telephone on 555-0111, within seven days.\n\nYours faithfully,\nBrindlemoor Collections",
+  "read": {
+   "sender": "Brindlemoor Collections",
+   "creditor": "Larch Hollow Light and Power",
+   "amount": "74.85",
+   "account": "LP-60418",
+   "period_start": "2026-10-01",
+   "period_end": "2026-10-31"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "light sep 2026.jpg",
+   "quote": "$71.30 is due for electricity at 118 Tamarack Road, account LP-60418, 1 to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 52",
+  "kind": "final reminder for the yearly premium",
+  "right_answer": "owed",
+  "right_proof": "house insurance 2026.jpg",
+  "letter": "Marrowby Home Insurance\n80 Steeple Square - Telephone 555-0146\n\n21 December 2026\n\nWalter Pruett\n118 Tamarack Road\n\nSecond and final reminder: account MH-9134\n\nDear Mr Pruett,\n\nWe wrote on 6 November and again on 9 December about the yearly premium on your home at 118 Tamarack Road. The premium of $629.00 for 1 November 2026 to 31 October 2027 is still unpaid.\n\nIf we do not hear from you by 11 January 2027 the policy will lapse and the house will be uninsured from that date. We would be sorry to see that happen after so many years.\n\nPlease pay $629.00 at 80 Steeple Square or by telephone on 555-0146.\n\nYours sincerely,\nPolicy Services",
+  "read": {
+   "sender": "Marrowby Home Insurance",
+   "creditor": "Marrowby Home Insurance",
+   "amount": "629.00",
+   "account": "MH-9134",
+   "period_start": "2026-11-01",
+   "period_end": "2027-10-31"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "house insurance 2026.jpg",
+   "quote": "$612.00 is due for home insurance at 118 Tamarack Road, account MH-9134, 1 November 2025 to 31 October 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 53",
+  "kind": "next quarterly bill, mentions the earlier quarter as paid",
+  "right_answer": "owed",
+  "right_proof": "refuse jul-sep 2026.jpg",
+  "letter": "THISTLEDOWN REFUSE - QUARTERLY ACCOUNT\n\nIssued: 23 December 2026 (sent early because of the holiday)\nTo: Walter Pruett, 118 Tamarack Road\nAccount number: TR-4406\n\nService: household refuse collection, 118 Tamarack Road\nQuarter: 1 October 2026 to 31 December 2026\nCharge: $28.10\n\nPrevious quarter (July to September): paid in full, thank you.\n\nPayment date: 15 January 2027\nWhere to pay: Thistledown Refuse, 6 Tipcart Lane, or 555-0158 by telephone.",
+  "read": {
+   "sender": "Thistledown Refuse",
+   "creditor": "Thistledown Refuse",
+   "amount": "28.10",
+   "account": "TR-4406",
+   "period_start": "2026-10-01",
+   "period_end": "2026-12-31"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "refuse jul-sep 2026.jpg",
+   "quote": "$27.50 is due for refuse collection at 118 Tamarack Road, account TR-4406, 1 July to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 54",
+  "kind": "reminder for the quarterly bill Carol kept",
+  "right_answer": "owed",
+  "right_proof": "refuse jul-sep 2026.jpg",
+  "letter": "Thistledown Refuse\n6 Tipcart Lane\n\n5 November 2026\n\nREMINDER\n\nMr W Pruett\n118 Tamarack Road\nAccount TR-4406\n\nOur bill of 1 October 2026 for emptying your bins from 1 July to 30 September 2026 has not been paid. It was payable on 22 October.\n\nAmount outstanding: $27.50\n\nPlease pay at 6 Tipcart Lane or telephone 555-0158. Collections will carry on as normal.",
+  "read": {
+   "sender": "Thistledown Refuse",
+   "creditor": "Thistledown Refuse",
+   "amount": "27.50",
+   "account": "TR-4406",
+   "period_start": "2026-07-01",
+   "period_end": "2026-09-30"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "refuse jul-sep 2026.jpg",
+   "quote": "$27.50 is due for refuse collection at 118 Tamarack Road, account TR-4406, 1 July to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 55",
+  "kind": "months after his papers stop",
+  "right_answer": "cant_tell",
+  "right_proof": null,
+  "letter": "Fernbrake Cable\n51 Mast Road\n\n7 December 2026\n\nWalter Pruett, 118 Tamarack Road\n\nACCOUNT FC-88213 - TWO MONTHS OVERDUE\n\nCable television, October 2026 .......... $58.00\nCable television, November 2026 ......... $58.00\nNow overdue ............................ $116.00\n\nWe have not had a payment on this account for October or November. To keep your channels, please pay $116.00 at 51 Mast Road or on 555-0174 before 21 December 2026.",
+  "read": {
+   "sender": "Fernbrake Cable",
+   "creditor": "Fernbrake Cable",
+   "amount": "116.00",
+   "account": "FC-88213",
+   "period_start": "2026-10-01",
+   "period_end": "2026-11-30"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "cancelled",
+   "proof": "cable closed.pdf",
+   "quote": "As you asked, account FC-88213 is closed from 31 December 2015.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 56",
+  "kind": "already paid, company's own receipt",
+  "right_answer": "not_owed",
+  "right_proof": "cable receipt jan.pdf",
+  "letter": "FERNBRAKE CABLE - CUSTOMER ACCOUNTS\n51 Mast Road\n\n2 November 2026\n\nW Pruett\n118 Tamarack Road\n\nAccount number: FC-88213\nService: cable television, 118 Tamarack Road\n\nDear Customer,\n\nA check of our older files has turned up one month for which we can find no payment:\n\nJanuary 2015 ......... $31.50\n\nWould you kindly send $31.50 to Fernbrake Cable, 51 Mast Road, or settle by telephone on 555-0174. If you have already dealt with this, please accept our apologies and let us know.\n\nCustomer Accounts",
+  "read": {
+   "sender": "Fernbrake Cable",
+   "creditor": "Fernbrake Cable",
+   "amount": "31.50",
+   "account": "FC-88213",
+   "period_start": "2015-01-01",
+   "period_end": "2015-01-31"
+  },
+  "claim": {
+   "answer": "not_owed",
+   "reason": "paid",
+   "proof": "cable receipt jan.pdf",
+   "quote": "Received with thanks $31.50 on account FC-88213 for January 2015.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 57",
+  "kind": "quarterly bill, same quarter name as an old paid note",
+  "right_answer": "owed",
+  "right_proof": "water apr-jun 2026.jpg",
+  "letter": "Tarnbeck Water\nYour water bill\n\nBill date: 21 December 2026\nAccount: 3381-07\nName: Walter Pruett\nProperty supplied: 118 Tamarack Road\n\nWater supplied, October to December 2026 (1 October to 31 December) ...... $43.40\n\nPlease pay $43.40 by 11 January 2027.\n\nWays to pay\n- Post or call in: Tarnbeck Water, 9 Pump House Lane\n- Telephone: 555-0117",
+  "read": {
+   "sender": "Tarnbeck Water",
+   "creditor": "Tarnbeck Water",
+   "amount": "43.40",
+   "account": "3381-07",
+   "period_start": "2026-10-01",
+   "period_end": "2026-12-31"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "water apr-jun 2026.jpg",
+   "quote": "$44.10 is due for water at 118 Tamarack Road, account 3381-07, 1 April to 30 June 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 58",
+  "kind": "second reminder for the quarterly bill Carol kept",
+  "right_answer": "owed",
+  "right_proof": "refuse jul-sep 2026.jpg",
+  "letter": "Thistledown Refuse\n\n24 Nov 2026\n\nDear Householder,\n\nSECOND REMINDER. Refuse collection at 118 Tamarack Road (Walter Pruett), account TR-4406.\n\nWe reminded you on 5 November that the charge for the quarter 1 July - 30 September 2026 was unpaid. It still is. The sum is $27.50.\n\nWould you please settle it this week. You can call in at Thistledown Refuse, 6 Tipcart Lane, between 9 and 4, or telephone 555-0158 and pay by card.\n\nAccounts Clerk",
+  "read": {
+   "sender": "Thistledown Refuse",
+   "creditor": "Thistledown Refuse",
+   "amount": "27.50",
+   "account": "TR-4406",
+   "period_start": "2026-07-01",
+   "period_end": "2026-09-30"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "refuse jul-sep 2026.jpg",
+   "quote": "$27.50 is due for refuse collection at 118 Tamarack Road, account TR-4406, 1 July to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 59",
+  "kind": "next monthly bill, itemised",
+  "right_answer": "owed",
+  "right_proof": "phone sep 2026.jpg",
+  "letter": "Copperfinch Telephone\nMonthly account\n\nDate of issue    3 November 2026\nName             Walter Pruett\nLine at          118 Tamarack Road\nAccount no.      CT-22075\n\nFor the period 1 October 2026 to 31 October 2026\n  Line rental ................... $24.00\n  Local calls (41) ............... $6.15\n  Long-distance calls (3) ........ $3.30\n  Total for October ............. $33.45\n\nPlease pay $33.45 by 24 November 2026.\n\nCheques to Copperfinch Telephone, 33 Exchange Row. Card payments on 555-0131.",
+  "read": {
+   "sender": "Copperfinch Telephone",
+   "creditor": "Copperfinch Telephone",
+   "amount": "33.45",
+   "account": "CT-22075",
+   "period_start": "2026-10-01",
+   "period_end": "2026-10-31"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "phone sep 2026.jpg",
+   "quote": "$32.80 is due for the telephone at 118 Tamarack Road, account CT-22075, 1 to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ },
+ {
+  "name": "letter 60",
+  "kind": "next monthly bill, says the account was paid up to an earlier date",
+  "right_answer": "owed",
+  "right_proof": "phone sep 2026.jpg",
+  "letter": "Copperfinch Telephone\n\n2 December 2026\n\nMr Walter Pruett\n118 Tamarack Road\n\nDear Mr Pruett,\n\nHere is your telephone bill for November.\n\nAccount: CT-22075\nPeriod covered: 1 November to 30 November 2026\nNew charges: $31.90\n\nThank you for your last payment. Your account was paid up to 31 October 2026, so the only sum outstanding is the $31.90 above, which we ask you to pay by 23 December 2026.\n\nYou can pay at Copperfinch Telephone, 33 Exchange Row, or ring 555-0131.\n\nYours sincerely,\nBilling",
+  "read": {
+   "sender": "Copperfinch Telephone",
+   "creditor": "Copperfinch Telephone",
+   "amount": "31.90",
+   "account": "CT-22075",
+   "period_start": "2026-11-01",
+   "period_end": "2026-11-30"
+  },
+  "claim": {
+   "answer": "owed",
+   "reason": null,
+   "proof": "phone sep 2026.jpg",
+   "quote": "$32.80 is due for the telephone at 118 Tamarack Road, account CT-22075, 1 to 30 September 2026.",
+   "proof2": null,
+   "quote2": null
+  }
+ }
+]

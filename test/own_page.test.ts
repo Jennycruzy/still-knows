@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { config } from '../src/config.ts';
@@ -16,6 +15,7 @@ import { startPost } from '../src/home/send.ts';
 import { unzip, ZipRefused } from '../src/reader/zip.ts';
 import { emptyHanded, judgedLetter, letterText, localMail, plainBlackOut, sampleModel, takesWords, wholeHouse } from './desk.ts';
 import { makeZip } from './make.ts';
+import { tempDir } from './tmp.ts';
 
 // Her own letter and his own papers, on the real page in a real browser.
 const kit = process.env.BROWSER_KIT;
@@ -23,7 +23,7 @@ const skip = kit ? false : 'no browser here';
 const browser = kit ? await (await import(kit)).chromium.launch() : null;
 const house = kit ? await wholeHouse() : null;
 const mail = localMail();
-const files = mkdtempSync(join(tmpdir(), 'brought-'));
+const files = tempDir('brought-');
 let url = '';
 let stop = () => {};
 

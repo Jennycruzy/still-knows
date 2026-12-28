@@ -259,9 +259,9 @@ test('must-get-through: every true answer in the open letters gets through but o
   assert.deepEqual(lost.map((o) => [o.name, o.got]), [["another man's gas account", 'cant_tell']]);
 });
 
-test('open letters: with a second reader that agrees to everything, plain facts alone still stop 45 of 80', async () => {
+test('open letters: with a second reader that agrees to everything, plain facts alone still stop 48 of 80', async () => {
   const traps = (await runOpen('agrees')).filter((o) => o.right === 'cant_tell');
-  assert.deepEqual([traps.length, traps.filter((o) => o.got === 'cant_tell').length], [80, 45]);
+  assert.deepEqual([traps.length, traps.filter((o) => o.got === 'cant_tell').length], [80, 48]);
 });
 
 test('open letters: one doubt is enough to stop any of them', async () => {
@@ -286,6 +286,6 @@ test('photo-same-or-cant-tell: a photo gets the same answer as its clean copy, o
       if (eye === 'good') kept[way] = got.filter((g, i) => g.got !== 'cant_tell' && clean[i].got !== 'cant_tell').length;
     }
   }
-  assert.equal(clean.filter((c) => c.got !== 'cant_tell').length, 79);
-  assert.deepEqual(kept, { flat: 79, tilted: 79, shadow: 79, blurred: 76, folded: 79, 'all at once': 50 });
+  assert.equal(clean.filter((c) => c.got !== 'cant_tell').length, 76);
+  assert.deepEqual(kept, { flat: 76, tilted: 76, shadow: 76, blurred: 73, folded: 76, 'all at once': 47 });
 });
