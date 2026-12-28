@@ -23,7 +23,7 @@ import { CLAIMS } from '../src/home/prompts.ts';
 import type { ReadFile } from '../src/home/reader_client.ts';
 import { serve } from '../src/home/routes.ts';
 import { whoFor } from '../src/home/people.ts';
-import { NotAllowed, startPost, TEST_INBOX } from '../src/home/send.ts';
+import { NotAllowed, startPost, COMPANY_BOX } from '../src/home/send.ts';
 import { caseView } from '../src/home/view.ts';
 import { localBox } from './box.ts';
 import { companyModel, letterText, localMail, plainBlackOut, plainReader, sampleModel, takesWords, wholeHouse, type Id } from './desk.ts';
@@ -61,7 +61,7 @@ const mail = localMail();
 const post = startPost({ db, dataDir, mailer: mail.mailer });
 const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask });
 const digs = startDigs({ db, dataDir, ask, limits: { steps: 25, spend: 0.2, seconds: 30 }, day: 1000, page_wait: 0.05 });
-const company = startCompany({ db, mailer: { ...mail.mailer, send: async (m) => (mail.write(m.to, m.body), { id: `played-${mail.letters.length}` }) }, inbox: TEST_INBOX });
+const company = startCompany({ db, mailer: { ...mail.mailer, send: async (m) => (mail.write(m.to, m.body), { id: `played-${mail.letters.length}` }) }, inbox: COMPANY_BOX });
 const page = serve({ db, dataDir, post, digs, company, speech: null, blackOut: plainBlackOut, day: { db, dataDir, ask, post, room }, pageDir: join(import.meta.dirname, '../page'), read, unzip: async () => ({ refused: 'no reader here' }) });
 await new Promise<void>((ok) => page.listen(0, '127.0.0.1', ok));
 after(() => { page.close(); page.closeAllConnections(); });
@@ -202,8 +202,8 @@ test('after her yes the three go the same way on: one reply out, the same answer
   // On this page mail only ever goes to the sample company's inbox, and a visitor's own letter is not mailed at all.
   const out = (w: Way) => db.prepare("SELECT went_to, body, remote_id FROM messages WHERE case_id = ? AND direction = 'out'").all(w.case_id) as { went_to: string; body: string; remote_id: string }[];
   assert.deepEqual([out(sample).length, out(own).length, out(folder).length], [1, 1, 1]);
-  assert.deepEqual([...out(sample), ...out(own), ...out(folder)].map((m) => m.went_to), [TEST_INBOX, TEST_INBOX, TEST_INBOX]);
-  assert.deepEqual(mail.box.map((m) => m.to), [TEST_INBOX, TEST_INBOX]);
+  assert.deepEqual([...out(sample), ...out(own), ...out(folder)].map((m) => m.went_to), [COMPANY_BOX, COMPANY_BOX, COMPANY_BOX]);
+  assert.deepEqual(mail.box.map((m) => m.to), [COMPANY_BOX, COMPANY_BOX]);
   assert.match(out(own)[0].remote_id, /^kept-/);
   assert.equal(out(folder)[0].body, out(sample)[0].body);
 

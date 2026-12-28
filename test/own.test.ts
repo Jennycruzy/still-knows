@@ -18,7 +18,7 @@ import { clearSpaces, placeNew, spaceOf } from '../src/home/meaning.ts';
 import { startCompany } from '../src/home/play_company.ts';
 import { unzipAt, type ReadFile } from '../src/home/reader_client.ts';
 import { serve } from '../src/home/routes.ts';
-import { startPost, TEST_INBOX } from '../src/home/send.ts';
+import { startPost, COMPANY_BOX } from '../src/home/send.ts';
 import { unzip, ZipRefused } from '../src/reader/zip.ts';
 import { companyModel, emptyHanded, letterText, localMail, plainBlackOut, plainReader, sampleModel, takesWords } from './desk.ts';
 import { pointAt, readAs, says } from './letters.ts';
@@ -58,7 +58,7 @@ const mail = localMail();
 const post = startPost({ db, dataDir, mailer: mail.mailer });
 const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask });
 const digs = startDigs({ db, dataDir, ask, limits: { steps: 25, spend: 0.2, seconds: 30 }, day: 1000 });
-const company = startCompany({ db, mailer: mail.mailer, inbox: TEST_INBOX });
+const company = startCompany({ db, mailer: mail.mailer, inbox: COMPANY_BOX });
 const server = serve({
   db, dataDir, post, digs, company, speech: null, blackOut: plainBlackOut, meaning, day: { db, dataDir, ask, post, room }, pageDir: join(import.meta.dirname, '../page'),
   read, cleared: () => void clearSpaces(db, meaning),

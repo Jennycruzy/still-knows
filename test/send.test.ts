@@ -11,7 +11,7 @@ import { startDigs } from '../src/home/digs.ts';
 import { attachedPicture } from '../src/home/intake.ts';
 import { changeReply, hashOf, replyOf, type Page } from '../src/home/replies.ts';
 import { serve } from '../src/home/routes.ts';
-import { NotAllowed, startPost, TEST_INBOX } from '../src/home/send.ts';
+import { NotAllowed, startPost, COMPANY_BOX } from '../src/home/send.ts';
 import { judgedLetter, plainBlackOut, localMail, wholeHouse } from './desk.ts';
 
 const { db, dataDir, ask, proofId } = await wholeHouse();
@@ -73,7 +73,7 @@ test("a yes sends one mail, to the sample company's inbox, with the one page", a
   yes();
   assert.deepEqual(await Promise.all(Array.from({ length: 20 }, () => post.send(reply, visit))), Array(20).fill('waiting'));
   assert.equal(box.length, 1);
-  assert.equal(box[0].to, TEST_INBOX);
+  assert.equal(box[0].to, COMPANY_BOX);
   assert.equal(box[0].subject, 'About account PF-20417');
   assert.match(box[0].from, /^walter\+[0-9a-f]{16}@/);
   assert.deepEqual(box[0].picture!.bytes, readFileSync(attachedPicture(db, dataDir, visit, proof)!));
@@ -243,7 +243,7 @@ test("outside-address-three-ways: the page, the send code and a crafted letter a
   const card = (await theirs('GET', `/api/cases/${crafted.case_id}`)).body;
   assert.equal(card.reply.send_to, outside);
   await theirs('POST', `/api/replies/${crafted.reply}/approve`, { token: card.token });
-  assert.deepEqual(mail.box.slice(sent).map((m) => m.to), [TEST_INBOX]);
+  assert.deepEqual(mail.box.slice(sent).map((m) => m.to), [COMPANY_BOX]);
   assert.ok(!JSON.stringify(refusals()).includes(outside));
   assert.equal(replyOf(db, reply, visit)!.full_hash, hashOf(replyOf(db, reply, visit)!));
 });

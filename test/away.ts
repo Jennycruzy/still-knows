@@ -22,7 +22,7 @@ import { startCompany } from '../src/home/play_company.ts';
 import { CLAIMS } from '../src/home/prompts.ts';
 import { blackOutAt, readerAt, unzipAt } from '../src/home/reader_client.ts';
 import { serve } from '../src/home/routes.ts';
-import { startPost, TEST_INBOX } from '../src/home/send.ts';
+import { startPost, COMPANY_BOX } from '../src/home/send.ts';
 import { speechFrom } from '../src/home/sound.ts';
 import { hearWaiting } from '../src/home/voice.ts';
 import { unzip, ZipRefused } from '../src/reader/zip.ts';
@@ -129,10 +129,10 @@ const cloud = localBox();
 after(cloud.close);
 const boxIn = await inFrontOf(cloud.url);
 const OURS = 'walter@still-knows.example';
-const office = await localAgentMail(OURS, TEST_INBOX);
+const office = await localAgentMail(OURS, COMPANY_BOX);
 after(office.close);
 const mailIn = await inFrontOf(office.url);
-const mailer = mailerAt(mailIn.url, OURS, [TEST_INBOX]);
+const mailer = mailerAt(mailIn.url, OURS, [COMPANY_BOX]);
 
 // The house, wired the way the real one is: a reading that fails leaves the papers waiting, and says so to nobody but the log.
 let reading: Promise<unknown> = Promise.resolve();
@@ -145,7 +145,7 @@ const read = () => (reading = reading.then(readOnce));
 const post = startPost({ db, dataDir, mailer });
 const room = startMailroom({ db, dataDir, mailer, ask });
 const digs = startDigs({ db, dataDir, ask, meaning, limits: { steps: 25, spend: 0.2, seconds: 30 }, day: 1000, page_wait: 0.05 });
-const company = startCompany({ db, mailer, inbox: TEST_INBOX });
+const company = startCompany({ db, mailer, inbox: COMPANY_BOX });
 const page = serve({
   db, dataDir, post, digs, company, speech: speechFrom(db, dataDir, voice), blackOut: blackOutAt(readerIn.url), meaning, day: { db, dataDir, ask, post, room },
   pageDir: join(import.meta.dirname, '../page'), read, unzip: unzipAt(readerIn.url, 0),
@@ -343,7 +343,7 @@ export function cutOff(part: (typeof PARTS)[number]) {
       const { case_id, card } = await a.tap('pinefield');
       const first = (await card()).reply as { id: number; body: string };
       const caseAddress = () => getCase(db, case_id, a.id)!.case_address!;
-      const reached = () => office.all.filter((m) => m.inbox_id === TEST_INBOX && m.labels.includes('received') && JSON.stringify(m).includes(caseAddress()));
+      const reached = () => office.all.filter((m) => m.inbox_id === COMPANY_BOX && m.labels.includes('received') && JSON.stringify(m).includes(caseAddress()));
       const told = () => (db.prepare("SELECT text FROM log WHERE case_id = ? AND kind = 'late' AND public = 1 ORDER BY id").all(case_id) as { text: string }[]).map((l) => l.text);
       const later = () => Date.now() + 10 * 60_000;
 
@@ -378,7 +378,7 @@ export function cutOff(part: (typeof PARTS)[number]) {
 
       // The company answers. With the mail away her page still opens the case, and shows no more than it knows.
       // The local mail service counts its own seconds from when it was started, so this one is given the time it really is.
-      office.carry(TEST_INBOX, { to: [caseAddress()], subject: 'Re: your letter', timestamp: new Date().toISOString(), text: 'Sorry, our mistake. Account PF-20417 was cancelled from 30 November 2009. Nothing is owed for January to March 2010.' });
+      office.carry(COMPANY_BOX, { to: [caseAddress()], subject: 'Re: your letter', timestamp: new Date().toISOString(), text: 'Sorry, our mistake. Account PF-20417 was cancelled from 30 November 2009. Nothing is owed for January to March 2010.' });
       mailIn.cut(way);
       const unseen = count("log WHERE kind = 'late' AND text = 'could not look for replies' AND public = 0");
       await room.pageOpen(case_id, later());
@@ -445,7 +445,7 @@ export function cutOff(part: (typeof PARTS)[number]) {
     // The mail service takes the mail and then the line drops, so no answer comes back.
     office.how.cut = true;
     assert.deepEqual((await sayYesTo(a, reply.id)).body, { state: 'approved_not_sent' });
-    const reached = () => office.all.filter((m) => m.inbox_id === TEST_INBOX && m.labels.includes('received') && JSON.stringify(m).includes(getCase(db, case_id, a.id)!.case_address!)).length;
+    const reached = () => office.all.filter((m) => m.inbox_id === COMPANY_BOX && m.labels.includes('received') && JSON.stringify(m).includes(getCase(db, case_id, a.id)!.case_address!)).length;
     assert.equal(reached(), 1);
     await post.settle(Date.now() + 10 * 60_000);
     assert.deepEqual([(await card()).state, (await card()).reply.id, reached()], ['waiting', reply.id, 1]);

@@ -11,14 +11,14 @@ import { hashOf, onePageOnly, replyOf, saveDraft, subjectOf, type ReplyRow } fro
 // The only file that sends mail. It needs her yes to these very words, and on the public page it can write to one place only.
 
 // Where the sample company reads its mail when no other inbox is named at the start.
-export const TEST_INBOX = 'company@still-knows.example';
+export const COMPANY_BOX = 'company@still-knows.example';
 
 export class NotAllowed extends WrongState {}
 
 export type PostOptions = { db: Db; dataDir: string; mailer: Mailer | null; family?: boolean; company?: string; again?: number };
 export type Post = ReturnType<typeof startPost>;
 
-export function startPost({ db, dataDir, mailer, family = false, company = TEST_INBOX, again = config.mail_again_seconds }: PostOptions) {
+export function startPost({ db, dataDir, mailer, family = false, company = COMPANY_BOX, again = config.mail_again_seconds }: PostOptions) {
   const going = new Map<number, Promise<void>>();
   const turnedAway = new Map<number, number>();
   const lookLater = (seconds: number) => setTimeout(() => post.settle().catch((err) => console.error(err)), seconds * 1000).unref();

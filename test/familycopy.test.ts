@@ -14,7 +14,7 @@ import { startMailroom } from '../src/home/mail.ts';
 import { saveDraft } from '../src/home/replies.ts';
 import { runLetter } from '../src/home/run.ts';
 import { searchPapers, type PaperRow } from '../src/home/search.ts';
-import { startPost, TEST_INBOX } from '../src/home/send.ts';
+import { startPost, COMPANY_BOX } from '../src/home/send.ts';
 import { localBox } from './box.ts';
 import { companyModel, localMail, plainReader, PLAN, sampleModel, wholeHouse } from './desk.ts';
 import { visitArchive } from './shelf.ts';
@@ -56,7 +56,7 @@ function judged(db: Db, dataDir: string, visit = FAMILY, mark = 'gym') {
 function sent(db: Db, case_id: number, proof: number, at = Date.parse('2026-12-03T10:00:00Z'), covered?: string) {
   const reply = saveDraft(db, { case_id, kind: 'first', body: 'Walter Pruett cancelled this membership in writing. A copy is attached.', pages: [{ paper_id: proof, page: 1, covered }], send_to: 'accounts@brindlemoth.example' });
   db.prepare('UPDATE replies SET posted_at = ? WHERE id = ?').run(at, reply);
-  db.prepare("INSERT INTO messages(case_id, reply_id, direction, remote_id, sender, went_to, received, body) VALUES (?, ?, 'out', 'mail-1', 'walter@still-knows.example', ?, ?, 'x')").run(case_id, reply, TEST_INBOX, at);
+  db.prepare("INSERT INTO messages(case_id, reply_id, direction, remote_id, sender, went_to, received, body) VALUES (?, ?, 'out', 'mail-1', 'walter@still-knows.example', ?, ?, 'x')").run(case_id, reply, COMPANY_BOX, at);
   db.prepare("UPDATE cases SET state = 'waiting' WHERE id = ?").run(case_id);
 }
 
@@ -270,9 +270,9 @@ test('a page with a line blacked out is filed as the picture that went, and a re
   const words = (name: string) => h.cloud.words(h.filesOf(case_id).find((f) => f.name === name)!.id);
   assert.equal(words('Reply 1, the copy that went with it.png'), 'his old letter with a line blacked out');
   assert.equal(words('From his papers, cancel pinefield.doc, page 1.png'), 'picture of his old letter');
-  assert.equal(words('Reply 1, sent 3 December 2026.txt'), `Sent to ${TEST_INBOX} on 3 December 2026\nSubject: About account PF-20417\n\nWalter Pruett cancelled this membership in writing. A copy is attached.\n\nWith it went: Reply 1, the copy that went with it.png\n`);
+  assert.equal(words('Reply 1, sent 3 December 2026.txt'), `Sent to ${COMPANY_BOX} on 3 December 2026\nSubject: About account PF-20417\n\nWalter Pruett cancelled this membership in writing. A copy is attached.\n\nWith it went: Reply 1, the copy that went with it.png\n`);
   assert.equal(words('Reminder 2, sent 17 December 2026.txt'), 'Posted by hand on 17 December 2026\n\nWe wrote to you two weeks ago and have had no answer.\n');
-  assert.deepEqual(words(NOTE).split('\n').slice(-3), [`3 December 2026: The reply went to ${TEST_INBOX}.`, '17 December 2026: A reminder was posted by hand.', '']);
+  assert.deepEqual(words(NOTE).split('\n').slice(-3), [`3 December 2026: The reply went to ${COMPANY_BOX}.`, '17 December 2026: A reminder was posted by hand.', '']);
 });
 
 test("visit-never-to-box: nothing of a visitor's can be copied, by any way in", async (t) => {
