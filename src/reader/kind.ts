@@ -1,3 +1,4 @@
+import { htmlToText } from './words.ts';
 import { zipEntries } from './zip.ts';
 
 // What a file is, judged by its bytes. The name is only a hint for very old formats that have no mark of their own.
@@ -41,15 +42,34 @@ export function kindOf(b: Buffer, name: string): Kind {
   if (at(b, 0, 'PK\x03\x04')) return zippedOffice(b);
   if (at(b, 0, '\xffWPC')) return { is: 'office', ext: 'wpd' };
 
+  // Lotus 1-2-3 says so in its first bytes.
+  if (at(b, 0, '\0\0\x02\0') && b[5] === 4) return { is: 'office', ext: 'wk1' };
+  if (at(b, 0, '\0\0\x1a\0') && b[5] === 0x10) return { is: 'office', ext: 'wk3' };
+
   const text = asText(b);
   if (text !== null) {
-    if (/^\s*(<!doctype html|<html|<\?xml[^>]*>\s*<html)/i.test(text)) return { is: 'html', text };
+    if (isWebPage(text)) return { is: 'html', text };
+    // Other files written in tags, a drawing among them, give up their words and nothing else.
+    if (/^\s*<(\?xml|svg)\b/i.test(text.slice(0, 2000))) return { is: 'text', text: htmlToText(text) };
     const head = text.split(/\r?\n\r?\n/, 1)[0];
     const marks = head.match(/^(from|to|subject|date|received|mime-version|message-id):/gim) ?? [];
     if (new Set(marks.map((m) => m.toLowerCase())).size >= 2) return { is: 'mail', text: b.toString('latin1') };
     return { is: 'text', text };
   }
   return OLD_OFFICE.has(ext) ? { is: 'office', ext, guess: true } : { is: 'unknown' };
+}
+
+// A saved page may start with notes to itself. They are stepped over one by one, so a long file can't make this slow.
+function isWebPage(text: string): boolean {
+  let at = 0;
+  for (;;) {
+    while (at < text.length && /\s/.test(text[at])) at++;
+    const end = text.startsWith('<!--', at) ? '-->' : text.startsWith('<?xml', at) ? '>' : null;
+    if (!end) return /^<(!doctype html|html)/i.test(text.slice(at, at + 20));
+    const stop = text.indexOf(end, at);
+    if (stop < 0) return false;
+    at = stop + end.length;
+  }
 }
 
 function zippedOffice(b: Buffer): Kind {

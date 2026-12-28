@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pagesFromTable } from '../src/reader/pages.ts';
+import { leanOf, pagesFromTable, sureLetters } from '../src/reader/pages.ts';
 
 // What the picture reader prints: level, page, block, paragraph, line, word, left, top, width, height, how sure, word.
 const HEAD = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext';
@@ -15,4 +15,17 @@ test('an email address in a photo is kept, even split in two and unsure', () => 
 
 test('other unsure words are still left out', () => {
   assert.equal(read([['Dear', 100, 96], ['~~|', 195, 3]]).text, 'Dear');
+});
+
+test('a slanted photo is measured by its longer lines, so it can be turned level', () => {
+  const rows = (lines: number[][][]) => [HEAD, ...lines.flatMap((words, l) => words.map(([left, top], i) => `5\t1\t1\t1\t${l + 1}\t${i + 1}\t${left}\t${top}\t90\t30\t95\tword`))].join('\n');
+  assert.equal(leanOf(rows([[[100, 200], [600, 200]], [[100, 300], [900, 300]]])), 0);
+  const lean = leanOf(rows([[[100, 200], [1100, 113]], [[100, 300], [900, 230]], [[100, 400], [200, 460]]]));
+  assert.ok(lean < -4.9 && lean > -5.1, String(lean));
+  assert.equal(leanOf(rows([[[100, 200]]])), 0);
+  assert.equal(leanOf(rows([[[100, 200], [300, 210]]])), 0, 'a few big words tell nothing');
+});
+
+test('of two readings the letters it is sure of are counted, and marks and guesses are not', () => {
+  assert.equal(sureLetters(table([['Dear', 100, 96], ['$89.00', 195, 91], ['guess', 300, 40], ['--', 400, 95]])), 8);
 });

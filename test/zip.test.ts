@@ -49,3 +49,15 @@ test('damaged files give back only lines with real words', () => {
   assert.ok(wide.includes(sentence));
   assert.ok(wordCount(readableStrings(junk)) < 5);
 });
+
+test('a Lotus sheet is known by its first bytes, and a saved page under the notes it starts with', () => {
+  const lotus = (version: number, mark: number) => Buffer.from([0, 0, version, 0, 0, mark, 1, 2, 3, 200, 0, 0]);
+  assert.deepEqual(kindOf(lotus(2, 4), 'water.xls'), { is: 'office', ext: 'wk1' });
+  assert.deepEqual(kindOf(lotus(0x1a, 0x10), 'water'), { is: 'office', ext: 'wk3' });
+  assert.equal(kindOf(Buffer.from('<?xml version="1.0"?>\n<!-- one --><!-- two -->\n<html><body>Hello</body></html>'), 'a').is, 'html');
+  assert.equal(kindOf(Buffer.from('<!-- one --> just words'), 'a').is, 'text');
+  const began = Date.now();
+  assert.equal(kindOf(Buffer.from('<!-- -->'.repeat(200_000)), 'a').is, 'text');
+  assert.equal(kindOf(Buffer.from('<!--'.repeat(200_000)), 'a').is, 'text');
+  assert.ok(Date.now() - began < 2000);
+});

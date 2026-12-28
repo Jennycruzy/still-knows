@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config } from '../config.ts';
 import { kindOf } from './kind.ts';
-import { chunksOf, layOut, pagesFromTable, SHEET, type Chunk, type PageText } from './pages.ts';
+import { chunksOf, layOut, leanOf, pagesFromTable, SHEET, sureLetters, type Chunk, type PageText } from './pages.ts';
 import { htmlToText, looksWritten, mailToText, readableStrings, wordCount } from './words.ts';
 
 export type OpenedPage = PageText & { png: string | null };
@@ -73,9 +73,20 @@ async function finish(how: 'text' | 'converted' | 'ocr' | 'salvaged', pages: Pag
   return { how, pages: withPictures, chunks: chunksOf(pages), more_pages: more };
 }
 
-async function readPicture(job: Job, png: string): Promise<PageText> {
-  const { out } = await tool(job, 'tesseract', [png, '-', '--psm', '3', '-l', 'eng', 'tsv']);
-  return pagesFromTable(out, { rows: false, minSure: 20 })[0] ?? { page: 1, text: '', lines: [] };
+const wordsIn = async (job: Job, png: string) => (await tool(job, 'tesseract', [png, '-', '--psm', '3', '-l', 'eng', 'tsv'])).out;
+const readingOf = (tsv: string): PageText => pagesFromTable(tsv, { rows: false, minSure: 20 })[0] ?? { page: 1, text: '', lines: [] };
+
+// A photo is read twice: as it is, and with every spot set against the paper around it, so that a shadow over the words goes away.
+// The second reading is taken only when it sees clearly more.
+async function readPhoto(job: Job, png: string, spare: string): Promise<string> {
+  const gray = [...IMAGE_LIMITS, `png:${png}`, '-colorspace', 'gray', '-resize', '2600x2600'];
+  const even = ['(', '+clone', '-resize', '10%', '-statistic', 'Maximum', '5x5', '-blur', '0x3', '-resize', '1000%!', ')', '-compose', 'DivideDst', '-composite'];
+  const [plain, evened] = await Promise.all([['plain', []], ['even', even]].map(async ([name, more]) => {
+    const path = `${spare}-${name}.png`;
+    await tool(job, 'magick', [...gray, ...more, path]);
+    return wordsIn(job, path);
+  }));
+  return sureLetters(evened) > sureLetters(plain) * 1.03 ? evened : plain;
 }
 
 async function openPdf(job: Job, file: string, how: 'text' | 'converted', rows = false): Promise<Opened> {
@@ -93,7 +104,7 @@ async function openPdf(job: Job, file: string, how: 'text' | 'converted', rows =
   for (const [i, page] of pages.entries()) {
     if (hasWords(page.text) || page.page > job.pageCap) continue;
     await tool(job, 'pdftoppm', ['-png', '-gray', '-f', String(page.page), '-singlefile', '-scale-to', '3300', file, join(job.dir, `ocr${page.page}`)]);
-    pages[i] = { ...(await readPicture(job, join(job.dir, `ocr${page.page}.png`))), page: page.page };
+    pages[i] = { ...readingOf(await wordsIn(job, join(job.dir, `ocr${page.page}.png`))), page: page.page };
     if (hasWords(pages[i].text)) read++;
   }
   const written = pages.filter((p) => hasWords(p.text)).length;
@@ -105,10 +116,19 @@ async function openImage(job: Job, file: string, format: string): Promise<Opened
   const pages: PageText[] = [];
   const pngs = new Map<number, string>();
   for (const [i, png] of (await pictures(job, 'photo')).entries()) {
-    const clean = join(job.dir, `clean${i}.png`);
-    await tool(job, 'magick', [...IMAGE_LIMITS, `png:${png}`, '-colorspace', 'gray', '-resize', '2600x2600', clean]);
-    pages.push({ ...(await readPicture(job, clean)), page: i + 1 });
-    pngs.set(i + 1, png);
+    const spare = join(job.dir, `clean${i}`);
+    let seen = await readPhoto(job, png, spare);
+    let shown = png;
+    // A photo taken at a slant breaks its lines in pieces, so it is turned level and read again.
+    const lean = leanOf(seen);
+    if (Math.abs(lean) >= 1 && Math.abs(lean) < 20) {
+      const level = `${spare}-level.png`;
+      await tool(job, 'magick', [...IMAGE_LIMITS, `png:${png}`, '-background', 'white', '-rotate', String(-lean), '+repage', level]);
+      const again = await readPhoto(job, level, spare);
+      if (sureLetters(again) > sureLetters(seen)) [seen, shown] = [again, level];
+    }
+    pages.push({ ...readingOf(seen), page: i + 1 });
+    pngs.set(i + 1, shown);
   }
   return finish('ocr', pages, pngs);
 }

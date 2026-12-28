@@ -74,6 +74,36 @@ export function scan(content: string, format: string): Buffer {
   return readFileSync(join(dir, 'scan'));
 }
 
+// The same letter as a phone would catch it on a table. Each way spoils it in one manner a real photo does.
+export const WAYS = ['flat', 'tilted', 'shadow', 'blurred', 'folded', 'all at once'] as const;
+export type Way = (typeof WAYS)[number];
+export function photo(content: string, way: Way): Buffer {
+  const [w, h] = [1240, 1754];
+  const does = (one: Way) => way === one || way === 'all at once';
+  const lines = content.split('\n').flatMap((line) => line.match(/.{1,72}(\s|$)/g) ?? ['']).slice(0, 30);
+  const draw = lines.flatMap((line, i) => (line.trim() ? ['-annotate', `+110+${440 + i * 42}`, line.trim().replace(/[\\%]/g, (c) => c + c).replace(/^@/, '\\@')] : []));
+  run('magick', ['-size', `${w}x${h}`, 'xc:#f4efe4', '-font', 'Liberation-Serif', '-pointsize', '29', '-fill', '#2b2b2b', ...draw, 'page.png']);
+  if (does('folded')) {
+    // Three panels, each leaning a little its own way and catching its own light, with a crease between them.
+    const [a, b] = [Math.round(h / 3), Math.round((h * 2) / 3)];
+    const panel = (top: number, tall: number, light: string, lean: string) => ['(', 'page.png', '-crop', `${w}x${tall}+0+${top}`, '+repage', '-virtual-pixel', 'background', '-background', '#6b5a48', '-modulate', light, '-distort', 'Perspective', lean, ')'];
+    run('magick', [
+      ...panel(0, a, '100', `0,0 0,0 ${w},0 ${w},0 ${w},${a} ${w - 14},${a} 0,${a} 14,${a}`),
+      ...panel(a, b - a, '88', `0,0 14,0 ${w},0 ${w - 14},0 ${w},${b - a} ${w},${b - a} 0,${b - a} 0,${b - a}`),
+      ...panel(b, h - b, '96', `0,0 0,0 ${w},0 ${w},0 ${w},${h - b} ${w - 20},${h - b} 0,${h - b} 20,${h - b}`),
+      '-append', '-fill', 'none', '-strokewidth', '3', '-stroke', '#00000055', '-draw', `line 0,${a} ${w},${a} line 0,${b} ${w},${b}`,
+      '-stroke', '#ffffff66', '-draw', `line 0,${a + 4} ${w},${a + 4} line 0,${b + 4} ${w},${b + 4}`, 'page.png',
+    ]);
+  }
+  run('magick', ['page.png', '-bordercolor', '#6b5a48', '-border', '90', 'page.png']);
+  const [W, H] = [w + 180, h + 180];
+  if (does('tilted')) run('magick', ['page.png', '-virtual-pixel', 'background', '-background', '#6b5a48', '-distort', 'Perspective', `0,0 90,120 ${W},0 ${W - 20},20 ${W},${H} ${W - 110},${H - 50} 0,${H} 15,${H - 140}`, '-rotate', '-2.5', '-gravity', 'center', '-extent', `${W}x${H}`, 'page.png']);
+  if (does('shadow')) run('magick', ['page.png', '(', '-size', `${W}x${H}`, 'xc:white', '-fill', '#777', '-draw', `polygon 0,${H} 0,${H * 0.3} ${W * 0.55},${H * 0.45} ${W * 0.8},${H}`, '-blur', '0x45', ')', '-compose', 'multiply', '-composite', 'page.png']);
+  if (does('blurred')) run('magick', ['page.png', '-gaussian-blur', way === 'blurred' ? '0x1.8' : '0x1.1', 'page.png']);
+  run('magick', ['page.png', '-seed', '7', '-attenuate', '0.25', '+noise', 'Gaussian', '-quality', '72', 'jpeg:photo']);
+  return readFileSync(join(dir, 'photo'));
+}
+
 export function sound(seconds: number): Buffer {
   run('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=300:duration=${seconds}`, 'tone.wav']);
   return readFileSync(join(dir, 'tone.wav'));

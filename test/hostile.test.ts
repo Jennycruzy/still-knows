@@ -43,7 +43,7 @@ async function startReader(wipe?: string) {
 const dataDir = mkdtempSync(join(tmpdir(), 'hostile-'));
 const db = openDb(dataDir);
 const readerUrl = await startReader();
-const really = readerAt(readerUrl, 0);
+const really = readerAt(readerUrl, 0.3);
 // A file whose name starts with "words" is taken as the words in it, with the file itself as its picture. The rest go to the reader.
 const reads: ReadFile = async (bytes, name, pages, more) => {
   if (!name.startsWith('words')) return really(bytes, name, pages, more);
@@ -55,7 +55,7 @@ const read = () => (reading = reading.then(() => readWaiting(db, dataDir, reads)
 const nobody = async () => { throw new Error('no model is asked here'); };
 const page = serve({
   db, dataDir, digs: startDigs({ db, dataDir, ask: nobody, day: 1 }), post: startPost({ db, dataDir, mailer: null }), speech: null, blackOut: null,
-  pageDir: join(import.meta.dirname, '../page'), read, unzip: unzipAt(readerUrl, 0),
+  pageDir: join(import.meta.dirname, '../page'), read, unzip: unzipAt(readerUrl, 0.3),
 });
 await new Promise<void>((ok) => page.listen(0, '127.0.0.1', ok));
 after(() => { page.close(); page.closeAllConnections(); });

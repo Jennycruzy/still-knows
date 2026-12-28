@@ -48,6 +48,31 @@ export function pagesFromTable(tsv: string, how: { rows: boolean; minSure: numbe
   return pages;
 }
 
+// How many letters and figures a reading is sure of. It tells which of two readings of one photo saw more.
+export function sureLetters(tsv: string): number {
+  return tsv.split('\n').slice(1).map((row) => row.split('\t')).filter((c) => c[0] === '5' && Number(c[10]) >= 80).reduce((n, c) => n + (c[11].match(/[\p{L}\p{N}]/gu)?.length ?? 0), 0);
+}
+
+// How many degrees the lines of a photographed page lean. Longer lines count for more.
+export function leanOf(tsv: string): number {
+  const lines = new Map<string, { x: number; y: number; height: number }[]>();
+  for (const row of tsv.split('\n').slice(1)) {
+    const c = row.split('\t');
+    if (c[0] !== '5' || Number(c[10]) < 40) continue;
+    const [left, top, width, height] = c.slice(6, 10).map(Number);
+    const line = c.slice(1, 5).join('.');
+    lines.set(line, [...(lines.get(line) ?? []), { x: left + width / 2, y: top + height / 2, height }]);
+  }
+  const leans = [...lines.values()].flatMap((words) => {
+    const [a, b] = [words[0], words.at(-1)!];
+    // In a short line of big words, one letter that hangs low looks like a slant.
+    return b.x - a.x > 8 * Math.max(a.height, b.height) ? [{ long: b.x - a.x, lean: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI }] : [];
+  });
+  leans.sort((a, b) => a.lean - b.lean);
+  let half = leans.reduce((n, l) => n + l.long, 0) / 2;
+  return leans.find((l) => (half -= l.long) <= 0)?.lean ?? 0;
+}
+
 function buildPage(page: number, words: Word[], size: { width: number; height: number }, rows: boolean): PageText {
   const groups: Word[][] = [];
   if (rows) {

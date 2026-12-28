@@ -35,7 +35,7 @@ import { openLetter } from '../src/home/repeats.ts';
 import { serve } from '../src/home/routes.ts';
 import { runLetter, usualLimits } from '../src/home/run.ts';
 import { searchPapers, type PaperRow } from '../src/home/search.ts';
-import { startPost, TEST_INBOX } from '../src/home/send.ts';
+import { startPost, COMPANY_BOX } from '../src/home/send.ts';
 import { speechFrom } from '../src/home/sound.ts';
 import { caseView } from '../src/home/view.ts';
 import { clearOldVisits, startVisit } from '../src/home/visits.ts';
@@ -83,7 +83,7 @@ const mail = localMail();
 const post = startPost({ db, dataDir, mailer: mail.mailer });
 const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask });
 const digs = startDigs({ db, dataDir, ask, limits: { steps: 25, spend: 0.2, seconds: 30 }, day: 1000 });
-const company = startCompany({ db, mailer: mail.mailer, inbox: TEST_INBOX });
+const company = startCompany({ db, mailer: mail.mailer, inbox: COMPANY_BOX });
 const day = { db, dataDir, ask, post, room };
 const page = serve({ db, dataDir, post, digs, company, speech: null, blackOut: plainBlackOut, day, pageDir: join(import.meta.dirname, '../page'), read, unzip: async () => ({ refused: 'no reader here' }) });
 await new Promise<void>((ok) => page.listen(0, '127.0.0.1', ok));
@@ -623,10 +623,10 @@ const ROWS: Record<keyof Limits, Row> = {
   zip_unpacked_mb: { guards: 'size' },
   reader_seconds_per_file: { guards: 'time', async holds() {
     if (!has('soffice')) return;
-    // A word processor file takes a good while to open. The reader stops at its own limit whatever it is asked for.
+    // A long word processor file takes a good while to open. The reader stops at its own limit whatever it is asked for.
     const reader = await smallReader();
     const started = Date.now();
-    const [code] = await reader.send('/open?name=letter.rtf&seconds=90', Buffer.from('{\\rtf1\\ansi Dear Walter, this is about your water. \\par}'));
+    const [code] = await reader.send('/open?name=letter.rtf&seconds=90', Buffer.from(`{\\rtf1\\ansi ${'Dear Walter, this is about your water. \\par '.repeat(9000)}}`));
     assert.deepEqual([code, Date.now() - started < 8000], [504, true]);
   } },
   reader_away_minutes: { guards: 'time', read_by: 'home/main.ts' },
