@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { leanOf, pagesFromTable, sureLetters } from '../src/reader/pages.ts';
+import { leanOf, levelWins, pagesFromTable, sureLetters } from '../src/reader/pages.ts';
 
 // What the picture reader prints: level, page, block, paragraph, line, word, left, top, width, height, how sure, word.
 const HEAD = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext';
@@ -28,6 +28,12 @@ test('a slanted photo is measured by its longer lines, so it can be turned level
 
 test('of two readings the letters it is sure of are counted, and marks and guesses are not', () => {
   assert.equal(sureLetters(table([['Dear', 100, 96], ['$89.00', 195, 91], ['guess', 300, 40], ['--', 400, 95]])), 8);
+});
+
+test('a page turned level is taken when it sees as much as the slanted one, and left when it sees clearly less', () => {
+  const slanted = table([['$38.00', 100, 93], ['unp', 200, 93], ['aid', 300, 95]]);
+  assert.equal(levelWins(table([['$38.00', 100, 96], ['unpaid', 200, 96]]), slanted), true);
+  assert.equal(levelWins(table([['$38.00', 100, 96]]), slanted), false);
 });
 
 test('a slanted line that was read in two pieces is one line again, and columns stay apart', () => {

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config } from '../config.ts';
 import { kindOf } from './kind.ts';
-import { chunksOf, layOut, leanOf, pagesFromTable, SHEET, sureLetters, type Chunk, type PageText } from './pages.ts';
+import { chunksOf, layOut, leanOf, levelWins, pagesFromTable, SHEET, sureLetters, type Chunk, type PageText } from './pages.ts';
 import { htmlToText, looksWritten, mailToText, readableStrings, wordCount } from './words.ts';
 
 export type OpenedPage = PageText & { png: string | null };
@@ -125,7 +125,7 @@ async function openImage(job: Job, file: string, format: string): Promise<Opened
       const level = `${spare}-level.png`;
       await tool(job, 'magick', [...IMAGE_LIMITS, `png:${png}`, '-background', 'white', '-rotate', String(-lean), '+repage', level]);
       const again = await readPhoto(job, level, spare);
-      if (sureLetters(again) > sureLetters(seen)) [seen, shown] = [again, level];
+      if (levelWins(again, seen)) [seen, shown] = [again, level];
     }
     pages.push({ ...readingOf(seen), page: i + 1 });
     pngs.set(i + 1, shown);

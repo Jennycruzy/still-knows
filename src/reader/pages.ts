@@ -53,6 +53,9 @@ export function sureLetters(tsv: string): number {
   return tsv.split('\n').slice(1).map((row) => row.split('\t')).filter((c) => c[0] === '5' && Number(c[10]) >= 80).reduce((n, c) => n + (c[11].match(/[\p{L}\p{N}]/gu)?.length ?? 0), 0);
 }
 
+// The level reading keeps its lines whole, so it is the one to take unless it sees clearly less.
+export const levelWins = (level: string, slanted: string) => sureLetters(level) * 1.03 >= sureLetters(slanted);
+
 // How many degrees the lines of a photographed page lean. Longer lines count for more.
 export function leanOf(tsv: string): number {
   const lines = new Map<string, { x: number; y: number; height: number }[]>();
