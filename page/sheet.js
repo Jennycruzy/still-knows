@@ -119,6 +119,9 @@ async function whole(ask, paper) {
   }
 }
 
+// The letter's own sheet leans a little, as look.css has it.
+const SHEET_LEAN = (-0.6 * Math.PI) / 180;
+
 // A pencil line from the words in the letter to the words in his paper.
 export function pencil(pair) {
   const from = pair.querySelector('.letter .mark');
@@ -128,13 +131,16 @@ export function pencil(pair) {
   const [p, a, b] = [pair, from, to].map((el) => el.getBoundingClientRect());
   const x1 = a.right - p.left + 4, y1 = a.bottom - p.top - 1, x2 = b.left - p.left - 4, y2 = b.bottom - p.top - 1;
   if (x2 - x1 < 20) return;
-  const mid = (x1 + x2) / 2;
+  // It runs on under the line of words to the edge of the photo, leaning as they lean, and only then crosses over.
+  const edge = Math.max(x1, from.parentElement.getBoundingClientRect().right - p.left);
+  const lean = parseFloat(from.style.rotate || 0) + SHEET_LEAN;
+  const ye = y1 + Math.tan(lean) * (edge - x1), half = (x2 - edge) / 2;
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'pencil');
   svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS(NS, 'path');
-  path.setAttribute('d', `M${x1} ${y1} C${mid - 30} ${y1 + 26}, ${mid + 6} ${y2 - 34}, ${x2} ${y2}`);
+  path.setAttribute('d', `M${x1} ${y1} L${edge} ${ye} C${edge + half} ${ye + Math.tan(lean) * half}, ${x2 - half} ${y2}, ${x2} ${y2}`);
   path.setAttribute('pathLength', '1');
   svg.append(path);
   pair.append(svg);

@@ -34,6 +34,7 @@ export const BUTTONS = {
   posted: 'I posted it',
   hear: 'Hear him say it',
   quiet: 'Stop the sound',
+  moment: 'One moment',
   ignore: 'Ignore them',
   looking: "We're looking into it",
   mistake: 'Sorry, our mistake',

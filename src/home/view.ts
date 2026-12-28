@@ -20,14 +20,16 @@ export function linesOf(db: Db, paper_id: number, page: number): Line[] {
 function leanOf(lines: Line[]): number {
   // A speck on the photo can be read as a line of its own. It says nothing about the lean.
   const boxes = lines.flatMap((l) => (l.box && l.box[2] - l.box[0] > 0.02 ? [l.box] : []));
-  const mean = (of: (b: number[]) => number) => boxes.reduce((sum, b) => sum + of(b), 0) / boxes.length;
-  const slope = (x: (b: number[]) => number, y: (b: number[]) => number) => {
-    const [mx, my] = [mean(x), mean(y)];
-    const spread = mean((b) => (x(b) - mx) ** 2);
-    return boxes.length < 3 || !spread ? 0 : mean((b) => (x(b) - mx) * (y(b) - my)) / spread;
-  };
-  const taller = Math.max(0, slope((b) => b[2] - b[0], (b) => b[3] - b[1]));
-  return slope((b) => b[1], (b) => b[0]) <= 0 ? taller : -taller;
+  const middle = (all: number[]) => all.sort((a, b) => a - b)[all.length >> 1] ?? 0;
+  // The middle one of all the slopes between two lines, so that one big heading does not count for much.
+  const slope = (of: number[][], x: (b: number[]) => number, y: (b: number[]) => number, apart: number) =>
+    middle(of.flatMap((a, i) => of.slice(0, i).filter((b) => Math.abs(x(a) - x(b)) > apart).map((b) => (y(a) - y(b)) / (x(a) - x(b)))));
+  const taller = slope(boxes, (b) => b[2] - b[0], (b) => b[3] - b[1], 0.08);
+  // A straight margin moves sideways as the page turns. Headings in the middle have no part in it.
+  const margin = middle(boxes.map((b) => b[0]));
+  const side = -slope(boxes.filter((b) => Math.abs(b[0] - margin) < 0.03), (b) => b[1], (b) => b[0], 0.03);
+  // Tall letters make a line look as if it leans, and an uneven margin does too. The smaller of the two is nearer the truth.
+  return Math.sign(side) * Math.min(Math.abs(side), Math.max(0, taller));
 }
 
 // How wide each letter is in ordinary print. An m takes as much room as four of the letter i.

@@ -110,8 +110,11 @@ function soundButton(words, load, sorry) {
     let stopped = false;
     quiet = () => { stopped = true; player.pause(); b.classList.remove('playing'); b.textContent = words; };
     b.classList.add('playing');
-    b.textContent = BUTTONS.quiet;
-    try { await load(() => stopped); } catch { if (!stopped) { quiet(); sorry(); } }
+    b.textContent = BUTTONS.moment;
+    try {
+      await load(() => stopped);
+      if (!stopped) b.textContent = BUTTONS.quiet;
+    } catch { if (!stopped) { quiet(); sorry(); } }
   });
   return b;
 }

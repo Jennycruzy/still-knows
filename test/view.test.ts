@@ -27,3 +27,10 @@ test('a speck on a leaning photo does not tilt the pencil', () => {
   assert.ok(lean(boxes) > 0.01);
   assert.equal(lean([...boxes, [0.2631, 0.2458, 0.2658, 0.2473]]), lean(boxes));
 });
+
+test('a big heading in the middle of a scan does not tilt the pencil through the words', () => {
+  // Read from a scan that was turned by half a degree: a heading, a line under it, then four lines on one margin.
+  const boxes = [[0.2754, 0.1335, 0.7312, 0.1667], [0.4454, 0.1928, 0.5604, 0.2084], [0.1242, 0.2573, 0.25, 0.2741], [0.1231, 0.3062, 0.4465, 0.3259], [0.1223, 0.3563, 0.8662, 0.3828], [0.1227, 0.3848, 0.5215, 0.408]];
+  const [mark] = underline('0123456789'.repeat(9), boxes.map((box, i) => ({ start: i * 10, end: i * 10 + 9, box: box as [number, number, number, number] })), [{ start: 40, end: 49 }], true);
+  assert.ok(mark[4] > 0.004 && mark[4] < 0.018, String(mark[4]));
+});
