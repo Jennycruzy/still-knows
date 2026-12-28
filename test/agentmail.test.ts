@@ -141,3 +141,22 @@ test('the page is behind the same door only while it is switched on, and a knock
   on = false;
   assert.deepEqual([await get('/api/cases'), knocks], [[404, ''], 0]);
 });
+
+test('a file in a mail is fetched from the one place we know, and only up to its limit', async (t) => {
+  const { there } = await office(t);
+  const shelf = createServer((_, res) => void res.end('a photo of a letter'));
+  await new Promise<void>((ok) => shelf.listen(0, '127.0.0.1', ok));
+  t.after(() => shelf.close());
+  const known = `http://127.0.0.1:${(shelf.address() as AddressInfo).port}/attachments/`;
+  const mailer = mailerAt(there.url, OURS, [COMPANY], known);
+  there.carry(PRIVATE, { to: [OURS], text: 'See this.', attachments: [{ attachment_id: 'f1', filename: 'IMG_1.jpg', content_type: 'image/jpeg', size: 19 }] });
+  const [mail] = await mailer.came(0);
+  assert.deepEqual(mail.files, [{ id: 'f1', name: 'IMG_1.jpg', size: 19 }]);
+  there.how.files = known;
+  assert.equal((await mailer.file(mail.id, 'f1', 100))?.toString(), 'a photo of a letter');
+  assert.equal(await mailer.file(mail.id, 'f1', 5), null);
+  for (const elsewhere of ['https://elsewhere.example/attachments/', known.replace('/attachments/', '/attachments/../'), known.replace('http://', 'http://x@')]) {
+    there.how.files = elsewhere;
+    await assert.rejects(mailer.file(mail.id, 'f1', 100), MailAway);
+  }
+});

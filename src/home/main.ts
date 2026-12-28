@@ -13,6 +13,7 @@ import { asleepFor, startNap } from './nap.ts';
 import { mailFromStart, startMailroom } from './mail.ts';
 import { boxFromStart, startFamilyCopy } from './familycopy.ts';
 import { readWaiting, shelveFamily } from './intake.ts';
+import { startForwarded } from './forwarded.ts';
 import { clearSpaces, MeaningAway, meaningFromStart, placeNew } from './meaning.ts';
 import { startCompany } from './play_company.ts';
 import { blackOutAt, readerAt, unzipAt } from './reader_client.ts';
@@ -85,6 +86,7 @@ if (import.meta.main) {
   const mailer = mailFromStart(process.env);
   const digs = startDigs({ db, dataDir, ask, meaning, by_post: theirs && !mailer });
   const post = startPost({ db, dataDir, mailer, family: theirs, company: process.env.COMPANY_INBOX });
+  const forwarded = mailer && process.env.LETTERS_FROM ? startForwarded({ db, dataDir, mailer, from: process.env.LETTERS_FROM.split(',') }) : null;
   const small = withinTheDay(db, ask);
   const room = mailer && ask && startMailroom({ db, dataDir, mailer, ask: small });
   const day: Day | null = room && { db, dataDir, ask: small, post, room, during: awake };
@@ -93,9 +95,8 @@ if (import.meta.main) {
   const readMail = () => void awake(async () => {
     await post.settle();
     const count = await room?.poll();
-    if (!count) return;
-    console.log(`read ${count} mails`);
-    look(); // an answer goes in the family folder too
+    if (count) console.log(`read ${count} mails`);
+    if (count || forwarded) look(); // an answer goes in the family folder too, and the mail may be a letter sent on
   }).catch((e) => console.error('the mail cannot be looked at now:', (e as Error).message));
   if (mailer) readMail();
   const { MAIL_SECRET_FILE, MAIL_DOOR_PORT, PAGE_OPEN_FILE } = process.env;
@@ -112,7 +113,7 @@ if (import.meta.main) {
   }, config.knock_first_seconds * 1000));
 
   const box = boxFromStart(process.env);
-  const door = box && READER_URL ? startDoor({ db, copy: startFamilyCopy({ db, dataDir, box }), digs, read: readAll }) : null;
+  const door = (box || forwarded) && READER_URL ? startDoor({ db, copy: box && startFamilyCopy({ db, dataDir, box }), forwarded, digs, read: readAll }) : null;
   const look = () => door && void awake(door.look);
   look();
   setInterval(look, config.door_look_minutes * 60_000).unref();

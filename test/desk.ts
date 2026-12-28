@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { everyday } from '../fixtures/everyday.ts';
 import { PAPERS, SAMPLES } from '../fixtures/family.ts';
-import { NotTaken, type Came, type Mail, type Mailer } from '../src/connectors/agentmail.ts';
+import { MailAway, NotTaken, type Came, type Mail, type Mailer } from '../src/connectors/agentmail.ts';
 import type { Ask, Said } from '../src/connectors/model.ts';
 import { CLAIMS } from '../src/home/prompts.ts';
 import { FAMILY, openDb, type Db } from '../src/home/db.ts';
@@ -121,10 +121,16 @@ export function localMail() {
       if (!how.listing) throw new Error('no list');
       return letters.filter((l) => l.received >= since - 1000);
     },
+    async file(mail, id, most) {
+      const bytes = files.get(`${mail} ${id}`);
+      if (!bytes) throw new MailAway('no such file');
+      return bytes.length > most ? null : bytes;
+    },
   };
+  const files = new Map<string, Buffer>();
   // Something a company writes to one of our addresses. The real service gives its times in whole seconds.
   const write = (to: string, body: string, more: Partial<Came> = {}) => letters.push({ id: `in-${letters.length + 1}`, from: 'Accounts <company@still-knows.example>', to: [to], received: Math.floor(Date.now() / 1000) * 1000, headers: {}, body, ...more });
-  return { box, how, mailer, letters, write };
+  return { box, how, mailer, letters, write, files };
 }
 
 export const plainBlackOut: BlackOut = async (png, boxes) => Buffer.concat([png, Buffer.from(JSON.stringify(boxes))]);

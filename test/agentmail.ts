@@ -10,7 +10,7 @@ export function localAgentMail(...inboxes: string[]) {
   const calls: string[] = [];
   const names = new Map<string, any>();
   // `next` answers the next send with that status and does nothing. `cut` takes the next mail and then drops the line.
-  const how: { next: number | null; cut: boolean } = { next: null, cut: false };
+  const how: { next: number | null; cut: boolean; files: string } = { next: null, cut: false, files: '' };
   let clock = Date.now();
 
   function put(inbox: string, label: string, m: any) {
@@ -49,6 +49,8 @@ export function localAgentMail(...inboxes: string[]) {
       }
       return say(200, names.get(name));
     }
+    const file = rest && /\/attachments\/([^/]+)$/.exec(rest);
+    if (file) return say(200, { attachment_id: file[1], download_url: how.files + file[1] });
     const here = all.filter((m) => m.inbox_id === inbox);
     if (rest) {
       const one = here.find((m) => `/${m.message_id}` === rest);

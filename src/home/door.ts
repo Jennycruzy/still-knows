@@ -3,17 +3,18 @@ import { FAMILY, logLine, type Db } from './db.ts';
 import type { Digs } from './digs.ts';
 import { shortAccount } from './events.ts';
 import { BoxAway, type FamilyCopy } from './familycopy.ts';
+import type { Forwarded } from './forwarded.ts';
 import { openLetter } from './repeats.ts';
 
-// Letters and papers that come in through the family's folder. They get the same dig, the same checks and the same wait
+// Letters and papers that come in through the family's folder, and letters they send on by mail. They get the same dig, the same checks and the same wait
 // for her yes as a letter on the page. What is left to do is read from the database, so nothing is lost by a sleep.
 
-export type DoorOptions = { db: Db; copy: FamilyCopy; digs: Pick<Digs, 'alone'>; read: () => Promise<void> };
+export type DoorOptions = { db: Db; copy: FamilyCopy | null; forwarded?: Forwarded | null; digs: Pick<Digs, 'alone'>; read: () => Promise<void> };
 export type Door = ReturnType<typeof startDoor>;
 
 type Left = { id: number; state: string; account: string | null; tried: number; noted: number; tries: number; at: number | null; read: number };
 
-export function startDoor({ db, copy, digs, read }: DoorOptions) {
+export function startDoor({ db, copy, forwarded, digs, read }: DoorOptions) {
   let looking: Promise<void> | null = null;
   let last = 0;
 
@@ -39,27 +40,41 @@ export function startDoor({ db, copy, digs, read }: DoorOptions) {
     }
   }
 
+  async function sentOn() {
+    try {
+      return (await forwarded?.takeIn())?.letters ?? [];
+    } catch (e) {
+      console.error(forwarded!.isAway(e) ? 'the mail cannot be reached; a letter sent on waits there' : e);
+      return [];
+    }
+  }
+
   async function takeIn() {
-    const { letters } = await copy.takeIn();
+    let away: unknown;
+    const dropped = (await copy?.takeIn().catch((e) => void (away = e)))?.letters ?? [];
+    const mailed = await sentOn();
+    if (away && !mailed.length) throw away;
     await read();
-    for (const { id } of letters) {
+    for (const { id } of [...dropped, ...mailed]) {
       const { state } = db.prepare('SELECT state FROM papers WHERE id = ?').get(id) as { state: string };
       if (state === 'done') openLetter(db, id, FAMILY);
       else if (['locked', 'unopened'].includes(state) && !db.prepare("SELECT 1 FROM log WHERE kind = 'shut' AND text = ?").get(String(id))) {
         logLine(db, { kind: 'shut', text: String(id), public: false });
-        logLine(db, { kind: 'box', text: 'a letter from the family folder could not be opened', public: true });
+        const byMail = mailed.some((m) => m.id === id);
+        logLine(db, { kind: byMail ? 'mail' : 'box', text: byMail ? 'a letter that was sent on by mail could not be opened' : 'a letter from the family folder could not be opened', public: true });
       }
     }
+    if (away) throw away;
   }
 
   async function lookNow() {
     await copied(takeIn);
-    await copied(copy.copyAll);
+    if (copy) await copied(copy.copyAll);
     for (const { id, account, state, noted, tried } of leftToDo(Date.now())) {
       if (state === 'judged' && noted > tried) logLine(db, { case_id: id, kind: 'note', text: `looking again, because you wrote in the case note, account ${shortAccount(account)}`, public: true });
       // Out of money for today. It is still on the list tomorrow.
       if (!(await digs.alone(id, FAMILY))) break;
-      await copied(() => copy.copyCase(id));
+      if (copy) await copied(() => copy.copyCase(id));
     }
   }
 

@@ -111,6 +111,9 @@ export const config = {
   mail_per_page: 50,
   mail_pages: 20,
   mail_kept_in_mind: 500,
+  mail_looks_back_days: 14, // for letters the family sends on
+  mail_letters_each: 5,
+  mail_logo_kb: 15,
   knock_minutes_old: 5,
   knock_first_seconds: 5,
   tick_seconds: 5, // how often we notice that we are awake

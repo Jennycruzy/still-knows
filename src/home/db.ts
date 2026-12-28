@@ -225,6 +225,14 @@ const MIGRATIONS = [
   DROP TRIGGER log_is_final;
   CREATE TRIGGER log_is_final BEFORE UPDATE OF id, at, kind, text, public ON log BEGIN SELECT RAISE(ABORT, 'log lines are never edited'); END;
   `,
+  `
+  CREATE TABLE came_by_mail (
+    mail_id TEXT NOT NULL,
+    part TEXT NOT NULL,
+    paper_id INTEGER REFERENCES papers(id) ON DELETE SET NULL,
+    PRIMARY KEY (mail_id, part)
+  ) STRICT;
+  `,
 ];
 
 export function openDb(dataDir: string): Db {

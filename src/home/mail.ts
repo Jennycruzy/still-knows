@@ -19,7 +19,7 @@ export type Mailroom = ReturnType<typeof startMailroom>;
 export const mailFromStart = ({ MAIL_URL, MAIL_INBOX, COMPANY_INBOX }: NodeJS.ProcessEnv): Mailer | null =>
   (MAIL_URL && MAIL_INBOX ? mailerAt(MAIL_URL, MAIL_INBOX, COMPANY_INBOX ? [COMPANY_INBOX] : []) : null);
 
-const addressIn = (from: string) => (/<([^<>]+)>\s*$/.exec(from)?.[1] ?? from).trim().toLowerCase();
+export const addressIn = (from: string) => (/<([^<>]+)>\s*$/.exec(from)?.[1] ?? from).trim().toLowerCase();
 
 export function isAutomatic({ from, headers }: Pick<Came, 'from' | 'headers'>): boolean {
   const said = new Map(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v.trim().toLowerCase()]));
