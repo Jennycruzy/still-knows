@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Ask, Said } from '../src/connectors/model.ts';
 import type { Letter, Put } from '../src/home/decide.ts';
-import { accountsIn, datesIn, moneyIn, periodIn, squash, writtenOn, type Period } from '../src/home/facts.ts';
+import { accountsIn, datesIn, dayCharged, moneyIn, periodIn, squash, writtenOn, type Period } from '../src/home/facts.ts';
 import { pagesOf, type Pointer } from '../src/home/search.ts';
 import type { Db } from '../src/home/db.ts';
 import { freshDb, shelve } from './shelf.ts';
@@ -20,7 +20,7 @@ export const says = (text: string, calls: Said['calls'] = [], cost = 0.01): Said
 
 // The letter as a careful reader would copy it out.
 export function readAs(text: string, sender: string, creditor: string): Letter {
-  const period = periodIn(text);
+  const period = periodIn(text) ?? dayCharged(text);
   const cents = moneyIn(text)[0];
   const name = /\b(?:Walter(?: [A-Z]\.?)? Pruett|Walt Pruitt|W\.? Pruett|Warren Pruett)\b/.exec(text)?.[0] ?? null;
   return { text, sender, creditor, name, account: accountsIn(text)[0] ?? null, amount: cents === undefined ? null : (cents / 100).toFixed(2), period_start: period?.[0] ?? null, period_end: period?.[1] ?? null };

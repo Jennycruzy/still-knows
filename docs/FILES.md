@@ -57,15 +57,15 @@
 
 We took 125 letters, each turned into six kinds of phone photo by a script. The reader's own programs read all 750, and the words they got back went through the same plain checks as a live letter. **No photo led to a different stamp from its clean copy.** When a photo was too poor, the answer became CAN'T TELL.
 
-76 of the 125 letters get NOT OWED or OWED from their clean copy. This many kept it:
+74 of the 125 letters get NOT OWED or OWED from their clean copy. This many kept it:
 
-| The photo is | Kept its stamp, of 76 | Became CAN'T TELL |
+| The photo is | Kept its stamp, of 74 | Became CAN'T TELL |
 |---|---|---|
-| Flat | 76 | 0 |
-| Tilted | 76 | 0 |
-| In shadow | 76 | 0 |
-| Folded | 76 | 0 |
-| Blurred | 73 | 3 |
-| Tilted, shadowed, folded and blurred at once | 47 | 29 |
+| Flat | 74 | 0 |
+| Tilted | 74 | 0 |
+| In shadow | 74 | 0 |
+| Folded | 74 | 0 |
+| Blurred | 71 | 3 |
+| Tilted, shadowed, folded and blurred at once | 46 | 28 |
 
 No model was called. This tries the reading and the plain checks alone: what a model would put forward was written in beforehand, and the second look was set to always say yes. [The words read back](../measure/photo-words.json), [the script](../measure/photos.ts), [the test](../test/decide.test.ts).

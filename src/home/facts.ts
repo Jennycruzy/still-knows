@@ -90,10 +90,13 @@ export type Period = [from: string, to: string];
 // The months a bill is for. More than one answer is no answer.
 export function periodIn(text: string): Period | null {
   let rest = text;
+  // "3 May and 9 June" is two days. Only "between 3 May and 9 June" is the time from one to the other.
+  const twoDays = (joined: string, before: string) => /\band\b/i.test(joined) && !/\bbetween\s*$/i.test(before);
   const take = (pattern: string, read: (m: RegExpExecArray) => [string | null, string | null]): Period[] => {
     const got: Period[] = [];
     rest = rest.replace(new RegExp(pattern, 'gi'), (...args) => {
       const [from, to] = read(args as unknown as RegExpExecArray);
+      if (twoDays(String(args[0]), String(args.at(-1)).slice(0, Number(args.at(-2))))) return ' # ';
       if (from && to && from <= to) got.push([from, to]);
       return ' # ';
     });
@@ -130,7 +133,7 @@ export function periodIn(text: string): Period | null {
   const numeric = datesIn(rest).filter((d) => /^[\d/.-]+$/.test(rest.slice(d.start, d.end)));
   numeric.forEach((d, i) => {
     const next = numeric[i + 1];
-    if (next && new RegExp(`^${TO}$`, 'i').test(rest.slice(d.end, next.start)) && !d.unsure && !next.unsure && d.iso <= next.iso) ranges.push([d.iso, next.iso]);
+    if (next && new RegExp(`^${TO}$`, 'i').test(rest.slice(d.end, next.start)) && !twoDays(rest.slice(d.end, next.start), rest.slice(0, d.start)) && !d.unsure && !next.unsure && d.iso <= next.iso) ranges.push([d.iso, next.iso]);
   });
   ranges.push(...take(`(?<!\\d\\s{1,3})\\b(${MONTH})(?:\\s+${YEAR})?${TO}(${MONTH})\\s+${YEAR}`, (m) => [month(+(m[2] ?? m[4]), m[1])[0], month(+m[4], m[3])[1]]));
   if (ranges.length) return only(ranges) ?? inLines();
@@ -332,6 +335,25 @@ const CLEARED = new RegExp([
   '\\b(?:balance|amount|account)\\b[^.;\\n]{0,40}?\\b(?:is|of|stands at|now) (?:now )?\\$0(?:\\.00)?(?![\\d.])',
   '\\b(?:bill|charge|invoice)\\b[^.;\\n]{0,60}?\\b(?:is|was|been) (?:now )?cancell?ed\\b', '\\bpaid in full\\b',
 ].join('|'), 'gi');
+const DONE_THAT_DAY = /\b(?:deliver(?:y|ed)|visit(?:ed)?|call-?out|serviced|repaired|fitted|installed|collected|supplied)\b/i;
+const OTHER_DAY = /\b(?:next|will|due|by|before|until|since|paid|payment received|refund\w*|cancel\w*|returned|bounced|cheques?|balance|attempt\w*|not (?:delivered|made))\b/i;
+
+// The one day a charge is for, when a letter names no month or year and all that was done was done on that day. Two days are no answer.
+export function dayCharged(text: string): Period | null {
+  if (periodIn(text)) return null;
+  const done = new Set<string>();
+  const beside = new Set<string>(); // a day beside a sum can only speak against it
+  for (const line of text.split(/\n|(?<=[.!?;])\s+(?=[A-Z])/)) {
+    const did = DONE_THAT_DAY.test(line);
+    if (!did && !moneyIn(line).length) continue;
+    const dates = datesIn(line);
+    if (dates.some((d) => d.unsure) || (did && dates.length && OTHER_DAY.test(line))) return null;
+    for (const d of dates) (did ? done : beside).add(d.iso);
+  }
+  const [day] = done;
+  return done.size === 1 && [...beside].every((d) => d === day) ? [day, day] : null;
+}
+
 const NOT_CLEARED = /\b(?:cannot|can['’]t|could not|unable|not able|not (?:yet )?(?:been )?(?:cleared|waived|withdrawn|written|settled|cancell?ed|zero|nil|paid|true|the case|agree|accept)|(?:is|are|now|still|remains?|falls?) (?:now |still )?(?:due|overdue|owed|owing|outstanding|payable)|still owe|overdue|must (?:be paid|pay)|please pay|provided|unless|until|subject to|as long as|on condition|once (?:we|you|your|the|it)|if (?:we|you|your|the|it) (?!have (?:any )?(?:question|quer)))\b/i;
 
 // Do these words themselves say that nothing is owed, with no condition on it and no "still due" beside it?

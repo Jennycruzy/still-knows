@@ -2,8 +2,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.ts';
 import type { Ask, Message, Tool } from '../connectors/model.ts';
 import { fill, fromFile, HELPER, HER_NOTE, NEAREST, REDRAFT } from './prompts.ts';
-import { findQuote } from './facts.ts';
-import { openPaper, pagesOf, paperInScope, searchPapers, type Ask as Search, type Hit, type Pointer, type Scope } from './search.ts';
+import { datesIn, findQuote, saysNothingOwed } from './facts.ts';
+import { openPaper, pagesOf, paperInScope, searchPapers, textOf, type Ask as Search, type Hit, type Pointer, type Scope } from './search.ts';
+import { clausesOf } from './sums.ts';
 
 // Looks through the papers and proposes. It can search, read and suggest; it has no way to decide, approve or send.
 
@@ -52,6 +53,8 @@ export const TOOLS: Tool[] = [
   },
   { name: 'draft_reply', description: 'Record the words of the reply, once, after propose.', input: object(['case_id', 'body'], { case_id: whole, body: { type: 'string', minLength: 1, maxLength: 1200 } }) },
 ];
+
+const PROPOSE = TOOLS.find((t) => t.name === 'propose')!.input;
 
 const isType = (v: unknown, type: string) =>
   type === 'null' ? v === null : type === 'array' ? Array.isArray(v) : type === 'integer' ? Number.isSafeInteger(v)
@@ -132,10 +135,24 @@ function inOrder(db: DatabaseSync, scope: Scope, args: any): any {
   return p;
 }
 
+// "I can't tell" needs no proof. When the paper it leans on cannot be placed, the answer stands without it.
+function unsure(args: any): Proposal | null {
+  if (!isType(args, 'object') || args.answer !== 'cant_tell') return null;
+  const plain = { ...args, reason: null, ruled_out: null, proof_paper_id: null, pointer: null, quote: null, proof2_paper_id: null, pointer2: null, quote2: null };
+  return wrongField(plain, PROPOSE) || wrongProposal(plain) ? null : plain;
+}
+
 const HINTS: Record<string, string> = {
   pointer: 'the words in quote must be copied exactly from that paper', pointer2: 'the words in quote2 must be copied exactly from that second paper',
   proof_paper_id: 'name the paper', quote: 'copy the words from the paper', proof2_paper_id: 'not_his needs two papers', quote2: 'copy the words from the second paper',
 };
+
+// It ended after the months charged, so "cancelled" cannot settle them. But the same paper says nothing is owed, and that may.
+function clearedInstead(db: DatabaseSync, scope: Scope, p: Proposal, from: string | null | undefined): boolean {
+  if (p.answer !== 'not_owed' || p.reason !== 'cancelled' || !from || !paperInScope(db, scope, p.proof_paper_id!)) return false;
+  const ends = datesIn(p.quote ?? '').map((d) => d.iso);
+  return ends.length > 0 && ends.every((d) => d > from) && clausesOf(textOf(db, p.proof_paper_id!)).some(saysNothingOwed);
+}
 
 // Fields that mean nothing for this answer are emptied, so nothing later can lean on them.
 function tidy(p: Proposal): Proposal {
@@ -151,6 +168,7 @@ const needsWords = (p: Proposal) => p.answer === 'not_owed' && p.reason !== 'can
 export type Desk = {
   db: DatabaseSync; scope: Scope; case_id: number; ask: Ask;
   letter: string; picture?: Buffer; today: string; papers_reach: string;
+  charged_from?: string | null; // the first day the letter charges for
   bill_since?: string; // an earlier bill older than this is too old to compare with
   steps_max?: number; signal?: AbortSignal;
   near?: Hit[]; // what code found for the letter before anyone asked, best first
@@ -188,14 +206,19 @@ export async function lookThrough(desk: Desk): Promise<Found> {
   let steps = 0;
   const faults = { propose: 0, draft: 0, silent: 0 };
   let askedForNewer = false;
+  let askedForReason = false;
 
   function use(name: string, given: any): string | Promise<string> {
     const tool = TOOLS.find((t) => t.name === name);
-    const args = name === 'propose' ? inOrder(db, scope, given) : given;
+    let args = name === 'propose' ? inOrder(db, scope, given) : given;
     if (!tool) return 'not accepted: there is no such tool';
-    const bad = wrongField(args, tool.input) ?? (name === 'propose' ? wrongProposal(args) : null);
+    let bad = wrongField(args, tool.input) ?? (name === 'propose' ? wrongProposal(args) : null);
+    if (bad && name === 'propose' && ++faults.propose >= config.tries_to_propose) {
+      const plain = unsure(args);
+      if (!plain) throw new Stuck(`the proposal was not in the right form: ${bad}`);
+      [args, bad] = [plain, null];
+    }
     if (bad) {
-      if (name === 'propose' && ++faults.propose >= config.tries_to_propose) throw new Stuck(`the proposal was not in the right form: ${bad}`);
       return `not accepted: ${bad}${name === 'propose' && HINTS[bad] ? ` (${HINTS[bad]})` : ''}`;
     }
     if (name === 'search_papers') {
@@ -220,6 +243,10 @@ export async function lookThrough(desk: Desk): Promise<Found> {
       if (!proposal && !askedForNewer && args.answer === 'owed' && since && (paperInScope(db, scope, args.proof_paper_id)?.doc_date ?? since) < since) {
         askedForNewer = true;
         return `not accepted yet: that bill is too old to compare. Search the account number with year_from ${since.slice(0, 4)} for his newest bill, then propose again`;
+      }
+      if (!proposal && !askedForReason && clearedInstead(db, scope, args, desk.charged_from)) {
+        askedForReason = true;
+        return 'not accepted yet: it ended after the months this letter charges for, so cancelled does not cover them. The same paper says nothing is owed. If the company wrote that, with no condition, the reason is company_cleared: propose again and quote those words with the account number. If not, answer cant_tell';
       }
       if (!proposal) desk.proposed((proposal = tidy(args)));
       return 'received';

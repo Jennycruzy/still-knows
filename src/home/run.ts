@@ -7,7 +7,7 @@ import { inOneGo, logLine, type Db } from './db.ts';
 import { centsOf, decide, papersReach, quoteAt, saysCleared, type Decision, type Since } from './decide.ts';
 import { shortAccount, shortNumbers, tell } from './events.ts';
 import { herWords } from './familycopy.ts';
-import { addMonths, daySaid, holds, inWords, isDate, squash, type Period } from './facts.ts';
+import { addMonths, dayCharged, daySaid, holds, inWords, isDate, squash, type Period } from './facts.ts';
 import { likenLetter, searchBoth } from './meaning.ts';
 import { fromFile, READ_LETTER, TRY_AGAIN } from './prompts.ts';
 import { whoFor } from './people.ts';
@@ -125,6 +125,8 @@ export async function runLetter(run: Run): Promise<Outcome> {
     const likened = run.meaning && letter.paper_id ? likenLetter(db, run.meaning, case_id, letter.paper_id).catch(() => {}) : null;
     if (letter.sender === null) {
       Object.assign(letter, await readLetter(meter.ask, text, run.picture));
+      const day = !letter.period_start && !letter.period_end ? dayCharged(text) : null;
+      if (day) [letter.period_start, letter.period_end] = day;
       if (letter.printed_email && !text.toLowerCase().includes(letter.printed_email.toLowerCase())) letter.printed_email = null;
       db.prepare(`UPDATE letters SET ${FIELDS.map((f) => `${f} = :${f}`).join(', ')} WHERE id = :id`).run({ id: letter.id, ...Object.fromEntries(FIELDS.map((f) => [f, letter[f]])) });
       db.prepare('UPDATE cases SET company = ?, account = ? WHERE id = ?').run(letter.creditor, letter.account, case_id);
@@ -150,7 +152,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
     let proposal_id = 0;
     let body: string | null = null;
     const { proposal, steps } = await lookThrough({
-      db, scope, case_id, ask: meter.ask, letter: text, picture: run.picture, today: inWords(today), bill_since: addMonths(letter.period_start ?? today, -config.owed_lookback_months), papers_reach: reach.last ? inWords(reach.last) : 'no dated paper yet',
+      db, scope, case_id, ask: meter.ask, letter: text, picture: run.picture, today: inWords(today), charged_from: letter.period_start, bill_since: addMonths(letter.period_start ?? today, -config.owed_lookback_months), papers_reach: reach.last ? inWords(reach.last) : 'no dated paper yet',
       steps_max: limits.steps, signal: run.signal, near, note: herWords(db, case_id), find: async (words) => (await find(words)).hits,
       pastCases: (company) => pastCases(db, scope, company),
       proposed: (p) => { proposal_id = saveProposal(db, letter.id, p); },

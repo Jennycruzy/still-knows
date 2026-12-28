@@ -181,3 +181,37 @@ test('a bill too old to compare is sent back once, and then taken as it is', asy
   assert.match(shown[1], /too old to compare.*year_from 2025/);
   assert.equal(kept.proposals.length, 1);
 });
+
+test("I can't tell stands without a paper that cannot be placed, and nothing else does", async () => {
+  const lost = { ...NOTHING, ruled_out: 'cancelled', proof_paper_id: 1, quote: 'Words that stand nowhere in it.' };
+  const { d, kept, shown } = desk([[['propose', lost]]]);
+  const { proposal } = await lookThrough(d);
+  assert.match(shown[1], /not accepted: pointer/);
+  assert.deepEqual(proposal, NOTHING);
+  assert.deepEqual(kept.proposals, [NOTHING]);
+  for (const answer of ['not_owed', 'owed']) await assert.rejects(lookThrough(desk([[['propose', { ...lost, answer, reason: 'cancelled' }]]]).d), Stuck);
+  // The last try decides: two weak answers and then a claim without its place is still no claim.
+  await assert.rejects(lookThrough(desk([[['propose', lost]], [['propose', lost]], [['propose', { ...lost, answer: 'not_owed', reason: 'paid' }]]]).d), Stuck);
+});
+
+test('an ending after the months charged is turned back once, when the same paper says nothing is owed', async () => {
+  const text = 'Orrin Lake Book Club\n5 May 2008\nAccount OL-31\nAs you asked, account OL-31 is closed from 30 April 2008. Nothing is owed.';
+  const at = (quote: string) => ({ proof_paper_id: 2, pointer: { paper_id: 2, page: 1, char_start: text.indexOf(quote), char_end: text.indexOf(quote) + quote.length }, quote });
+  const ended = { ...NOTHING, answer: 'not_owed', reason: 'cancelled', ...at('As you asked, account OL-31 is closed from 30 April 2008.') };
+  const cleared = { ...ended, reason: 'company_cleared', ...at('As you asked, account OL-31 is closed from 30 April 2008. Nothing is owed.') };
+  const withPaper = (turns: Call[][], charged_from: string, words = text) => {
+    const made = desk(turns, { charged_from });
+    shelve(made.d.db, { name: 'club.jpg', text: words, how: 'ocr' });
+    return made;
+  };
+  const before = withPaper([[['propose', ended]], [['propose', cleared]], [['draft_reply', { case_id: 7, body: 'Please explain.' }]]], '2008-01-01');
+  assert.equal((await lookThrough(before.d)).proposal.reason, 'company_cleared');
+  assert.match(before.shown[1], /the reason is company_cleared/);
+  assert.equal(before.kept.proposals.length, 1);
+  // It is a question and no more: said again, the claim goes to the checks as it is.
+  assert.equal((await lookThrough(withPaper([[['propose', ended]]], '2008-01-01').d)).proposal.reason, 'cancelled');
+  // Months after the ending, or a paper that still asks for money, are not turned back.
+  for (const made of [withPaper([[['propose', ended]]], '2008-05-01'), withPaper([[['propose', ended]]], '2008-01-01', text.replace('Nothing is owed.', 'You still owe $12.00.'))]) {
+    assert.equal((await lookThrough(made.d)).steps, 1);
+  }
+});

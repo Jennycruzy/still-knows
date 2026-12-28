@@ -145,6 +145,11 @@ function fromCompany(q: Pick<Question, 'told' | 'approved_domain'>, paper: Paper
 // Words for something that ended and then went on. An offer to come back counts too: it is better to ask once too often.
 const WENT_ON = /\b(?:re-?(?:join|open|instat|activat|start|enrol|subscri|new(?!s))[a-z]*|resum(?:e[ds]?|ing|ption)|welcome back|(?:new|another|second|fresh) (?:\w+ )?(?:contract|agreement|member(?:ship)?|subscription|account|policy|plan|lease|term)|(?:join|open|start|sign|tak|took|subscri|enrol|connect|deliver)[a-z]*\b[^.!?\n]{0,40}\bagain|back (?:with us|as a member|on (?:our|the) (?:books|list)))\b/i;
 
+// Money that came in and went out again.
+const BACK = '(?:sent (?:\\w+ ){0,5}back|came back|returned|bounced|dishonou?red|not (?:been )?honou?red|refused|reversed|recalled|stopped|taken back|unpaid)';
+const MONEY = '(?:cheques?|checks?|payments?|debits?|transfers?)';
+const WENT_BACK = new RegExp(`\\b${MONEY}\\b[^.!?]{0,160}\\b${BACK}\\b|\\b${BACK}\\b[^.!?]{0,40}\\b${MONEY}\\b|\\b(?:sent|gave|given|handed) (?:\\w+ ){0,3}${MONEY} (?:\\w+ ){0,4}back\\b|\\b(?:insufficient|not enough|lack of) funds\\b`, 'i');
+
 // What he typed himself, a note or a list, is not a company's or a bank's paper.
 const TYPED_BY_HIM = /\.(?:txt|text|md|csv|json|log|xlsx?|wks|ods)$/i;
 
@@ -246,7 +251,7 @@ export async function decide(q: Question): Promise<Decision> {
 
   add('letter_read', letterWrong());
   if (row || put.proof_paper_id !== null) {
-    add('proof_exists', papersFound ? null : 'I could not find the paper again.');
+    add('proof_exists', papersFound ? null : damaged() ?? 'I could not find the paper again.');
     add('quote_real', quoted ? null : 'The words I quoted are not in the paper.');
   }
   if (!row) {
@@ -256,7 +261,7 @@ export async function decide(q: Question): Promise<Decision> {
 
   add('same_account', accountFits() ? null : 'The paper may be about a different account.');
   add('dates_fit', datesWrong());
-  const later = row === 'cancelled' && proof ? wentOn(proof) : null;
+  const later = !proof ? null : row === 'cancelled' ? wentOn(proof) : row === 'paid' ? wentBack(proof) : null;
   add('no_doubt', second?.doubt === 'no' && !against && !later ? null : doubtWords(later));
   if (MUST_PASS[row].includes('right_source')) add('right_source', rightSource() ? null : "I need the company's own word for this.");
   if (MUST_PASS[row].includes('bill_fits')) {
@@ -269,6 +274,12 @@ export async function decide(q: Question): Promise<Decision> {
     add('papers_reach', !period ? NO_MONTHS : !reach || period[1] > reach ? stop : bare ? `He ended it long before, and after ${bare} there are months with no paper of his.` : null);
   }
   return finish();
+
+  // Bits saved from a broken file can point her to it. They are never proof.
+  function damaged(): string | null {
+    const broken = [put.proof_paper_id, needsTwo ? put.proof2_paper_id : null].map((id) => (id === null ? undefined : paperInScope(db, scope, id))).find((p) => p?.how === 'salvaged');
+    return broken ? `I found ${broken.name}, but the file is damaged and I could only read parts of it. That is not enough to be sure. Look for the same letter on paper, or another copy.` : null;
+  }
 
   // His paper may be good and the company may still have answered it. What they wrote after it is weighed too, and so is who wrote it.
   async function theirWordSince(): Promise<Doubt | string | null> {
@@ -332,6 +343,12 @@ export async function decide(q: Question): Promise<Decision> {
       && (holds(p.text, letter.account) || holds(p.text, letter.creditor)) && WENT_ON.test(p.text)) ?? null;
   }
 
+  // The same for money: a paper from the receipt onwards, or with no date, that speaks of a payment to them coming back.
+  function wentBack(receipt: Whole): Whole | null {
+    const { always } = papersThatMatter(allPapers(db, scope), { creditor: letter.creditor, account: letter.account, cents });
+    return always.find((p) => p.id !== receipt.id && (!p.doc_date || !receipt.doc_date || p.doc_date >= receipt.doc_date) && WENT_BACK.test(p.text.replace(/\bnos?\./gi, 'no').replace(/(\d)\.(?=\d)/g, '$1,'))) ?? null;
+  }
+
   // Long after he left, his papers have to go on through the months charged without a long silence in which he may have come back.
   function silence([, to]: Period): string | null {
     const ended = second?.end ?? proof?.doc_date;
@@ -345,7 +362,7 @@ export async function decide(q: Question): Promise<Decision> {
     if (typeof read === 'string') return read;
     if (!second) return "I'm not sure: I could not take a second look at this.";
     if (typeof against === 'string' && second.doubt === 'no') return against;
-    if (later && second.doubt === 'no' && !against) return `I'm not sure: a later paper may say it went on after that (${later.name}).`;
+    if (later && second.doubt === 'no' && !against) return `I'm not sure: a later paper may say ${row === 'paid' ? 'the money went back' : 'it went on after that'} (${later.name}).`;
     const from = second.doubt === 'no' && against && typeof against !== 'string' ? against : second;
     const why = from.why.replace(/[.\s]+$/, '') || 'something here does not settle it';
     return `I'm not sure: ${why}${from.paper && !why.includes(from.paper) ? ` (${from.paper})` : ''}.`;
@@ -401,7 +418,7 @@ export async function decide(q: Question): Promise<Decision> {
 
   function finish(): Decision {
     const failed = (name: CheckName) => checks.find((c) => c.check === name && !c.passed);
-    const first = failed('papers_reach') ?? failed('no_doubt') ?? checks.find((c) => !c.passed) ?? null;
+    const first = failed('proof_exists') ?? failed('papers_reach') ?? failed('no_doubt') ?? checks.find((c) => !c.passed) ?? null;
     const stands = !first && put.answer !== 'cant_tell';
     const answer = stands ? put.answer : 'cant_tell';
     const reason = stands && answer === 'not_owed' ? put.reason : null;

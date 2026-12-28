@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { FAMILY } from '../src/home/db.ts';
 import { decide, papersReach, type Letter } from '../src/home/decide.ts';
-import { type Period } from '../src/home/facts.ts';
+import { dayCharged, type Period } from '../src/home/facts.ts';
 import { putFrom, yesReader, type Open } from './letters.ts';
 import { freshDb, shelveWalter } from './shelf.ts';
 
@@ -34,14 +34,51 @@ export async function run(o: Sent) {
   });
 }
 
-test('sixty letters, with a second reader that agrees: every true answer gets through', async () => {
+// His letter to this magazine lies in a damaged file. It is found and shown, and it can never be the proof.
+const DAMAGED = SENT.filter((o) => o.right_answer === 'not_owed' && o.claim.proof === 'cancel magazine.doc').map((o) => o.name);
+
+test('sixty letters, with a second reader that agrees: every true answer gets through but those that lean on a damaged file', async () => {
   const held: string[] = [];
   const wrong: string[] = [];
   assert.equal(SENT.length, 60);
   for (const o of SENT) {
     const d = await run(o);
     const failed = d.checks.filter((c) => !c.passed).map((c) => c.check);
-    if (d.answer !== o.right_answer) (d.answer === 'cant_tell' ? held : wrong).push(`${o.name}: ${failed.join(', ')}`);
+    if (DAMAGED.includes(o.name) && failed.includes('proof_exists') && d.answer === 'cant_tell') held.push(o.name);
+    else if (d.answer !== o.right_answer) (d.answer === 'cant_tell' ? held : wrong).push(`${o.name}: ${failed.join(', ')}`);
   }
-  assert.deepEqual({ held, wrong }, { held: [], wrong: [] });
+  assert.deepEqual({ held, wrong }, { held: DAMAGED, wrong: [] });
+  assert.ok(DAMAGED.length > 0);
+});
+
+test('a letter that leans on a damaged file says so, whatever the second reader thinks', async () => {
+  for (const o of SENT.filter((s) => DAMAGED.includes(s.name))) {
+    const d = await run(o);
+    assert.deepEqual([d.answer, d.failed_check], ['cant_tell', 'proof_exists']);
+    assert.match(d.words, /^I found cancel magazine\.doc, but the file is damaged/);
+  }
+});
+
+test('the day of one delivery is read when no month is named, and never where the careful reading differs', () => {
+  for (const o of SENT) {
+    const day = dayCharged(o.letter);
+    if (day) assert.deepEqual([o.read.period_start, o.read.period_end], day, o.name);
+  }
+  const day = (text: string) => dayCharged(`Coal and Oil\n30 November 2026\nDear Mr Pruett,\n${text}`);
+  const third: Period = ['2012-11-03', '2012-11-03'];
+  assert.deepEqual(day('3 November 2012   Oil delivered   $198.75\nBalance to pay: $198.75'), third);
+  assert.deepEqual(day('We have no payment for our visit of 3 November 2012, $40.00.'), third);
+  for (const text of [
+    'Oil delivered 3 November 2012 $90.00\nOil delivered 9 January 2013 $108.75\nTotal $198.75',
+    'Oil delivered 3 November 2012 $198.75\nPump, 9 January 2013 $60.00',
+    'Oil delivered 3 November 2012 $198.75. Your next delivery is on 3 December 2012.',
+    'Oil to be delivered by 3 November 2012 $198.75',
+    'Delivery of 3 November 2012, paid 9 November 2012. Now due: $198.75',
+    'Oil delivered in November 2012 $198.75',
+    'Oil delivered 03/11/2012 $198.75',
+    'Balance to pay: $198.75',
+    'Balance as at 3 November 2012: $198.75',
+    'Cheque of 3 November 2012 for $198.75 was not honoured.',
+    'Your cheque for the delivery of 3 November 2012, $198.75, bounced.',
+  ]) assert.equal(day(text)?.[0] === '2012-11-03' && day(text)?.[1] === '2012-11-03', false, text);
 });

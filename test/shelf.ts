@@ -33,7 +33,7 @@ export function shelveWalter(db: Db): Map<string, number> {
     for (const p of [...PAPERS, ...everyday()]) {
       const head = p.mail ? [`From: ${p.mail.from}`, `To: ${p.mail.to}`, `Subject: ${p.mail.subject}`, ''] : [];
       const body = p.text.map((line) => (line.startsWith('| ') ? line.split('|').map((c) => c.trim()).filter(Boolean).join(' ') : line));
-      ids.set(p.name, shelve(db, { name: p.name, text: [...head, ...body].join('\n'), how: HOW[p.as], state: p.locked ? 'locked' : 'done', date: p.date }));
+      ids.set(p.name, shelve(db, { name: p.name, text: [...head, ...body].join('\n'), how: p.cut ? 'salvaged' : HOW[p.as], state: p.locked ? 'locked' : 'done', date: p.date }));
     }
   });
   return ids;
