@@ -127,7 +127,7 @@ test('on a copy of their own the whole walk is theirs, and the yes sends the rep
   await look();
   assert.deepEqual(mail.box.map((m) => m.to), ['accounts@brindlemoth.example']);
   assert.match(seen.at(-1)!, /Sent\.\s+If nobody answers, I'll wake up and write again\. I'll ask you first\./);
-  assert.doesNotMatch(seen.at(-1)!, /Now you be the company|Two weeks later|company's inbox/);
+  assert.doesNotMatch(seen.at(-1)!, /What does the company do|Two weeks later|company's inbox/);
   await done();
 });
 

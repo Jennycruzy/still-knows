@@ -112,7 +112,7 @@ export const SAYS = {
   noVoice: 'My voice is paused. All the words are here on the page.',
   noSound: "I couldn't play this just now. His words are here on the page.",
   putAway: 'Put away. If they write again, this comes back out.',
-  play: 'This mail lands here on the page, so you can answer for the company. What do they do?',
+  play: 'Their inbox is on this page, so you can choose their answer.',
   playKept: 'Nothing was mailed, so you can answer for the company right here. What do they do?',
   keepsake: (on) => `I came across this while I was looking.${on ? ` He said it on ${on}.` : ''}`,
   hisVoice: 'A voice note from your own papers.',
@@ -203,7 +203,7 @@ if (theirs) {
   });
 }
 
-export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'Now you be the company', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'Every time they wrote', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: "Dad's papers", log: 'Everything I did' };
+export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'What does the company do?', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'Every time they wrote', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: "Dad's papers", log: 'Everything I did' };
 if (theirs) Object.assign(HEADS, { inbox: 'The mail, out and in', own: 'A letter for Dad' });
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
