@@ -16,6 +16,7 @@ export const tellingWords = (question: string) => {
   return telling.length ? telling : all;
 };
 
+const MONTHS = /\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/g;
 const alike = (a: string, b: string) => a === b || (Math.min(a.length, b.length) > 3 && (a.startsWith(b.slice(0, -1)) || b.startsWith(a.slice(0, -1))));
 
 // The sentence that answers best.
@@ -45,8 +46,16 @@ export async function askPapers(db: Db, scope: Scope, meaning: Meaning, question
   const asked = (db.prepare("SELECT count(*) AS n FROM log WHERE kind = 'question' AND at >= ?").get(new Date().setUTCHours(0, 0, 0, 0)) as { n: number }).n;
   logLine(db, { kind: 'question', text: 'a question was put to his papers', public: false });
   const { hits } = await searchBoth(db, scope, asked < config.questions_by_meaning_per_day ? meaning : null, telling.join(' '), question);
-  return hits.slice(0, config.question_papers_shown).flatMap((hit) => {
+  const found = hits.flatMap((hit) => {
     const says = bestWords(db, hit, telling);
-    return says ? [shownAt(db, hit.paper_id, hit.pointer, says)] : [];
+    return says ? [{ hit, says, date: (db.prepare('SELECT doc_date FROM papers WHERE id = ?').get(hit.paper_id) as { doc_date: string | null }).doc_date ?? '' }] : [];
   });
+  // Bills that say the same thing year after year are one answer, and the newest of them is the one to show.
+  const kinds = new Map<string | number, (typeof found)[number]>();
+  for (const f of found) {
+    const kind = /[$£€]\s?\d/.test(f.says) ? f.says.replace(MONTHS, '').replace(/[\d.,\s]+/g, ' ').toLowerCase() : f.hit.paper_id;
+    const had = kinds.get(kind);
+    if (!had || f.date > had.date) kinds.set(kind, f);
+  }
+  return [...kinds.values()].slice(0, config.question_papers_shown).map(({ hit, says }) => shownAt(db, hit.paper_id, hit.pointer, says));
 }

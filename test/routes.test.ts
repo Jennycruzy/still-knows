@@ -266,6 +266,12 @@ test('a question finds his own words and nobody else\'s, and is never answered w
   const { body } = await ask('Did he end the rowing club?');
   assert.deepEqual(body.papers.map((p: any) => [p.paper_id, p.says, p.voice, p.marks.length]), [[letter, 'Please end my rowing club membership.', false, 1]]);
   assert.deepEqual(Object.keys(body), ['papers']);
+  for (const year of [2008, 2012, 2010]) {
+    const text = `The roof cover costs $${year - 1600}.50, 1 May ${year} to 30 April ${year + 1}.`;
+    const id = shelve(db, { name: `roof ${year}.txt`, text, date: `${year}-04-20` });
+    db.prepare('INSERT INTO pages(paper_id, page, lines, picture) VALUES (?, 1, ?, 0)').run(id, JSON.stringify([{ start: 0, end: text.length, box: [0.1, 0.1, 0.9, 0.12] }]));
+  }
+  assert.deepEqual((await ask('Who does the roof cover?')).body.papers.map((p: any) => p.says), ['The roof cover costs $412.50, 1 May 2012 to 30 April 2013.'], 'the same bill year after year is shown once, the newest');
   assert.deepEqual((await ask('zeppelin')).body.papers, []);
   for (const bad of ['', '  ', 7, 'x'.repeat(401)]) assert.equal((await ask(bad)).code, 400);
   assert.equal((await ask('rowing', { archive_id: b.id })).code, 400);

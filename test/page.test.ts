@@ -311,14 +311,14 @@ test('nobody answers, so it writes again and asks first', { skip }, async () => 
   const { page, errors, done } = await visit();
   await sendIt(page);
   assert.deepEqual(await page.locator('.play button').allInnerTexts(), ['Ignore them', "We're looking into it", 'Sorry, our mistake', 'Two weeks later']);
-  assert.match(await page.innerText('.play'), /Rehearsal: the real daily job, run early\./);
+  assert.match(await page.innerText('.play'), /The real daily job, run early for you\./);
   const sent = mail.box.length;
   for (const [turn, more] of [[1, 'We wrote to you on'], [2, 'We wrote to you on']] as const) {
     await page.click('text=Ignore them');
     await page.waitForSelector('text=Now let two weeks go by.');
     await page.click('text=Two weeks later');
     await page.waitForSelector('.reply');
-    assert.match(await page.innerText('.right'), /Nobody answered\. So I wrote again\. Nothing goes until you say yes\./);
+    assert.match(await page.innerText('.right'), /Nobody answered\. So I've written another letter\. Nothing goes until you say yes\./);
     assert.ok((await page.innerText('.reply')).includes(more));
     assert.equal(mail.box.length, sent + turn - 1);
     await page.click('text=Yes, send it');
@@ -343,7 +343,7 @@ test('what the company writes lands in the inbox, and only a clear answer settle
   assert.match(await page.innerText('.theirs'), /They wrote back.*We are looking into it and will be in touch\..*They replied, but did not answer\./s);
   await page.click('text=Two weeks later');
   await page.waitForSelector('.reply');
-  assert.match(await page.innerText('.right'), /They replied, but did not answer\. So I wrote again\./);
+  assert.match(await page.innerText('.right'), /They replied, but did not answer\. So I've written another letter\./);
   await page.click('text=Yes, send it');
   await page.waitForSelector('.play');
   await page.click('text=Sorry, our mistake');

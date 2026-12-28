@@ -133,7 +133,7 @@ export async function readWaiting(db: Db, dataDir: string, read: ReadFile): Prom
       traces = visitor;
       const words = await read(bytes, paper.name, config.ocr_pages_per_file[whose], { sound_seconds: config.sound_minutes[whose] * 60, wipe: visitor });
       traces = false;
-      if (visitor) logLine(db, { kind: 'wipe', text: "wiped the machine that opened a visitor's file", public: true });
+      if (visitor) logLine(db, { kind: 'wipe', text: "cleaned the machine that opened a visitor's file", public: true });
       // She may have taken it all away while it was being read.
       if (!db.prepare('SELECT 1 FROM papers WHERE id = ?').get(paper.id)) continue;
       keepWords(db, dataDir, paper, words);

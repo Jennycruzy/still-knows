@@ -117,12 +117,12 @@ export const SAYS = {
   keepsake: (on) => `I came across this while I was looking.${on ? ` He said it on ${on}.` : ''}`,
   hisVoice: 'A voice note from your own papers.',
   ignored: 'They say nothing. Now let two weeks go by.',
-  early: 'Rehearsal: the real daily job, run early.',
+  early: 'The real daily job, run early for you.',
   running: 'Two weeks on. Looking for an answer.',
   posting: 'Their answer is in the post. It takes a few seconds.',
   slowPost: 'Nothing has come in yet. I will keep looking.',
   notPlayed: 'That did not go through. Try again.',
-  chase: (answered) => `${answered ? 'They replied, but did not answer.' : 'Nobody answered.'} So I wrote again. Nothing goes until you say yes.`,
+  chase: (answered) => `${answered ? 'They replied, but did not answer.' : 'Nobody answered.'} So I've written another letter. Nothing goes until you say yes.`,
   settled: ['Settled.', 'They say in their own words that nothing is owed. I kept their letter with his papers.'],
   dealt: ['Put away.', 'You dealt with this one. If they write again, it comes back out.'],
   noAnswer: ['Still no answer.', "I've written three times and nobody has answered. This one needs you now."],
@@ -130,7 +130,7 @@ export const SAYS = {
   noLetters: 'No letters yet.',
   forYou: (n) => `${n === 1 ? 'One letter waits' : `${NUMBERS[n] ?? n} letters wait`} for you in the pile.`.replace(/^./, (c) => c.toUpperCase()),
   times: (n) => `They have written ${n} times.`,
-  lasting: 'These came to Walter before today. You can open them and look.',
+  lasting: 'The same for everyone who visits, with real days between the steps. You can open them and look.',
   question: 'Your question',
   asking: 'Type it, or say it out loud. I show you his own words, and you judge.',
   examples: ['Did he cancel Pinefield?', 'Who has the water account now?', 'How are the tomatoes?'],
@@ -140,7 +140,7 @@ export const SAYS = {
   noEar: 'My ears are paused. Type your question instead.',
   unheard: "I couldn't make that out. Try again, or type it.",
   soundGoes: 'What you say goes to a speech service to be written down. I do not keep the sound.',
-  closest: 'These papers come closest. Read them before you rely on them.',
+  closest: (words) => `“${words}” These papers come closest. Read them before you rely on them.`,
   nothingFound: 'I found nothing about that in his papers. Try other words.',
   came: (on) => `Came ${on}`,
   own: 'Take a photo of the letter, or choose one you have. The whole page, flat, in good light.',
@@ -219,7 +219,7 @@ export const step = {
   queued: ({ place }) => (place === 1 ? 'One letter is ahead of this one.' : `${NUMBERS[place] ?? place} letters are ahead of this one.`.replace(/^./, (c) => c.toUpperCase())),
   recorded: ({ run_at }) => ranOn(run_at),
   letter_read: ({ creditor, amount, account }) => `Read the letter.${amount ? ` It asks for $${amount}` : ''}${amount && creditor ? ` for ${creditor}` : ''}${amount && account ? `, account ${account}` : ''}${amount ? '.' : ''}`,
-  search: ({ words, hits }) => `${words ? `Looked for “${words}”.` : 'Looked for papers like this letter.'} Found ${papers(hits)}.`,
+  search: ({ words, hits }) => `${words ? `Looked for “${words}”.` : 'Looked for papers like this letter.'} ${hits >= 10 ? `Took out the ${papers(hits)} that come closest.` : `Found ${papers(hits)}.`}`,
   paper_opened: ({ name, doc_date }) => `Opened ${name}${doc_date ? `, ${day(doc_date)}` : ''}.`,
   paper_found: ({ name }) => `This one matters: ${name}.`,
 };
@@ -228,7 +228,7 @@ export const step = {
 export const WHERE = {
   new: 'Not looked into yet.', digging: 'Being looked into now.', stuck: 'I could not finish this one.', judged: 'A reply is ready for you.',
   to_print: 'Printed. It still has to be posted.', approved_not_sent: 'Not sent yet.', waiting: 'Sent. Waiting for an answer.',
-  chase_ready: 'I wrote again. It waits for your yes.', needs_you: 'This one needs you.', closed: 'Done, and put away.',
+  chase_ready: 'Another letter is ready. It waits for your yes.', needs_you: 'This one needs you.', closed: 'Done, and put away.',
 };
 
 // The checks by name, for the list of everything it did.
@@ -237,7 +237,7 @@ const CHECKS = {
   dates_fit: 'The dates fit', no_doubt: 'A second reader found no doubt', right_source: 'It came from the right side', bill_fits: 'It is like his usual bill', papers_reach: 'His papers go far enough',
 };
 export function logWords({ kind, text }) {
-  const words = text.replace(/^Visitor letter \d+: /, '');
+  const words = text.replace(/^Visitor letter \d+: /, '').replace(/^(the daily job, run early by a visitor), exit code 0$/, '$1');
   const [, check, how] = /^(\w+) (passed|failed)/.exec(words) ?? [];
   if (kind === 'check' && check) return `${CHECKS[check] ?? check}: ${how === 'passed' ? 'yes' : 'no'}`;
   const [, answer] = /^(not_owed|owed|cant_tell)\b/.exec(words) ?? [];

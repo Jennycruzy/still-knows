@@ -29,14 +29,20 @@ function leanOf(lines: Line[]): number {
   return slope((b) => b[1], (b) => b[0]) <= 0 ? taller : -taller;
 }
 
+// How wide each letter is in ordinary print. An m takes as much room as four of the letter i.
+const WIDE = new Map<string, number>();
+for (const [wide, letters] of [[2.2, 'ijl'], [2.8, " !,./:;ftI|'"], [3.4, '-()r"'], [5, 'ckvxyzsJ'], [6.1, 'FTZL'], [6.7, 'ABEKPSVXY&'], [7.2, 'CDHNRUw'], [7.8, 'GOQ'], [8.3, 'mM'], [9.4, 'W%'], [10, '@']] as const) for (const c of letters) WIDE.set(c, wide);
+const wideOf = (text: string) => [...text].reduce((sum, c) => sum + (WIDE.get(c) ?? 5.6), 0);
+
 // A line's box is cut down to the words we mean, by how far along the line they are.
-function underline(lines: Line[], ranges: Range[], photo: boolean): number[][] {
+export function underline(text: string, lines: Line[], ranges: Range[], photo: boolean): number[][] {
   const lean = photo ? leanOf(lines) : 0;
   return ranges.flatMap(({ start, end }) =>
     lines.flatMap(({ start: from, end: to, box }) => {
       if (!box || to <= start || from >= end || to === from) return [];
       const [left, top, right, bottom] = box;
-      const at = (n: number) => left + ((right - left) * (Math.min(Math.max(n, from), to) - from)) / (to - from);
+      const line = text.slice(from, to).trimEnd();
+      const at = (n: number) => left + ((right - left) * wideOf(line.slice(0, Math.max(n - from, 0)))) / (wideOf(line) || 1);
       // How far the words sit below the high end of the line, and above the low end.
       const drop = lean >= 0 ? (at(start) - left) * lean : (right - at(end)) * -lean;
       const rise = lean >= 0 ? (right - at(end)) * lean : (at(start) - left) * -lean;
@@ -67,7 +73,7 @@ function letterView(db: Db, l: Record<string, any>) {
   return {
     ...about(paper), page, received: l.received,
     sender: l.sender, creditor: l.creditor, amount: l.amount, account: l.account, letter_date: l.letter_date,
-    marks: underline(lines, ranges, paper.how === 'ocr'),
+    marks: underline(text, lines, ranges, paper.how === 'ocr'),
     says: touched.length ? text.slice(touched[0].start, touched.at(-1)!.end).replace(/\s+/g, ' ') : null,
   };
 }
@@ -77,8 +83,12 @@ function proofView(db: Db, paper_id: number | null, pointer: string | null, quot
   if (!paper) return null;
   const at = (pointer ? JSON.parse(pointer) : {}) as Partial<Pointer>;
   const page = at.page ?? 1;
-  const found = quote ? findQuote(pagesOf(db, paper.id).get(page) ?? '', quote, at.char_start, at.char_end) : null;
-  return { ...proofPaper(db, paper), page, says: quote, marks: found ? underline(linesOf(db, paper.id, page), [found], paper.how === 'ocr') : [] };
+  const text = pagesOf(db, paper.id).get(page) ?? '';
+  const found = quote ? findQuote(text, quote, at.char_start, at.char_end) : null;
+  // A quote that stops in the middle of a sentence is shown to the end of it.
+  const rest = found && !/[.!?]$/.test(text.slice(found.start, found.end).trimEnd()) ? /^(?:(?!\n\s*\n)(?:[^.!?]|[.!?](?!\s|$))){0,120}[.!?](?=\s|$)/.exec(text.slice(found.end)) : null;
+  if (found && rest) found.end += rest[0].length;
+  return { ...proofPaper(db, paper), page, says: found && rest ? text.slice(found.start, found.end).replace(/\s+/g, ' ') : quote, marks: found ? underline(text, linesOf(db, paper.id, page), [found], paper.how === 'ocr') : [] };
 }
 
 // What he said out loud, long ago. It is a clue she can hear for herself, never the proof.

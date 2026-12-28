@@ -492,7 +492,7 @@ function question() {
       const { papers } = await (await ask('POST', '/api/questions', { words })).json();
       const laid = await Promise.all(papers.map((p) => (p.voice ? h('figure', { class: 'sheet proof' }, h('figcaption', {}, h('strong', { class: 'file' }, p.name)), heSaid(p)) : proofSheet(p).then((s) => (s.append(paperSays(p)), s)))));
       if (old()) return;
-      tell.textContent = laid.length ? SAYS.closest : SAYS.nothingFound;
+      tell.textContent = laid.length ? SAYS.closest(words) : SAYS.nothingFound;
       found.replaceChildren(...laid);
       tell.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' });
     } catch (e) {
@@ -546,8 +546,12 @@ async function log(onlyChecks = false) {
     const { lines: all } = await (await ask('GET', `/api/log${onlyChecks ? '?checks=1' : ''}`)).json();
     if (signal.aborted) return;
     const days = new Map();
-    for (const l of all) days.set(onDay(l.at), [...(days.get(onDay(l.at)) ?? []), l]);
-    const row = (l) => h('li', { class: `did-${l.kind}` }, h('time', { datetime: new Date(l.at).toISOString() }, clock(l.at)), h('p', {}, l.case_id ? h('b', {}, l.company ?? SAYS.visitor(l.case_id)) : null, ' ', logWords(l)));
+    // The same thing done several times over is one line with a count.
+    const same = (a, b) => a && a.kind === b.kind && a.case_id === b.case_id && a.text === b.text && onDay(a.at) === onDay(b.at);
+    const lines = [];
+    for (const l of all) same(lines.at(-1), l) ? lines.at(-1).times++ : lines.push({ ...l, times: 1 });
+    for (const l of lines) days.set(onDay(l.at), [...(days.get(onDay(l.at)) ?? []), l]);
+    const row = (l) => h('li', { class: `did-${l.kind}` }, h('time', { datetime: new Date(l.at).toISOString() }, clock(l.at)), h('p', {}, l.case_id ? h('b', {}, l.company ?? SAYS.visitor(l.case_id)) : null, ' ', logWords(l), l.times > 1 ? ` (${l.times} times)` : null));
     const other = button(onlyChecks ? BUTTONS.everything : BUTTONS.onlyChecks, async () => { await log(!onlyChecks); document.querySelector('.did .plain')?.focus(); });
     show('log', h('section', { class: 'did' }, h('h1', {}, HEADS.log), h('p', {}, SAYS.log), other,
       all.length ? [...days].flatMap(([on, some]) => [h('h2', {}, on), h('ol', {}, some.map(row))]) : h('p', {}, SAYS.noLog)), h('div', { class: 'acts' }, toPile(), toMat()));

@@ -264,8 +264,9 @@ export async function decide(q: Question): Promise<Decision> {
     if (sums.length > 1) return 'There is more than one amount here.';
     if (cents === null || sums[0] !== cents) return 'I could not read the amount for sure.';
     if (!row) return null;
-    if (!same(period, second?.period ?? null)) return unsure;
-    return period && !letter.text.includes(period[1].slice(0, 4)) ? unsure : null;
+    const months = 'I could not be sure which months this letter is about.';
+    if (!same(period, second?.period ?? null)) return months;
+    return period && !letter.text.includes(period[1].slice(0, 4)) ? months : null;
   }
 
   function accountFits(): boolean {
