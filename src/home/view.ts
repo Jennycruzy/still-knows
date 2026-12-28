@@ -47,7 +47,7 @@ export function underline(text: string, lines: Line[], ranges: Range[], photo: b
       const drop = lean >= 0 ? (at(start) - left) * lean : (right - at(end)) * -lean;
       const rise = lean >= 0 ? (right - at(end)) * lean : (at(start) - left) * -lean;
       const room = Math.min(1, (0.6 * (bottom - top)) / (drop + rise || 1));
-      return [[at(start), top + drop * room, at(end), bottom - rise * room].map((n) => Math.round(n * 10000) / 10000)];
+      return [[at(start), top + drop * room, at(end), bottom - rise * room, ...(lean ? [lean] : [])].map((n) => Math.round(n * 10000) / 10000)];
     }),
   );
 }
