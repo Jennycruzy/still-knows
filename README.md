@@ -4,7 +4,11 @@
 
 **When a letter says your parent owes money, Still Knows finds the old paper that settles it, lays it beside the letter, and writes the reply for you to send.**
 
-> **Start with one tap:** **A letter came.** Runs on Node 24 with no packages to install, and 563 tests that need no key.
+It is an agent running on Fly.io Sprites.
+
+<!-- Live link and film here. -->
+
+> **Start with one tap:** **A letter came.** Runs on Node 24 with no packages to install, and 578 tests that need no key.
 
 Walter gets a letter: he owes $89 to a gym he left years ago.
 He isn't sure. But he never threw anything away.
@@ -14,15 +18,15 @@ The letter he wrote to cancel it in 2009 is still on his old computer.
 
 ## Judges start here
 
-No sign-in. Walter is our sample family. The search, the answer and the reply run live.
+No sign-in. Walter is our sample family. Everything runs live.
 
 | Try this | What you will see | Time |
 |---|---|---|
 | Tap **A letter came** | His old papers open one by one, his 2009 letter slides in beside the bill, and the stamp comes down: **NOT OWED** | about 10 seconds |
-| Tap **See the reply**, then **Yes, send it** | A short letter with his old page clipped to it. It goes out as real email, and you see it land in the sample company's inbox | 1 minute |
-| Tap **Ignore them**, then **Two weeks later** | It notices the silence, writes a firmer letter, and asks you before that one goes | half a minute |
+| Tap **See the reply**, then **Yes, send it** | A short letter with his old page clipped to it. It goes out as real email, and the page shows our record of what was sent | 1 minute |
+| Tap **Ignore them**, then **Two weeks later** | It notices the silence, writes again with the first letter's date and the proof, and asks before that goes | half a minute |
 | Tap **or try another letter**, then the motor club | His papers stop too early to settle it, and it says so: **CAN'T TELL**, with something worth checking | 12 seconds |
-| Tap **Photograph my own letter** | Your letter gets the same reading and the same stamps, against papers you bring | under a minute |
+| Tap **Photograph my own letter** | Your letter gets the same reading and stamps, against papers you bring | under a minute |
 
 ## What it does
 
@@ -41,7 +45,7 @@ No sign-in. Walter is our sample family. The search, the answer and the reply ru
 
 | Part of Sprites | What it does for the family |
 |---|---|
-| A lasting Sprite, `home` | Keeps his papers and every case. It sleeps while nobody needs it, and nothing is lost |
+| A lasting Sprite, `home` | Keeps his papers and every case. It sleeps while nobody needs it |
 | Wake on a request | Mail from the company wakes `home`, and the answer is read into the right case |
 | An automation each morning | Notices when nobody has answered, and has the next letter ready for your yes |
 | The keep-awake lease | Finishes reading a letter that came with nobody at the page |
@@ -50,13 +54,13 @@ No sign-in. Walter is our sample family. The search, the answer and the reply ru
 | Cold stop | Wipes `reader` after each visitor's file. It is ready again in 4.4 seconds |
 | A grant to one service | `home` may ask `reader` to open a file, and may ask nothing else |
 
-What we learned on the real machines:
+What we learned:
 
-- **A closed Sprite really is closed.** We tried eight ways out of `reader`, from plain addresses to ping. None worked, and it can't change its own rule.
+- **A closed Sprite really is closed.** We tried eight ways out of `reader`. None worked.
 - **A warm stop keeps a throwaway disk.** A mark we left was still there. Only `sprite-env stop --cold` cleared it.
 - **A job with no open request freezes when the Sprite sleeps.** Ours stopped after 4 lines of 30. With the keep-awake lease all 30 came.
 
-[Every part, and more we learned](docs/SPRITES.md). [The measurements](measure/machines.json).
+[Every part](docs/SPRITES.md). [The measurements](measure/machines.json).
 
 ## What happens to a letter
 
@@ -67,7 +71,7 @@ flowchart TB
   B["Family's folder"] --> H
   V["A question out loud"] --> H
   H["<b>home</b><br/>one pile of cases, one search"] <-- "one old file in, words out" --> R["<b>reader</b><br/>closed, wiped"]
-  H --> K["Model puts forward<br/>a paper and a quote"] --> C{"Nine checks"}
+  H --> K["Model puts forward<br/>a paper and a quote"] --> C{"Up to nine checks"}
   C -- "one fails" --> T["CAN'T TELL"]
   C -- "his paper settles it" --> N["NOT OWED"]
   C -- "like his other bills" --> O["OWED<br/>this one looks right"]
@@ -79,7 +83,7 @@ flowchart TB
 
 A [test sends one letter through three doors](test/doors.test.ts) and gets one answer.
 
-## Real cases
+## Cases you can try
 
 | What came | Answer | What the code caught |
 |---|---|---|
@@ -93,7 +97,7 @@ The first three run live. The last two are tests: both models obey the attacker 
 
 ## Why code decides
 
-Telling a family that a real bill is not owed is the worst thing this could do. So a model only suggests, and [plain code](src/home/decide.ts) checks:
+Telling a family that a real bill is not owed is the worst thing this could do. So a model only suggests, and [plain code](src/home/decide.ts) makes up to nine checks, seven for a cancellation:
 
 1. **The letter was read:** company, amount, account and months are printed there.
 2. **The paper is there**, just as he saved it.

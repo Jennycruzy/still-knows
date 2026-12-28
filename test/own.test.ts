@@ -196,22 +196,22 @@ test('empty-first-letter-cant-tell, and company-cleared-second-letter: what they
   assert.equal((await a.ask('GET', `/api/cases/${case_id}`)).body.state, 'closed');
 
   const again = await caseOf(a, await a.letter(`${first}\nFINAL REMINDER`, 'IMG_0002.jpg'));
-  assert.equal(again.case_id, case_id);
+  assert.notEqual(again.case_id, case_id);
   const message = db.prepare("SELECT id FROM papers WHERE visit_id = ? AND role = 'company_message'").get(a.id) as { id: number };
   const text = (db.prepare('SELECT text FROM chunks WHERE paper_id = ? ORDER BY id').all(message.id) as { text: string }[]).map((c) => c.text).join('\n');
   const quote = /Nothing is owed for [^.]+\./.exec(text)![0];
   const l = readAs(first, 'Brindlemoth Accounts', 'Pinefield Health Club');
-  const plain = emptyHanded(first, case_id);
+  const plain = emptyHanded(first, again.case_id);
   let told = false;
   model = async (q) => {
     if (q.job === 'read') return plain(q);
     if (q.job === 'doubt') return says(JSON.stringify({ author: 'company', author2: null, period: [l.period_start, l.period_end], end: null, doubt: 'no', paper: null, why: '' }));
-    if (told) return says('', [{ id: 'd', name: 'draft_reply', args: { case_id, body: 'You told us in writing that nothing is owed for these months. Your message is attached. Please confirm in writing.' } }]);
+    if (told) return says('', [{ id: 'd', name: 'draft_reply', args: { case_id: again.case_id, body: 'You told us in writing that nothing is owed for these months. Your message is attached. Please confirm in writing.' } }]);
     told = true;
     return says('', [{ id: 'p', name: 'propose', args: { answer: 'not_owed', reason: 'company_cleared', proof_paper_id: message.id, pointer: pointAt(db, message.id, quote), quote, proof2_paper_id: null, pointer2: null, quote2: null, ruled_out: null, clues: [], what_to_check: '' } }]);
   };
-  await digs.alone(case_id, a.id);
-  card = (await a.ask('GET', `/api/cases/${case_id}`)).body;
+  await digs.alone(again.case_id, a.id);
+  card = (await a.ask('GET', `/api/cases/${again.case_id}`)).body;
   assert.deepEqual([card.answer, card.reason, card.failed_check], ['not_owed', 'company_cleared', null]);
 });
 

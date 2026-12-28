@@ -8,7 +8,7 @@ const { rows } = JSON.parse(readFileSync(join(root, 'measure/formats-result.json
 const page = readFileSync(join(root, 'docs/FILES.md'), 'utf8');
 
 test('formats-table: the page of file kinds lists each kind just as the closed reader answered', () => {
-  const table = page.split('\n## ')[0].split('\n').filter((l) => l.startsWith('| ')).slice(1).map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));
+  const table = page.split('\n## Files of every kind\n')[1].split('\n## ')[0].split('\n').filter((l) => l.startsWith('| ')).slice(1).map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));
   assert.deepEqual(table, rows.map((r) => [r.kind, `\`${r.file}\``, r.made, r.result]));
   assert.ok(rows.filter((r) => r.result === 'opened').length > 30);
   // Anything counted outside the table must be a kind in it.

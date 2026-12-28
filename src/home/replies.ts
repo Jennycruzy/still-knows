@@ -54,7 +54,7 @@ export type Before = { sent: string[]; replied: string | null; again: string | n
 export const sentOn = (sent: string[]) => sent.map(inWords).join(' and again on ');
 
 export function whatCameBack({ replied, again }: Before): string {
-  return `${replied ? `Your reply of ${inWords(replied)} did not settle it.` : 'We have had no answer.'}${again ? ` You wrote again on ${inWords(again)}.` : ''}`;
+  return `${replied ? `Your reply of ${inWords(replied)} did not settle it.` : 'We have had no answer.'}${again ? ` You wrote again on ${inWords(again)}. This is still about your earlier letter.` : ''}`;
 }
 
 export function cancelledChase(facts: Facts, proof: Proof, before: Before): string {
@@ -62,7 +62,9 @@ export function cancelledChase(facts: Facts, proof: Proof, before: Before): stri
   const first = `We wrote to you on ${sentOn(before.sent)}${about ? ` about ${about}` : ''}`;
   const back = whatCameBack(before);
   const start = back.startsWith('We have had no answer.') ? `${first} and have had no answer.${back.slice('We have had no answer.'.length)}` : `${first}. ${back}`;
-  return `${start} ${whatHeSaid(facts, proof)}${before.attached ? ' The copy is attached again.' : ''} Please confirm in writing that nothing is owed. ${facts.who.sign}`;
+  // Their new letter may ask for other months, so this one says which months it is about.
+  const which = before.again && facts.period ? ` for ${periodInWords(facts.period)}` : '';
+  return `${start} ${whatHeSaid(facts, proof)}${before.attached ? ' The copy is attached again.' : ''} Please confirm in writing that nothing is owed${which}. ${facts.who.sign}`;
 }
 
 export function plainChase(account: string | null, before: Before, sign: string): string {

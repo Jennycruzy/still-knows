@@ -2,7 +2,7 @@ import { ask as call, follow, Refused } from './live.js';
 import { choose, hisPapers, lookWhatIsHeld, ownLetter, startHolding } from './own.js';
 import { hush, sound } from './sound.js';
 import { button, coverLines, h, pencil, sheet } from './sheet.js';
-import { BUTTONS, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, logWords, ranOn, step, theirs } from './words.js';
+import { about, BUTTONS, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, logWords, ranOn, step, theirs } from './words.js';
 
 const screen = document.getElementById('screen');
 const said = document.getElementById('said');
@@ -23,8 +23,10 @@ function show(name, ...inside) {
 
 const plainWords = (e) => (e instanceof Refused ? { 404: SAYS.gone, 429: SAYS.busy, 503: e.message === 'resting' ? SAYS.resting : SAYS.waking }[e.code] ?? SAYS.notDone : SAYS.notDone);
 
+// A new letter that has no answer of its own says so, whatever went wrong.
+let unjudged = null;
 function failed(words, ...buttons) {
-  show('failed', h('section', { class: 'note' }, h('h1', {}, words), h('div', { class: 'acts' }, buttons, h('a', { class: 'link', href: '#' }, BUTTONS.mat))));
+  show('failed', h('section', { class: 'note' }, h('h1', {}, words), unjudged && h('p', {}, SAYS.unjudged), h('div', { class: 'acts' }, buttons, h('a', { class: 'link', href: '#' }, BUTTONS.mat))), unjudged && earlierLetters(unjudged));
   screen.focus();
 }
 
@@ -97,7 +99,7 @@ async function letterCame(sample) {
 const letterSheet = (letter, more) => sheet(ask, letter, { kind: 'letter', title: HEADS.letter, alt: `Photo of the letter from ${letter.sender ?? 'a company'}. Its words are below.`, open: BUTTONS.wholeLetter, ...more });
 const proofSheet = (proof, more) => sheet(ask, proof, { kind: 'proof', alt: `${proof.name}. Its words are below.`, open: BUTTONS.whole, ...more });
 const saying = (who, words) => (words ? h('p', { class: 'says' }, h('b', {}, who), ` “${words}”`) : null);
-const paperSays = (p) => p && saying(p.from_company ? SAYS.theirPaper : SAYS.hisPaper, p.says);
+const paperSays = (p, kept) => p && saying(p.from_company ? SAYS.theirPaper : about(kept).hisPaper, p.says);
 
 // One sound at a time. The player is started by the tap itself, or a phone will not let it play.
 const player = new Audio();
@@ -138,27 +140,29 @@ async function readToHer(what, stopped) {
   await player.play();
 }
 
-function heSaid(note) {
+function heSaid(note, kept) {
   const tell = h('p', { role: 'status' });
   const hear = soundButton(BUTTONS.hear, () => {
     player.src = `/api/papers/${note.paper_id}/sound#t=${note.ms_start / 1000}`;
     return player.play();
-  }, () => { tell.textContent = SAYS.noSound; });
-  return h('div', { class: 'heard' }, saying(SAYS.heSaid(day(note.date)), note.says), h('div', { class: 'acts' }, hear), note.sample ? h('p', { class: 'hint' }, SAYS.voiceBy) : null, tell);
+  }, () => { tell.textContent = about(kept).noSound; });
+  return h('div', { class: 'heard' }, saying(about(kept).heSaid(day(note.date)), note.says), h('div', { class: 'acts' }, hear), note.sample ? h('p', { class: 'hint' }, SAYS.voiceBy) : null, tell);
 }
 
 const checkLine = (c) => h('li', { class: c.passed ? 'yes' : 'no' }, h('span', { class: 'tick', 'aria-hidden': 'true' }), h('span', { class: 'unseen' }, c.passed ? 'Yes. ' : 'No. '), c.words);
 
 async function dig(id, card, signal) {
   const steps = h('ol', { class: 'steps' });
+  const its = about(card.kept);
   const riffle = h('div', { class: 'riffle', 'aria-hidden': 'true' });
-  const pile = h('div', { class: 'pile' }, h('p', {}, h('strong', {}, HEADS.pile)), riffle);
+  const pile = h('div', { class: 'pile' }, h('p', {}, h('strong', {}, its.pile)), riffle);
   ask('GET', '/api/papers').then((r) => r.json()).then(({ walter, ready }) => pile.firstChild.append(h('span', {}, card.kept ? SAYS.mine(ready) : SAYS.many(walter)))).catch(() => {});
   const stop = button(BUTTONS.stop, () => { stop.disabled = true; ask('POST', `/api/cases/${id}/stop`).catch(() => {}); });
   const slot = h('div', { class: 'slot' }, pile);
   const pair = h('div', { class: 'pair' }, await letterSheet(card.letter), slot);
   if (signal.aborted) return;
-  show('dig', h('h1', { class: 'unseen' }, HEADS.dig), pair, h('section', { class: 'beside' }, h('h2', {}, HEADS.dig), steps, h('div', { class: 'acts' }, stop)));
+  const wroteBefore = card.earlier.length ? h('section', { class: 'slip' }, h('p', {}, SAYS.byItself)) : null;
+  show('dig', h('h1', { class: 'unseen' }, its.dig), wroteBefore, pair, h('section', { class: 'beside' }, h('h2', {}, its.dig), steps, h('div', { class: 'acts' }, stop)), earlierLetters(card));
 
   let end = null;
   let checked = false;
@@ -235,7 +239,7 @@ function belongs(id, { case_id, company, opened }) {
   const tell = h('p', { role: 'alert' });
   return h('section', { class: 'slip' }, h('p', {}, SAYS.belong(company, onDay(opened))), doing(BUTTONS.join, 'plain', (words) => { tell.textContent = words; }, async () => {
     await ask('POST', `/api/cases/${id}/join`, { case_id });
-    location.hash = `#letter/${case_id}`;
+    await open(id);
   }), tell);
 }
 
@@ -248,12 +252,31 @@ function newPapers(id) {
   }), tell);
 }
 
-const historyOf = (history) => (history.length > 1 ? h('section', { class: 'history' }, h('h2', {}, HEADS.history), h('ol', {}, history.toReversed().map((l) => h('li', {}, [onDay(l.received), l.sender, l.amount && `$${l.amount}`].filter(Boolean).join(', '))))) : null);
+// Which letter it is, in one line: the day it came, who it is from, the sum and the months.
+const whichLetter = (l) => [SAYS.came(onDay(l.received)), l.sender, l.amount && `$${l.amount}`, l.months && SAYS.forMonths(l.months)].filter(Boolean).join(', ');
+const waitsAt = (state) => (/^(waiting|chase_ready|needs_you|to_print|approved_not_sent)$/.test(state) ? '/reply' : '');
+const whereItIs = (l) => (l.state === 'judged' && l.answer === 'owed' ? SAYS.looksRight : WHERE[l.state]);
+
+// What they wrote before stays under the new letter, each with its own answer and what we sent about it.
+function earlierLetters({ earlier }) {
+  if (!earlier.length) return null;
+  return h('section', { class: 'history' }, h('h2', {}, HEADS.history), h('ol', {}, earlier.map((l) => h('li', {}, h('p', {}, h('strong', {}, whichLetter(l))),
+    h('p', {}, l.answer ? SAYS.answered(STAMPS[l.answer]) : SAYS.noAnswerYet, ' ', whereItIs(l)),
+    l.sent.map((s) => h('details', {}, h('summary', {}, SAYS.weWrote(onDay(s.at))), h('div', { class: 'typed' }, lines(s.body)))),
+    l.back ? h('p', {}, `${onDay(l.back.at)}: ${SAYS.they[l.back.class]}`) : null,
+    h('a', { class: 'link', href: `#letter/${l.case_id}${waitsAt(l.state)}` }, BUTTONS.earlier)))));
+}
+
+// They have written again since, so whatever is shown here is about an earlier letter. That comes first.
+function wroteSince({ newer, letter }) {
+  if (!newer) return null;
+  return h('section', { class: 'slip since', role: 'note' }, h('p', {}, SAYS.since(onDay(letter.received))), h('p', { class: 'plainly' }, `${HEADS.newer}: ${whichLetter(newer)}. ${newer.answer ? SAYS.answered(STAMPS[newer.answer]) : SAYS.noAnswerYet}`), h('a', { class: 'plain', href: `#letter/${newer.case_id}${waitsAt(newer.state)}` }, BUTTONS.newer));
+}
 
 function caption(card) {
   if (card.answer !== 'not_owed') return null;
   if (card.said_no_before) return SAYS.refusedBefore;
-  return card.reason === 'company_cleared' ? SAYS.theySaidIt : SAYS.confirm;
+  return card.reason === 'company_cleared' ? SAYS.theySaidIt : about(card.kept).confirm;
 }
 
 async function sideBySide(id, card, justNow, signal) {
@@ -268,10 +291,10 @@ async function sideBySide(id, card, justNow, signal) {
   const tell = h('p', { role: 'status' });
   const read = soundButton(BUTTONS.read, (stopped) => readToHer({ case_id: id }, stopped), () => { tell.textContent = SAYS.noVoice; });
   const acts = h('div', { class: 'acts' }, card.reply ? h('a', { class: 'main', href: `#letter/${id}/reply` }, card.messages.length ? BUTTONS.answer : BUTTONS.reply) : card.state === 'judged' && card.mine ? dealt : null, toMat());
-  const words = h('section', { class: 'matched' }, h('h2', {}, HEADS.found), cleared ? why : null, saying(SAYS.letter, card.letter.says), paperSays(card.proof), paperSays(card.proof2), card.heard.map(heSaid), h('div', { class: 'acts' }, read, card.kept ? h('a', { class: 'link', href: '#papers' }, BUTTONS.more) : toAsk(), tell));
-  const checks = h('section', { class: 'checks' }, h('h2', {}, HEADS.checks), h('ul', { class: 'steps' }, card.checks.map(checkLine)), card.first_ever ? h('p', {}, SAYS.first) : null, historyOf(card.history), toLog());
+  const words = h('section', { class: 'matched' }, h('h2', {}, HEADS.found), cleared ? why : null, saying(SAYS.letter, card.letter.says), paperSays(card.proof, card.kept), paperSays(card.proof2, card.kept), card.heard.map((n) => heSaid(n, card.kept)), h('div', { class: 'acts' }, read, card.kept ? h('a', { class: 'link', href: '#papers' }, BUTTONS.more) : toAsk(), tell));
+  const checks = h('section', { class: 'checks' }, h('h2', {}, HEADS.checks), h('ul', { class: 'steps' }, card.checks.map(checkLine)), card.first_ever ? h('p', {}, SAYS.first) : null, toLog());
   const pair = h('div', { class: 'pair' }, letter, h('div', { class: 'slot' }, proof ?? null, second ?? null));
-  show('side', verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, card.look_again ? newPapers(id) : null, pair, acts, h('div', { class: 'reasons' }, words, checks));
+  show('side', wroteSince(card), verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, card.look_again ? newPapers(id) : null, pair, acts, h('div', { class: 'reasons' }, words, checks), earlierLetters(card));
   if (justNow) {
     screen.classList.add('fresh');
     sound('stamp', calm.matches ? 0 : 1.15);
@@ -322,12 +345,12 @@ async function reply(id, card, signal, tell = '') {
   const read = soundButton(BUTTONS.read, (stopped) => readToHer({ reply_id: r.id }, stopped), () => { note.textContent = SAYS.noVoice; });
   const usual = toPost
     ? [once(BUTTONS.posted, 'main', () => change('POST', `/api/replies/${r.id}/posted`, {}, SAYS.notDone)), button(BUTTONS.print, printIt)]
-    : card.token ? [once(byPost ? BUTTONS.print : BUTTONS.yes, 'main', sayYes), newWords, read] : [read];
+    : card.token ? [once(byPost ? BUTTONS.print : card.kept ? BUTTONS.keepIt : BUTTONS.yes, 'main', sayYes), newWords, read] : [read];
   const acts = h('div', { class: 'acts' }, usual);
   const to = byPost ? [`To: ${card.letter.sender}`] : [`To: ${r.send_to}`, h('span', {}, SAYS.fromLetter)];
   const paper = h('article', { class: 'reply' }, h('h1', {}, HEADS.reply), h('p', { class: 'to' }, to), body);
   const under = toPost ? SAYS.toPost : byPost ? SAYS.noEmail : card.kept ? SAYS.keptHere : card.inbox_at ? SAYS.goesTo : null;
-  show('reply', h('div', { class: 'left' }, letter), h('div', { class: 'right' }, chase, h('div', { class: 'clipped' }, h('i', { class: 'clip', 'aria-hidden': 'true' }), clipped, paper), under ? h('p', { class: 'goes-to' }, under) : null, note, acts, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back)), behind);
+  show('reply', h('div', { class: 'left' }, letter), h('div', { class: 'right' }, wroteSince(card), chase, h('div', { class: 'clipped' }, h('i', { class: 'clip', 'aria-hidden': 'true' }), clipped, paper), under ? h('p', { class: 'goes-to' }, under) : null, note, acts, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back)), behind);
 }
 
 // It has gone, and the inbox it went to is right there
@@ -403,11 +426,22 @@ async function listen(id, card, signal, tell) {
   }
 }
 
+// They wrote back and did not answer. She can have the next letter now, or ask them herself.
+function whatNext(id, card) {
+  if (!card.next) return null;
+  const tell = h('p', { role: 'alert' });
+  return h('section', { class: 'slip next' }, h('p', {}, SAYS.they.stalling), h('p', {}, SAYS.next[card.next]), h('p', {}, SAYS.nextCheck),
+    card.next === 'write' ? h('div', { class: 'acts' }, doing(BUTTONS.write, 'main', (words) => { tell.textContent = words; }, async () => {
+      await ask('POST', `/api/cases/${id}/write`);
+      await open(id, { justNow: true });
+    })) : null, tell);
+}
+
 function sent(id, card, justNow, signal) {
   const [head, words] = SAYS[card.late ?? (!card.kept ? 'sent' : card.reply.how === 'mail' ? 'kept' : 'posted')];
   const envelope = h('div', { class: 'post-out', 'aria-hidden': 'true' }, h('div', { class: 'folded' }), h('div', { class: 'env' }, h('p', {}, card.reply.how === 'print' ? card.letter.sender : card.reply.send_to.split(/(?<=@)/).flatMap((part) => [part, h('wbr')])), h('div', { class: 'post' })));
   show('sent',
-    h('div', { class: 'gone' }, envelope, h('h1', { role: 'status' }, head), h('p', { class: 'line' }, words), playing(id, card), h('div', { class: 'acts' }, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back), toPile(), toLog(), toMat())),
+    wroteSince(card), h('div', { class: 'gone' }, envelope, h('h1', { role: 'status' }, head), h('p', { class: 'line' }, words), whatNext(id, card), playing(id, card), h('div', { class: 'acts' }, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back), toPile(), toLog(), toMat())),
     card.reply.how === 'mail' || card.messages.length ? inbox(card) : null);
   screen.classList.toggle('fresh', justNow && !card.late);
   if (justNow && !card.late) sound('slide', calm.matches ? 0 : .7);
@@ -418,7 +452,7 @@ function sent(id, card, justNow, signal) {
 function keepsake(id, { paper_id, date, says }, kept) {
   const tell = h('p', { role: 'status' });
   const play = soundButton(BUTTONS.playIt, () => { player.src = `/api/papers/${paper_id}/sound`; return player.play(); }, () => { tell.textContent = SAYS.noSound; });
-  const slip = h('section', { class: 'keepsake' }, h('p', { class: 'small' }, kept ? SAYS.hisVoice : SAYS.voiceBy), h('p', {}, SAYS.keepsake(day(date))), h('p', { class: 'typed' }, `“${says}”`),
+  const slip = h('section', { class: 'keepsake' }, h('p', { class: 'small' }, kept ? SAYS.hisVoice : SAYS.voiceBy), h('p', {}, about(kept).keepsake(day(date))), h('p', { class: 'typed' }, `“${says}”`),
     h('div', { class: 'acts' }, play, button(BUTTONS.notNow, () => { quiet(); slip.remove(); screen.focus({ preventScroll: true }); ask('POST', `/api/cases/${id}/not-now`).catch(() => {}); }, 'link')), tell);
   return slip;
 }
@@ -427,9 +461,9 @@ function keepsake(id, { paper_id, date, says }, kept) {
 
 function ending(id, card, signal) {
   const last = card.messages.findLast((m) => m.class === (card.state === 'closed' ? 'answered' : 'refused'));
-  const [head, words] = card.state === 'closed' ? (last ? SAYS.settled : SAYS.dealt) : last ? [SAYS.refusedBefore] : SAYS.noAnswer;
+  const [head, words] = card.state === 'closed' ? (last ? about(card.kept).settled : SAYS.dealt) : last ? [SAYS.refusedBefore] : SAYS.noAnswer;
   const acts = h('div', { class: 'acts' }, card.state === 'needs_you' && card.mine ? dealtButton(id, 'main', () => acts, [toPile(), toMat()]) : null, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back), toPile(), toMat());
-  show('ending', h('div', { class: 'gone' }, h('h1', { role: 'status' }, head), words ? h('p', { class: 'line' }, words) : null, last ? h('ul', { class: 'answer' }, fromThem(last)) : null, historyOf(card.history), acts), inbox(card));
+  show('ending', wroteSince(card), h('div', { class: 'gone' }, h('h1', { role: 'status' }, head), words ? h('p', { class: 'line' }, words) : null, last ? h('ul', { class: 'answer' }, fromThem(last)) : null, acts), inbox(card), earlierLetters(card));
   const bring = (c) => c?.keepsake && acts.before(keepsake(id, c.keepsake, card.kept));
   bring(card);
   // It never comes in the first minute, so she is asked for it again when that is over.
@@ -438,13 +472,19 @@ function ending(id, card, signal) {
 
 // The pile: every letter, newest on top
 
-function inPile(card, mine) {
-  const at = /^(waiting|chase_ready|needs_you|to_print|approved_not_sent)$/.test(card.state) ? '/reply' : '';
-  const where = card.state === 'judged' && card.answer === 'owed' ? 'This one looks right.' : WHERE[card.state];
-  const acts = h('div', { class: 'acts' }, h('a', { class: 'plain', href: `#letter/${card.id}${at}`, 'aria-label': `${BUTTONS.open}: ${card.sender ?? HEADS.letter}` }, BUTTONS.open),
+function inPile([card, ...earlier], mine) {
+  const acts = h('div', { class: 'acts' }, h('a', { class: 'plain', href: `#letter/${card.id}${waitsAt(card.state)}`, 'aria-label': `${BUTTONS.open}: ${card.sender ?? HEADS.letter}` }, BUTTONS.open),
     mine && ['judged', 'needs_you'].includes(card.state) ? dealtButton(card.id, 'link', () => acts) : null);
   return h('li', { class: card.state === 'closed' ? 'over' : null }, h('h3', {}, card.sender ?? HEADS.letter), h('p', { class: 'to' }, [card.amount && `$${card.amount}`, SAYS.came(onDay(card.received))].filter(Boolean).join('. ')),
-    card.answer ? h('p', { class: `small-stamp ${card.answer}` }, STAMPS[card.answer]) : null, h('p', {}, where), card.letters > 1 ? h('p', {}, SAYS.times(card.letters)) : null, acts);
+    card.answer ? h('p', { class: `small-stamp ${card.answer}` }, STAMPS[card.answer]) : null, h('p', {}, whereItIs(card)),
+    acts, earlier.length ? h('div', { class: 'before' }, h('p', {}, SAYS.times(earlier.length + 1)), earlier.map((l) => h('p', {}, `${whichLetter(l)}. ${l.answer ? SAYS.answered(STAMPS[l.answer]) : SAYS.noAnswerYet} ${whereItIs(l)} `, h('a', { class: 'link', href: `#letter/${l.id}${waitsAt(l.state)}` }, BUTTONS.earlier)))) : null);
+}
+
+// Letters about one matter lie together, the newest on top.
+function together(cards) {
+  const matters = new Map();
+  for (const c of cards) matters.set(c.matter, [...(matters.get(c.matter) ?? []), c]);
+  return [...matters.values()];
 }
 
 async function pile() {
@@ -452,7 +492,7 @@ async function pile() {
   try {
     const { cases, lasting } = await (await ask('GET', '/api/cases')).json();
     if (signal.aborted) return;
-    const stack = (cards, mine) => h('ul', { class: 'stack' }, cards.map((c) => inPile(c, mine)));
+    const stack = (cards, mine) => h('ul', { class: 'stack' }, together(cards).map((some) => inPile(some, mine)));
     show('pile', h('h1', {}, HEADS.stack), cases.length ? stack(cases, true) : h('p', { class: 'line' }, SAYS.noLetters),
       lasting.length ? h('section', {}, h('h2', {}, HEADS.lasting), h('p', { class: 'line' }, SAYS.lasting), stack(lasting, false)) : null, h('div', { class: 'acts' }, toAsk(), toLog(), toMat()));
     screen.focus({ preventScroll: true });
@@ -492,10 +532,11 @@ function question() {
     const old = () => signal.aborted || mine !== asked;
     tell.textContent = `${HEADS.dig}.`;
     try {
-      const { papers } = await (await ask('POST', '/api/questions', { words })).json();
+      const { papers, only_bill } = await (await ask('POST', '/api/questions', { words })).json();
       const laid = await Promise.all(papers.map((p) => (p.voice ? h('figure', { class: 'sheet proof' }, h('figcaption', {}, h('strong', { class: 'file' }, p.name)), heSaid(p)) : proofSheet(p).then((s) => (s.append(paperSays(p)), s)))));
       if (old()) return;
-      tell.textContent = laid.length ? SAYS.closest(words) : SAYS.nothingFound;
+      tell.textContent = laid.length ? SAYS.closest(words, laid.length) : SAYS.nothingFound;
+      if (only_bill) laid[0].append(h('p', { class: 'plainly' }, SAYS.onlyBill));
       found.replaceChildren(...laid);
       tell.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' });
     } catch (e) {
@@ -573,6 +614,7 @@ async function open(id, { justNow = false, landed = false, tell, after } = {}) {
     const card = await (await ask('GET', `/api/cases/${id}`)).json();
     if (signal.aborted) return;
     onMagnet(card.recorded);
+    unjudged = !card.answer && card.earlier.length ? card : null;
     const wentOut = card.inbox.length || card.messages.length || card.reply?.posted_at;
     if (!card.answer || card.state === 'digging' || (card.mine && card.to_read && !justNow)) await dig(id, card, signal);
     else if (wantsReply && card.reply && (card.state === 'waiting' || ['late', 'unsure'].includes(card.late))) sent(id, card, justNow, signal);
@@ -592,6 +634,7 @@ async function open(id, { justNow = false, landed = false, tell, after } = {}) {
 function route() {
   here.abort();
   here = new AbortController();
+  unjudged = null;
   said.textContent = '';
   onMagnet(null);
   const id = /^#letter\/(\d{1,12})(?:\/reply)?$/.exec(location.hash)?.[1];

@@ -88,12 +88,14 @@ async function browser() {
 // What a way in came to, with everything left out that is only a number of ours.
 function cameTo(case_id: number, visit: string, from = db) {
   const row = getCase(from, case_id, visit)!;
-  const view = caseView(from, row) as unknown as { words: string; checks: { name: string; passed: boolean }[]; proof: { name: string; quote?: string } | null; reply: { id: number; body: string; how: string } | null };
+  const view = caseView(from, row) as unknown as { proof: { name: string; quote?: string } | null; reply: { id: number; body: string; how: string } | null };
   const letter = from.prepare('SELECT sender, creditor, amount, account, name, period_start, period_end, letter_date FROM letters WHERE case_id = ?').get(case_id);
   const steps = stepsSince(from, case_id, 0);
   return {
     letter, state: row.state, answer: row.answer, reason: row.reason, company: row.company, account: row.account,
-    words: view.words, checks: view.checks, proof: view.proof?.name ?? null,
+    // Word for word as it was decided. On the page a visitor's own letter speaks of "their" papers.
+    words: steps.findLast((s) => s.event === 'verdict')?.data.words ?? null, proof: view.proof?.name ?? null,
+    checks: from.prepare('SELECT check_id, passed, detail FROM checks c JOIN proposals p ON p.id = c.proposal_id JOIN letters l ON l.id = p.letter_id WHERE l.case_id = ? ORDER BY c.id').all(case_id),
     found: steps.filter((s) => s.event === 'paper_found').map((s) => [s.data.name, s.data.quote]),
     // The steps in the order they were taken. How many papers were laid out at the start depends on how full the shelf is, so those are counted once.
     steps: steps.map((s) => (s.event === 'check' ? `check ${s.data.check} ${s.data.passed}` : s.event)).filter((e, i, all) => e !== 'paper_opened' || all[i - 1] !== 'paper_opened'),

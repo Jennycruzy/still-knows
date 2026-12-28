@@ -1,13 +1,14 @@
 import type { ServerResponse } from 'node:http';
 import { config } from '../config.ts';
 import { modelAt, ModelFailed, NoCredit, type Ask, type Question, type Said } from '../connectors/model.ts';
-import { getCase, moveCase, WrongState } from './cases.ts';
+import { getCase, moveCase, WrongState, type CaseRow } from './cases.ts';
 import type { Db } from './db.ts';
 import { LAST, latestTry, startSteps, stepsSince, tell } from './events.ts';
 import { letterPicture, SAMPLES, unchanged, type SampleId } from './intake.ts';
 import { noteSpent, spentToday } from './money.ts';
 import { CUT_SHORT, runLetter, usualLimits, type Limits, type Run } from './run.ts';
 import type { PaperRow } from './search.ts';
+import { stepShown } from './shown.ts';
 
 // Who is digging, who is waiting, who is watching, and whether there is money left for today.
 
@@ -82,8 +83,9 @@ export function startDigs(o: DigsOptions) {
 
   const lastSeen = new WeakMap<ServerResponse, number>();
   function flush(case_id: number, res: ServerResponse) {
+    const row = db.prepare('SELECT * FROM cases WHERE id = ?').get(case_id) as CaseRow | undefined;
     for (const s of stepsSince(db, case_id, lastSeen.get(res) ?? 0)) {
-      res.write(`id: ${s.seq}\nevent: ${s.event}\ndata: ${JSON.stringify({ seq: s.seq, case_id, ...s.data })}\n\n`);
+      res.write(`id: ${s.seq}\nevent: ${s.event}\ndata: ${JSON.stringify({ seq: s.seq, case_id, ...stepShown(db, row, s) })}\n\n`);
       lastSeen.set(res, s.seq);
     }
   }

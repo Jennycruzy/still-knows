@@ -104,11 +104,11 @@ test('her own letter: told what happens to it first, then his papers settle it, 
   await page.click('text=Read this letter');
   await page.waitForSelector('.stamp');
   assert.equal(await page.innerText('.stamp'), "CAN'T TELL");
-  assert.match(await page.innerText('main'), /This is the first thing I know about Dad's post/);
+  assert.match(await page.innerText('main'), /This is the first letter I have for this family/);
   assert.equal(await page.locator('main >> text=Ask out loud').count(), 0);
   assert.ok(await page.isVisible('#holding >> text=Remove my files now'));
 
-  await page.click('text=Bring in more of his papers');
+  await page.click('text=Bring in more old papers');
   await page.waitForSelector('[data-screen=papers] h1');
   assert.match(await page.innerText('main'), /No papers yet\. It still works\./);
   put('dads pc/cancel pinefield.doc', CANCEL);
@@ -139,7 +139,7 @@ test('her own letter: told what happens to it first, then his papers settle it, 
   await page.waitForSelector('.reply');
   assert.match(await page.innerText('main'), /I keep this reply here and mail nothing\./);
   const box = mail.box.length;
-  await page.click('text=Yes, send it');
+  await page.click('text=Yes, keep it here');
   await page.waitForSelector('[data-screen=sent] h1');
   assert.match(await page.innerText('main'), /Kept here\.\s+Nothing was mailed/);
   assert.doesNotMatch(await page.innerText('main'), /company@still-knows/);
@@ -170,7 +170,7 @@ test('a letter that cannot be read says so, a file too big stays here, and a zip
   await page.click('text=Photograph it again');
   await page.waitForSelector('text=Choose the photo');
 
-  await page.click('text=Bring in his papers');
+  await page.click('text=Bring in old papers');
   await choose(page, 'Add a zip', put('inside.zip', makeZip([{ name: 'more.zip', bytes: makeZip([{ name: 'a.txt', bytes: Buffer.from('a') }]) }])));
   await page.waitForSelector('text=There is a zip inside that zip');
   await choose(page, 'Add a zip', put('torn.zip', 'PK, and then nothing'));

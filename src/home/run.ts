@@ -2,7 +2,7 @@ import { config } from '../config.ts';
 import type { Ask, Said } from '../connectors/model.ts';
 import type { Meaning } from '../connectors/pinecone.ts';
 import { lookThrough, Stuck, type PastCase, type Proposal } from './agent.ts';
-import { getCase, moveCase } from './cases.ts';
+import { getCase, moveCase, sameMatter } from './cases.ts';
 import { inOneGo, logLine, type Db } from './db.ts';
 import { centsOf, decide, papersReach, quoteAt, saysCleared, type Decision, type Since } from './decide.ts';
 import { keepWhy, shortAccount, shortNumbers, tell } from './events.ts';
@@ -112,7 +112,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
   const row = getCase(db, case_id, visit_id);
   if (!row) throw new Error('no such case');
   const scope: Scope = { archive_id: row.archive_id, visit_id };
-  // A new letter about an old matter wakes the old case.
+  // Looking once more is a move of its own.
   moveCase(db, case_id, visit_id, ['new', 'stuck'].includes(row.state) ? 'dig' : 'new_letter', 'her');
   const limits = run.limits ?? usualLimits();
   const meter = metered(run.ask, limits, run.signal);
@@ -155,7 +155,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
     let body: string | null = null;
     const { proposal, steps } = await lookThrough({
       db, scope, case_id, ask: meter.ask, letter: text, picture: run.picture, today: inWords(today), asks_cents: centsOf(amount), charged_from: letter.period_start, bill_since: addMonths(letter.period_start ?? today, -config.owed_lookback_months), papers_reach: reach.last ? inWords(reach.last) : 'no dated paper yet',
-      steps_max: limits.steps, signal: run.signal, near, note: herWords(db, case_id), find: async (words) => (await find(words)).hits,
+      steps_max: limits.steps, signal: run.signal, near, note: sameMatter(db, row).map((c) => herWords(db, c.id)).filter(Boolean).join('\n') || null, find: async (words) => (await find(words)).hits,
       pastCases: (company) => pastCases(db, scope, company),
       proposed: (p) => { proposal_id = saveProposal(db, letter.id, p); },
       drafted: (words) => {
@@ -177,7 +177,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
       near: meaning_used ? near.slice(0, config.second_reader_near_papers).map((h) => h.paper_id) : [],
       approved_domain: approvedDomain(db, scope, creditor, account),
       told: (paper) => cameFrom(db, paper.id),
-      since: heardSince(db, scope, case_id, account),
+      since: heardSince(db, scope, sameMatter(db, row).map((c) => c.id), account),
       found: (paper, quote, pointer) => tell(db, case_id, 'paper_found', { paper_id: paper.id, name: paper.name, doc_date: paper.doc_date, quote, pointer }),
     });
     run.signal?.throwIfAborted();
@@ -227,13 +227,13 @@ function approvedDomain(db: Db, scope: Scope, creditor: string | null, account: 
   return match?.went_to.split('@').at(-1) ?? null;
 }
 
-// The newest message on another case about this account. On this case itself a refusal is shown to her, and the answer stays.
-function heardSince(db: Db, scope: Scope, case_id: number, account: string | null): Since | null {
+// The newest message on another matter about this account. On this matter itself a refusal is shown to her, and the answer stays.
+function heardSince(db: Db, scope: Scope, matter: number[], account: string | null): Since | null {
   if (!account) return null;
   const rows = db.prepare(`SELECT m.case_id, m.sender, m.received, m.paper_id, m.body, c.account FROM messages m JOIN cases c ON c.id = m.case_id
-    WHERE m.direction = 'in' AND m.paper_id IS NOT NULL AND m.case_id != ? AND c.archive_id = ? AND c.visit_id = ? ORDER BY m.received DESC, m.id DESC`)
-    .all(case_id, scope.archive_id, scope.visit_id) as { case_id: number; sender: string | null; received: number; paper_id: number; body: string; account: string | null }[];
-  const newest = rows.find((r) => squash(r.account ?? '') === squash(account) || holds(r.body, account));
+    WHERE m.direction = 'in' AND m.paper_id IS NOT NULL AND c.archive_id = ? AND c.visit_id = ? ORDER BY m.received DESC, m.id DESC`)
+    .all(scope.archive_id, scope.visit_id) as { case_id: number; sender: string | null; received: number; paper_id: number; body: string; account: string | null }[];
+  const newest = rows.find((r) => !matter.includes(r.case_id) && (squash(r.account ?? '') === squash(account) || holds(r.body, account)));
   if (!newest) return null;
   const wrote = db.prepare(`SELECT m.went_to FROM messages m WHERE m.case_id = ? AND ${WENT}`).all(newest.case_id) as { went_to: string }[];
   return { paper_id: newest.paper_id, came: new Date(newest.received).toISOString().slice(0, 10), known: wrote.some((w) => domainOf(w.went_to) === domainOf(newest.sender ?? '')) };
@@ -250,7 +250,7 @@ function cameFrom(db: Db, paper_id: number): string | null {
 export const theirQuote = (text: string, quote: string, account: string | null) =>
   quoteAt(new Map([[1, text]]), { paper_id: 0, page: 1, char_start: 0, char_end: text.length }, quote, account);
 
-// Does this message really settle the newest letter of the case? It has to come from where her reply went, and a second look must find no doubt.
+// Does this message really settle the letter of the case? It has to come from where her reply went, and a second look must find no doubt.
 export async function companyCleared(run: { db: Db; ask: Ask; case_id: number; visit_id: string; paper_id: number; unchanged: (paper: PaperRow) => boolean }): Promise<boolean> {
   const { db, ask, case_id, visit_id, paper_id, unchanged } = run;
   const row = getCase(db, case_id, visit_id);
@@ -278,7 +278,8 @@ export function settled(db: Db, case_id: number): { facts: Facts; proof: Proof |
   const letter = db.prepare('SELECT * FROM letters WHERE id = ?').get(put.letter_id) as LetterRow;
   const read = !!db.prepare("SELECT 1 FROM checks WHERE proposal_id = ? AND check_id = 'letter_read' AND passed = 1").get(put.id);
   const paper = put.proof_paper_id === null ? undefined : (db.prepare('SELECT * FROM papers WHERE id = ?').get(put.proof_paper_id) as PaperRow | undefined);
-  const later = db.prepare('SELECT letter_date, received FROM letters WHERE case_id = ? AND id > ? ORDER BY id DESC LIMIT 1').get(case_id, put.letter_id) as { letter_date: string | null; received: number } | undefined;
+  const later = db.prepare(`SELECT l.letter_date, l.received FROM letters l JOIN cases c ON c.id = l.case_id JOIN cases mine ON mine.id = ?
+    WHERE c.visit_id = mine.visit_id AND c.id > mine.id AND ifnull(c.matter, c.id) = ifnull(mine.matter, mine.id) ORDER BY l.id DESC LIMIT 1`).get(case_id) as { letter_date: string | null; received: number } | undefined;
   const text = textOf(db, letter.paper_id);
   return {
     text,

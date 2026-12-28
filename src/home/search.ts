@@ -10,7 +10,7 @@ export type Hit = { paper_id: number; name: string; doc_date: string | null; sni
 export type Scope = { archive_id: string; visit_id: string };
 
 // Demands and our own replies are claims, so they are never searched and can never be proof.
-const IN_SCOPE = `p.archive_id = :archive AND (p.visit_id = :archive OR p.visit_id = :visit) AND p.role IN ('paper','company_message')`;
+export const inScope = `p.archive_id = :archive AND (p.visit_id = :archive OR p.visit_id = :visit) AND p.role IN ('paper','company_message')`;
 const named = ({ archive_id, visit_id }: Scope) => ({ archive: archive_id, visit: visit_id });
 
 const pointerOf = (c: Record<string, any>): Pointer => ({
@@ -28,7 +28,7 @@ export function searchPapers(db: DatabaseSync, scope: Scope, { words, year_from,
   const rows = db.prepare(`
     SELECT c.*, p.name, p.doc_date, bm25(chunks_fts) AS score
     FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid JOIN papers p ON p.id = c.paper_id
-    WHERE chunks_fts MATCH :terms AND ${IN_SCOPE} AND p.state = 'done'
+    WHERE chunks_fts MATCH :terms AND ${inScope} AND p.state = 'done'
       AND (:kind IS NULL OR p.how = :kind)
       AND (:from IS NULL OR p.doc_date >= :from) AND (:to IS NULL OR p.doc_date <= :to)
     ORDER BY score, p.id LIMIT 200`).all({
@@ -48,7 +48,7 @@ export function searchPapers(db: DatabaseSync, scope: Scope, { words, year_from,
 }
 
 export function paperInScope(db: DatabaseSync, scope: Scope, id: number): PaperRow | undefined {
-  return db.prepare(`SELECT p.* FROM papers p WHERE p.id = :id AND ${IN_SCOPE}`).get({ ...named(scope), id }) as PaperRow | undefined;
+  return db.prepare(`SELECT p.* FROM papers p WHERE p.id = :id AND ${inScope}`).get({ ...named(scope), id }) as PaperRow | undefined;
 }
 
 export type Part = { text: string; pointer: Pointer };
@@ -78,7 +78,7 @@ export const textOf = (db: DatabaseSync, id: number) => [...pagesOf(db, id).valu
 export type Whole = PaperRow & { text: string };
 
 export function allPapers(db: DatabaseSync, scope: Scope): Whole[] {
-  const rows = db.prepare(`SELECT p.* FROM papers p WHERE ${IN_SCOPE} AND p.state = 'done' ORDER BY p.id`).all(named(scope)) as PaperRow[];
+  const rows = db.prepare(`SELECT p.* FROM papers p WHERE ${inScope} AND p.state = 'done' ORDER BY p.id`).all(named(scope)) as PaperRow[];
   return rows.map((row) => ({ ...row, text: textOf(db, row.id) }));
 }
 

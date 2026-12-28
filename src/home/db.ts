@@ -254,6 +254,12 @@ const MIGRATIONS = [
     paper_id INTEGER NOT NULL REFERENCES papers(id) ON DELETE CASCADE
   ) STRICT;
   `,
+  // One letter, one case, one answer. Letters about the same matter carry the number of the first of them.
+  `
+  ALTER TABLE cases ADD COLUMN matter INTEGER;
+  CREATE INDEX cases_matter ON cases(matter);
+  CREATE UNIQUE INDEX letters_case ON letters(case_id);
+  `,
 ];
 
 export function openDb(dataDir: string): Db {

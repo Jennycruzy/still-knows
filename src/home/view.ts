@@ -1,9 +1,11 @@
-import type { CaseRow } from './cases.ts';
+import { sameMatter, type CaseRow } from './cases.ts';
 import { FAMILY, type Db } from './db.ts';
 import { stepsSince } from './events.ts';
-import { daySaid, findQuote, moneyIn } from './facts.ts';
+import { daySaid, findQuote, isDate, moneyIn, periodInWords } from './facts.ts';
 import { subjectOf } from './replies.ts';
+import { toRead } from './repeats.ts';
 import { pagesOf, textOf, type PaperRow, type Pointer } from './search.ts';
+import { asShown } from './shown.ts';
 
 // Everything one screen needs about a case, and where on each picture the pencil goes.
 
@@ -75,7 +77,7 @@ function letterView(db: Db, l: Record<string, any>) {
   const touched = lines.filter((line) => ranges.some((r) => line.start < r.end && line.end > r.start));
   return {
     ...about(paper), page, received: l.received,
-    sender: l.sender, creditor: l.creditor, amount: l.amount, account: l.account, letter_date: l.letter_date,
+    sender: l.sender, creditor: l.creditor, amount: l.amount, account: l.account, letter_date: l.letter_date, months: monthsOf(l),
     marks: underline(text, lines, ranges, paper.how === 'ocr'),
     says: touched.length ? text.slice(touched[0].start, touched.at(-1)!.end).replace(/\s+/g, ' ') : null,
   };
@@ -110,18 +112,31 @@ export function shownAt(db: Db, paper_id: number, pointer: Pointer, quote: strin
   return note ? { ...note, voice: true } : { ...proofView(db, paper_id, JSON.stringify(pointer), quote)!, voice: false };
 }
 
-// One letter in the pile: the newest that was read, and how many came.
+const monthsOf = (l: Record<string, any>) => (isDate(l.period_start) && isDate(l.period_end) ? periodInWords([l.period_start, l.period_end]) : null);
+const letterOf = (db: Db, case_id: number) => db.prepare('SELECT * FROM letters WHERE case_id = ?').get(case_id) as Record<string, any> | undefined;
+
+// One letter as the pile and the list under a letter show it. An answer is only ever given beside the letter it was made for.
 export function inThePile(db: Db, row: CaseRow) {
-  const letters = db.prepare('SELECT sender, amount, received FROM letters WHERE case_id = ? ORDER BY id DESC').all(row.id) as { sender: string | null; amount: string | null; received: number }[];
-  const read = letters.find((l) => l.sender);
-  return { sender: read?.sender ?? null, amount: read?.amount ?? null, received: letters[0]?.received ?? row.opened, letters: letters.length };
+  const l = letterOf(db, row.id);
+  const to_read = toRead(db, row);
+  return { case_id: row.id, matter: row.matter ?? row.id, state: row.state, answer: to_read ? null : row.answer, to_read, sender: l?.sender ?? null, amount: l?.amount ?? null, months: l ? monthsOf(l) : null, received: l?.received ?? row.opened };
+}
+
+// Every letter about this matter, newest first, each with its own answer and what we sent about it.
+function historyOf(db: Db, matter: CaseRow[]) {
+  const sent = db.prepare('SELECT posted_at AS at, body FROM replies WHERE case_id = ? AND posted_at IS NOT NULL ORDER BY id');
+  const back = db.prepare("SELECT received AS at, class FROM messages WHERE case_id = ? AND direction = 'in' AND class IN ('answered','refused','stalling') ORDER BY id DESC LIMIT 1");
+  return matter.map((c) => ({ ...inThePile(db, c), sent: sent.all(c.id) as { at: number; body: string }[], back: (back.get(c.id) ?? null) as { at: number; class: string } | null }));
 }
 
 export function caseView(db: Db, row: CaseRow) {
-  const letters = db.prepare('SELECT * FROM letters WHERE case_id = ? ORDER BY id DESC').all(row.id) as Record<string, any>[];
+  const letter = letterOf(db, row.id);
+  const shown = asShown(db, row);
+  const matter = sameMatter(db, row);
+  const history = historyOf(db, matter);
   const put = db.prepare('SELECT p.* FROM proposals p JOIN letters l ON l.id = p.letter_id WHERE l.case_id = ? AND EXISTS (SELECT 1 FROM checks c WHERE c.proposal_id = p.id) ORDER BY p.id DESC LIMIT 1').get(row.id) as Record<string, any> | undefined;
   const second = put && (db.prepare('SELECT doubt, paper_id, why FROM doubts WHERE proposal_id = ?').get(put.id) as { doubt: string; paper_id: number | null } | undefined);
-  const judged = row.answer !== null && put;
+  const judged = row.answer !== null && put && !toRead(db, row);
   const verdict = judged ? stepsSince(db, row.id, 0).filter((s) => s.event === 'verdict').at(-1)?.data : undefined;
   const reply = db.prepare('SELECT id, kind, body, attached_pages, send_to, how, drafted, posted_at FROM replies WHERE case_id = ? ORDER BY id DESC LIMIT 1').get(row.id) as Record<string, any> | undefined;
   const yes = reply && db.prepare('SELECT 1 FROM approvals WHERE reply_id = ?').get(reply.id);
@@ -131,15 +146,13 @@ export function caseView(db: Db, row: CaseRow) {
   const checks = judged ? (db.prepare('SELECT check_id, passed, detail FROM checks WHERE proposal_id = ? ORDER BY id').all(put.id) as { check_id: string; passed: number; detail: string }[]) : [];
   const from_company = db.prepare("SELECT id, received, class, quote, body FROM messages WHERE case_id = ? AND direction = 'in' ORDER BY id").all(row.id) as { class: string }[];
   const doubted = judged && second?.doubt === 'yes' && second.paper_id !== null && second.paper_id !== put.proof_paper_id ? paperRow(db, second.paper_id) : undefined;
-  // While an answer is awaited, a letter that came since is only kept. The one we wrote about stays on the table.
-  const shown = (['waiting', 'chase_ready', 'to_print', 'approved_not_sent'].includes(row.state) && letters.find((l) => l.id === put?.letter_id)) || letters[0];
   return {
-    letter: shown ? letterView(db, shown) : null,
-    words: verdict?.words ?? null,
+    letter: letter ? letterView(db, letter) : null,
+    words: shown((verdict?.words as string) ?? null),
     failed_check: verdict?.failed_check ?? null,
     // The answer's own words often say what to check. The agent's idea is only used when they do not.
-    what_to_check: judged && row.answer === 'cant_tell' && !/\bCheck\b/.test(String(verdict?.words)) ? put.what_to_check : null,
-    checks: checks.map((c) => ({ check: c.check_id, passed: c.passed === 1, words: c.detail })),
+    what_to_check: judged && row.answer === 'cant_tell' && !/\bCheck\b/.test(String(verdict?.words)) ? shown(put.what_to_check) : null,
+    checks: checks.map((c) => ({ check: c.check_id, passed: c.passed === 1, words: shown(c.detail) })),
     proof: judged ? proofView(db, put.proof_paper_id, put.pointer, put.quote) : null,
     proof2: judged ? proofView(db, put.proof2_paper_id, put.pointer2, put.quote2) : null,
     heard: judged ? heard(db, put.clues) : [],
@@ -147,9 +160,11 @@ export function caseView(db: Db, row: CaseRow) {
     reply: reply ? { ...reply, subject: subjectOf(row.account), attached_pages: JSON.parse(reply.attached_pages) } : null,
     late,
     inbox: gone.filter((g) => g.remote_id).map((g) => ({ id: g.message_id, reply_id: g.id, at: g.posted_at, subject: subjectOf(row.account), body: g.body, page: JSON.parse(g.attached_pages).length > 0 })),
-    said_no_before: from_company.some((m) => m.class === 'refused'),
+    said_no_before: history.some((l) => l.case_id <= row.id && l.back?.class === 'refused') || from_company.some((m) => m.class === 'refused'),
     first_ever: (db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id IN (?, ?) AND role IN ('paper','company_message')").get(row.archive_id, row.archive_id, row.visit_id) as { n: number }).n === 0,
-    history: letters.map((l) => ({ received: l.received, sender: l.sender, amount: l.amount })),
+    earlier: history.filter((l) => l.case_id < row.id),
+    // They have written again since. Whatever is shown of this letter, she is told that first.
+    newer: history[0].case_id > row.id ? history[0] : null,
     messages: from_company,
   };
 }

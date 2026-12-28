@@ -7,7 +7,7 @@ export type Reason = 'cancelled' | 'paid' | 'not_his' | 'company_cleared';
 export type CaseRow = {
   id: number; archive_id: string; visit_id: string; company: string | null; account: string | null;
   state: CaseState; answer: Answer | null; reason: Reason | null; opened: number; clock_shift_days: number;
-  closed: number | null; case_address: string | null; box_folder: string | null;
+  closed: number | null; case_address: string | null; box_folder: string | null; matter: number | null;
 };
 
 export type By = 'her' | 'code' | 'daily';
@@ -24,7 +24,7 @@ export const moves = {
   approve_again: { from: ['approved_not_sent'], to: 'approved_not_sent', by: ['her'] },
   mail_accepted: { from: ['approved_not_sent'], to: 'waiting', by: ['code', 'daily'] },
   posted_it: { from: ['to_print'], to: 'waiting', by: ['her'] },
-  chase_due: { from: ['waiting'], to: 'chase_ready', by: ['daily'] },
+  chase_due: { from: ['waiting'], to: 'chase_ready', by: ['daily', 'her'] },
   waited_enough: { from: ['waiting', 'chase_ready'], to: 'needs_you', by: ['daily'] },
   company_refused: { from: ['waiting', 'chase_ready'], to: 'needs_you', by: ['code', 'daily'] },
   company_answered: { from: ['waiting', 'chase_ready', 'needs_you'], to: 'closed', by: ['code', 'daily'] },
@@ -47,6 +47,11 @@ export function seeCase(db: Db, id: number, visitId: string): CaseRow | undefine
 
 export function listCases(db: Db, visitId: string): CaseRow[] {
   return db.prepare('SELECT * FROM cases WHERE visit_id = ? ORDER BY id DESC').all(visitId) as CaseRow[];
+}
+
+// Every letter about one matter, the newest first. Each is a case of its own, with its own answer, reply and yes.
+export function sameMatter(db: Db, row: CaseRow): CaseRow[] {
+  return db.prepare('SELECT * FROM cases WHERE visit_id = ? AND archive_id = ? AND ifnull(matter, id) = ? ORDER BY id DESC').all(row.visit_id, row.archive_id, row.matter ?? row.id) as CaseRow[];
 }
 
 export function openCase(db: Db, archiveId: string, visitId: string): number {

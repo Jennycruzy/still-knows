@@ -17,6 +17,7 @@ export const config = {
   search_hits_max: 10,
   question_max_chars: 400,
   question_papers_shown: 5,
+  question_fits: 0.6, // how much of what she asks about a paper must speak of, measured with questions that have an answer and questions that have none
   question_says_chars: 220,
   questions_by_meaning_per_day: 1000,
   search_words_max: 100, // a whole letter: its first lines are only addresses

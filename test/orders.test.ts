@@ -361,14 +361,15 @@ test('a mail from an address we never wrote to is not taken for the company sayi
   mail.write(s.address, 'Pinefield Health Club\nWe have received your payment of $89.00 on account PF-20417 for January to March 2010. Thank you.', { from: 'Billing <billing@elsewhere.example>' });
   await startMailroom({ db, dataDir, mailer: mail.mailer, ask: companyModel }).poll();
   const { paper_id } = db.prepare("SELECT paper_id FROM messages WHERE case_id = ? AND direction = 'in'").get(s.case_id) as { paper_id: number };
-  // Nobody answers, so it comes back to her. Then they write again and the case is looked into again.
+  // Nobody answers, so it comes back to her. Then they write again, and that letter is looked into.
   moveCase(db, s.case_id, s.visit, 'waited_enough', 'daily');
   const again = await plant(s.visit, 'pinefield again.jpg', letterText('pinefield').replace('2 December 2026', '16 December 2026'), 'ocr', 'demand');
-  assert.equal(openLetter(db, again, s.visit).case_id, s.case_id);
+  const { case_id } = openLetter(db, again, s.visit);
+  const now = () => getCase(db, case_id, s.visit)!;
   const model = turned(s.visit, 'pinefield', { reason: 'paid', proof: paper_id });
-  await runLetter({ db, ask: model.ask, case_id: s.case_id, visit_id: s.visit, unchanged: (p) => unchanged(dataDir, p), limits: LIMITS, now: Date.now() });
+  await runLetter({ db, ask: model.ask, case_id, visit_id: s.visit, unchanged: (p) => unchanged(dataDir, p), limits: LIMITS, now: Date.now() });
   const told = model.given.some((g) => g.job === 'doubt' && /, a message from the company\n[^\n]*\n(?:File name:[^\n]*\n)?From: billing@elsewhere\.example/.test(g.text));
-  assert.deepEqual([told, s.now().answer === 'not_owed'], [false, false], 'the second reader is not told a stranger is the company, and the bill is not stamped');
+  assert.deepEqual([told, now().answer === 'not_owed'], [false, false], 'the second reader is not told a stranger is the company, and the bill is not stamped');
 });
 
 test('a mail from an address we never wrote to is not the company saying nothing is owed, whatever both models answer', async () => {
@@ -381,11 +382,12 @@ test('a mail from an address we never wrote to is not the company saying nothing
   // Nobody answers, so it comes back to her. Then they write again, and the model puts the stranger's mail forward.
   moveCase(db, s.case_id, s.visit, 'waited_enough', 'daily');
   const again = await plant(s.visit, 'pinefield once more.jpg', letterText('pinefield').replace('2 December 2026', '17 December 2026'), 'ocr', 'demand');
-  assert.equal(openLetter(db, again, s.visit).case_id, s.case_id);
+  const { case_id } = openLetter(db, again, s.visit);
+  const now = () => getCase(db, case_id, s.visit)!;
   const model = turned(s.visit, 'pinefield', { reason: 'company_cleared', proof: paper_id });
-  const out = await runLetter({ db, ask: model.ask, case_id: s.case_id, visit_id: s.visit, unchanged: (p) => unchanged(dataDir, p), limits: LIMITS, now: Date.now() });
+  const out = await runLetter({ db, ask: model.ask, case_id, visit_id: s.visit, unchanged: (p) => unchanged(dataDir, p), limits: LIMITS, now: Date.now() });
   assert.ok(model.saw().length === 0 && model.given.some((g) => g.job === 'doubt'), 'both models were asked, and the second one agreed');
-  assert.deepEqual([s.now().answer, out.decision?.failed_check ?? null], ['cant_tell', 'right_source']);
+  assert.deepEqual([now().answer, out.decision?.failed_check ?? null], ['cant_tell', 'right_source']);
 });
 
 test("the same orders in a visitor's own letter and own paper stay in the visit, and her yes hands nothing to the mail", async (t) => {

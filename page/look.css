@@ -209,6 +209,8 @@ textarea.typed { width: 100%; padding: .7rem; border: 2px solid var(--soft); bac
 .slip, .play, .history { background: var(--paper); color: var(--ink); padding: .9rem 1.1rem 1.1rem; margin-bottom: 1.2rem; box-shadow: 0 1px 1px #0004, 0 7px 16px #0004; }
 .slip { font: 700 1.1rem/1.4 var(--slab); }
 .slip .plain { margin-top: .7rem; }
+.next p + p { margin-top: .6rem; font: 400 1.05rem/1.5 Atkinson, sans-serif; }
+.next .acts { margin-top: .9rem; }
 .play { background: #f6e3ab; transform: rotate(.5deg); margin-bottom: 1.4rem; }
 .play h2, .history h2 { font: 700 1.3rem/1.2 var(--slab); margin-bottom: .4rem; }
 .play .acts { margin-top: .8rem; gap: .8rem; }
@@ -216,7 +218,12 @@ textarea.typed { width: 100%; padding: .7rem; border: 2px solid var(--soft); bac
 .play [role=status]:not(:empty) { font-weight: 700; margin-top: .8rem; }
 .play .late span { font-size: .92rem; }
 .history { margin: 1.2rem 0; }
-.history li { padding: .3rem 0; }
+.history li { padding: .7rem 0; }
+.history li + li { border-top: 1px solid #0003; }
+.history p { margin: 0 0 .3rem; }
+.history summary { cursor: pointer; padding: .5rem 0; text-decoration: underline; }
+.since .plainly { font: inherit; font-weight: 400; margin-top: .4rem; }
+.stack .before { margin-top: .9rem; padding-top: .7rem; border-top: 1px dashed #0005; font-size: .95rem; }
 
 /* The pile of letters, newest on top */
 [data-screen=pile] h1, [data-screen=pile] h2 { font: 700 clamp(2rem, 8vw, 3rem)/1.1 var(--slab); color: var(--paper); }
@@ -251,6 +258,8 @@ textarea.typed { width: 100%; padding: .7rem; border: 2px solid var(--soft); bac
 [data-screen=ask] .tell, [data-screen=own] .tell, [data-screen=papers] .tell, [data-screen=ask] main > .acts .link, [data-screen=own] main > .acts .link, [data-screen=papers] main > .acts .link, [data-screen=log] main > .acts .link { color: var(--paper); }
 [data-screen=ask] .tell, [data-screen=own] .tell, [data-screen=papers] .tell { scroll-margin-top: 1rem; font-size: 1.15rem; }
 .answers { display: grid; gap: 1.3rem; margin-bottom: 1.4rem; align-items: start; }
+.answers .plainly { font: 700 1.1rem/1.4 var(--type); margin-top: .7rem; }
+.answers > * + * { width: 78%; font-size: .9rem; }
 
 /* Her own letter and his papers */
 .question p:not(.small) + p { margin-top: .5rem; }
@@ -314,7 +323,9 @@ textarea.typed { width: 100%; padding: .7rem; border: 2px solid var(--soft); bac
   .wide { display: revert; }
   .plain.wide { display: inline-flex; }
   .holding { padding-inline: 2.2rem; }
-  .answers { grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 2rem; }
+  .answers { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 2rem; }
+  .answers > :first-child { grid-column: 1 / -1; max-width: 46rem; }
+  .answers > * + * { width: auto; }
   .stack { max-width: none; display: flex; flex-wrap: wrap; gap: 1.4rem 0; }
   .stack li { width: 21rem; min-height: 14rem; margin: 0 -.3rem 0 0; display: flex; flex-direction: column; transform: rotate(-1.6deg); }
   .stack li:nth-child(even) { transform: rotate(1.4deg) translateY(.7rem); }

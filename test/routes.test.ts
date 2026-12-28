@@ -265,7 +265,7 @@ test('a question finds his own words and nobody else\'s, and is never answered w
   const ask = (words: unknown, more = {}) => a.ask('POST', '/api/questions', {}, { words, ...more });
   const { body } = await ask('Did he end the rowing club?');
   assert.deepEqual(body.papers.map((p: any) => [p.paper_id, p.says, p.voice, p.marks.length]), [[letter, 'Please end my rowing club membership.', false, 1]]);
-  assert.deepEqual(Object.keys(body), ['papers']);
+  assert.deepEqual(Object.keys(body), ['papers', 'only_bill']);
   for (const year of [2008, 2012, 2010]) {
     const text = `The roof cover costs $${year - 1600}.50, 1 May ${year} to 30 April ${year + 1}.`;
     const id = shelve(db, { name: `roof ${year}.txt`, text, date: `${year}-04-20` });
@@ -317,8 +317,8 @@ test('two letters can be put together by the one they came to, and only then', a
   assert.equal((await join(a, { case_id: theirs.case_id })).code, 404);
   assert.equal((await join(a, { case_id: 'one' })).code, 400);
   assert.equal((await join(a, { case_id: two.case_id })).code, 409);
-  assert.equal((await join(a, { case_id: one.case_id })).body.case_id, one.case_id);
-  assert.equal((await a.ask('GET', `/api/cases/${two.case_id}`)).code, 404);
-  const [kept, ...more] = (await a.ask('GET', '/api/cases')).body.cases;
-  assert.deepEqual([kept.id, kept.letters, kept.to_read, more.length], [one.case_id, 2, true, 0]);
+  assert.equal((await join(a, { case_id: one.case_id })).body.case_id, two.case_id);
+  assert.deepEqual((await a.ask('GET', `/api/cases/${two.case_id}`)).body.earlier.map((l: { case_id: number }) => l.case_id), [one.case_id]);
+  const pile = (await a.ask('GET', '/api/cases')).body.cases as { id: number; matter: number }[];
+  assert.deepEqual(pile.map((c) => [c.id, c.matter]), [[two.case_id, one.case_id], [one.case_id, one.case_id]]);
 });

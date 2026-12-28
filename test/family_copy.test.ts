@@ -87,7 +87,7 @@ async function throughToTheReply(url: string) {
   await page.goto(url);
   await page.waitForSelector('text=What came in the post?');
   await look();
-  await page.click('text=Bring in his papers');
+  await page.click('text=Bring in old papers');
   await choose('Add some files', his);
   await page.waitForSelector('text=Two papers here.');
   await page.waitForSelector('text=broken card.doc');

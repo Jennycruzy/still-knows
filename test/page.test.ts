@@ -227,7 +227,7 @@ test("five-states: empty, working, failed, can't tell and asleep", { skip }, asy
   assert.match(await magnet(), /Recorded run, not live/);
   await tired.page.goto(`${tired.page.url().split('#')[0]}#own`);
   await tired.page.waitForSelector("text=I can't read a new letter until tomorrow");
-  assert.match(await magnet(), /are live\.$/);
+  assert.match(await magnet(), /live\.$/);
   await tired.page.click('text=Still Knows');
   await tired.page.click('text=or try another letter');
   await tired.page.click('.letter-pick:has-text("Tarnbeck")');
@@ -354,7 +354,47 @@ test('what the company writes lands in the inbox, and only a clear answer settle
   await done();
 });
 
-test('the pile holds every letter, and a second one from the same company goes with the first', { skip }, async () => {
+test('they replied and did not answer: she can write again at once, or see what to check', { skip }, async () => {
+  const { page, errors, done } = await visit();
+  await sendIt(page);
+  assert.equal(await page.locator('.next').count(), 0);
+  for (const round of [1, 2]) {
+    await page.click("text=We're looking into it");
+    await page.waitForSelector('.next');
+    assert.match(await page.innerText('.next'), /They replied, but did not answer\.\s+You can write again now\..*Either way I ask you first\..*the number from an older bill/s);
+    await look(page, `next-step-${round}`);
+    await page.click('text=Write to them again now');
+    await page.waitForSelector('.reply');
+    assert.match(await page.innerText('.right'), /They replied, but did not answer\. So I've written another letter\./);
+    await page.click('text=Yes, send it');
+    await page.waitForSelector('.play');
+    assert.equal(await page.locator('.next').count(), 0, 'the letter that just went has no answer');
+  }
+  await page.click("text=We're looking into it");
+  await page.waitForSelector('.next');
+  assert.match(await page.innerText('.next'), /I have written three times about this one\. The next step is yours\..*say in writing if anything is owed/s);
+  assert.equal(await page.locator('.next button').count(), 0);
+  assert.deepEqual(errors, []);
+  await done();
+});
+
+test('asked about paying, it puts the newest bill first and says a bill is no proof', { skip }, async () => {
+  const { page, errors, done } = await visit(`${awake}#ask`);
+  await page.fill('textarea', 'When did he last pay the house insurance, and how much?');
+  await page.click('text=Look in his papers');
+  await page.waitForSelector('.answers .sheet');
+  assert.match(await page.innerText('.answers'), /^house insurance 2026\.jpg.*\$612\.00.*This is a bill\. A bill is not proof that he paid\./s);
+  await look(page, 'ask-insurance');
+  await page.fill('textarea', 'What is his blood type?');
+  await page.click('text=Look in his papers');
+  await page.waitForSelector('text=I found nothing about that in his papers.');
+  assert.equal(await page.locator('.answers .sheet').count(), 0);
+  assert.equal((await page.request.get(new URL(await page.getAttribute('link[rel=icon]', 'href'), awake).href)).status(), 200);
+  assert.deepEqual(errors, []);
+  await done();
+});
+
+test('the pile holds every letter, and a second one from the same company is kept with the first and never wears its stamp', { skip }, async () => {
   const { page, errors, done } = await visit();
   await page.goto(`${awake}#pile`);
   await page.waitForSelector('[data-screen=pile] h1');
@@ -364,19 +404,44 @@ test('the pile holds every letter, and a second one from the same company goes w
   const id = Number(page.url().match(/letter\/(\d+)/)![1]);
   const { db } = house!;
   const { visit_id } = db.prepare('SELECT visit_id FROM cases WHERE id = ?').get(id) as { visit_id: string };
-  const text = letterText('pinefield');
+  const text = letterText('pinefield').replace('2 December', '20 December').replace('January to March 2010', 'January to March 2009');
   const paper = Number(db.prepare("INSERT INTO papers(archive_id, visit_id, sha256, name, bytes, state, role, pages, added) VALUES ('family', ?, 'their second letter', 'again.jpg', 1, 'done', 'demand', 1, 0)").run(visit_id).lastInsertRowid);
   db.prepare('INSERT INTO chunks(paper_id, page, char_start, char_end, text) VALUES (?, 1, 0, ?, ?)').run(paper, text.length, text);
-  assert.equal(openLetter(db, paper, visit_id).case_id, id);
+  const late = openLetter(db, paper, visit_id).case_id;
+  assert.notEqual(late, id);
   await page.goto(`${awake}#pile`);
   await page.waitForSelector('.stack li');
-  assert.equal(await page.locator('.stack').first().locator('li').count(), 1);
-  assert.match(await page.innerText('.stack'), /Brindlemoth.*They have written 2 times\./s);
-  await page.click('.stack >> text=Open');
+  assert.equal(await page.locator('.stack').first().locator('> li').count(), 1);
+  assert.equal(await page.locator('.stack').first().locator('.small-stamp').count(), 0, 'the new one has no answer, so no stamp lies on top');
+  assert.match(await page.innerText('.stack'), /Not looked into yet\..*They have written 2 times\..*Brindlemoth.*Answer: not owed\./s);
+  await look(page, 'pile-again');
+
+  // The earlier letter says first that they have written again, on every screen of it, and on paper too.
+  await page.goto(`${awake}#letter/${id}/reply`);
   await page.waitForSelector('.play');
+  assert.match(await page.innerText('.since'), /They have written again since\. This page is about the earlier letter/);
   await page.click('text=Back to the letter');
+  await page.waitForSelector('[data-screen=side] .stamp');
+  await look(page, 'earlier-letter');
+  for (const media of ['screen', 'print']) {
+    await page.emulateMedia({ media });
+    const [note, stamp] = [await page.locator('.since').boundingBox(), await page.locator('.stamp').boundingBox()];
+    assert.ok(note!.y + note!.height <= stamp!.y, `${media}: the note comes before the stamp`);
+  }
+  await page.emulateMedia({ media: 'screen' });
+
+  // The new letter has nothing of the earlier answer at the top, whether it is being looked into, stuck, or out of money.
+  await page.route(`**/api/cases/${late}/events`, (r: any) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"resting"}' }));
+  await page.click('text=See the new letter');
   await page.waitForSelector('.history');
-  assert.equal(await page.locator('.history li').count(), 2);
+  await look(page, 'new-letter');
+  for (const media of ['screen', 'print']) {
+    await page.emulateMedia({ media });
+    assert.equal(await page.locator('.stamp').count(), 0);
+    assert.match(await page.innerText('main'), /This new letter has no answer yet\. What I said about the earlier one does not count for it\..*What they wrote before.*Answer: not owed\..*What we sent on/s);
+  }
+  await page.emulateMedia({ media: 'screen' });
+  assert.equal(await page.locator('.history li').count(), 1);
   assert.deepEqual(errors, []);
   await done();
 });

@@ -5,10 +5,11 @@ import { giveToken, goodToken, sayYes } from '../approve/approve.ts';
 import { config } from '../config.ts';
 import { getCase, listCases, moveCase, seeCase, WrongState, type CaseRow } from './cases.ts';
 import { FAMILY, logLine, type Db } from './db.ts';
+import { nextStep, writeNow } from './chase.ts';
 import { runDay, type Day } from './daily.ts';
 import type { Digs } from './digs.ts';
 import { recordedAt } from './events.ts';
-import { daySaid } from './facts.ts';
+import { daySaid, inWords } from './facts.ts';
 import { attachedPicture, handSample, keepCovered, keepFile, pictureOf, SAMPLES, shaOf, soundOf, type NewFile, type SampleId } from './intake.ts';
 import { canLookAgain, joinCases, lookAgain, mightBelong, openLetter, toRead } from './repeats.ts';
 import { PLAYS, type Company, type PlayId } from './play_company.ts';
@@ -62,16 +63,16 @@ function json(res: ServerResponse, code: number, body: unknown) {
 const caseCard = ({ id, company, state, answer, reason, opened, closed }: CaseRow) => ({ id, company, state, answer, reason, opened, closed });
 
 function pile({ home, visit, res }: Call) {
-  const card = (row: CaseRow) => ({ ...caseCard(row), ...inThePile(home.db, row), to_read: toRead(home.db, row) });
+  const card = (row: CaseRow) => ({ ...caseCard(row), ...inThePile(home.db, row) });
   json(res, 200, { cases: listCases(home.db, visit.id).map(card), lasting: visit.id === FAMILY ? [] : listCases(home.db, FAMILY).map(card) });
 }
 
 const wait = (seconds: number) => new Promise<void>((ok) => void setTimeout(ok, seconds * 1000).unref());
 
 // What a visitor may do in the company's place, and whether the daily job can be tried early.
-function playing({ company, day, post }: Home, row: CaseRow, visit: Visit) {
+function playing({ db, company, day, post }: Home, row: CaseRow, visit: Visit) {
   const mine = row.visit_id === visit.id;
-  return { plays: (mine && company?.plays(row)) || [], later: mine && visit.id !== FAMILY && !!day && !!post.inbox && row.state === 'waiting' };
+  return { plays: (mine && company?.plays(row)) || [], later: mine && visit.id !== FAMILY && !!day && !!post.inbox && row.state === 'waiting', next: mine && day ? nextStep(db, row) : null };
 }
 
 async function oneCase({ home, visit, res, id }: Call) {
@@ -81,7 +82,8 @@ async function oneCase({ home, visit, res, id }: Call) {
   const row = seeCase(home.db, id, visit.id);
   if (!row) throw new Refused(404);
   const view = caseView(home.db, row);
-  json(res, 200, { ...caseCard(row), mine: row.visit_id === visit.id, kept: row.archive_id !== FAMILY, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read: toRead(home.db, row), might_belong: mightBelong(home.db, row), look_again: canLookAgain(home.db, row), ...(row.visit_id === visit.id && keepsakeFor(home.db, row)), recorded: recordedAt(home.db, row.id), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
+  const to_read = toRead(home.db, row);
+  json(res, 200, { ...caseCard(row), answer: to_read ? null : row.answer, mine: row.visit_id === visit.id, kept: row.archive_id !== FAMILY, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read, might_belong: mightBelong(home.db, row), look_again: canLookAgain(home.db, row), ...(row.visit_id === visit.id && keepsakeFor(home.db, row)), recorded: recordedAt(home.db, row.id), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
 }
 
 // Marks that turn letters round are taken out, or a name could read as another kind of file.
@@ -227,7 +229,6 @@ function dealtWith(call: Call) {
   json(call.res, 200, { state: moveCase(call.home.db, call.id, call.visit.id, 'dealt_with', 'her') });
 }
 
-// Two letters about one matter. She says so, and the later one goes on the earlier case.
 function lookOnceMore(call: Call) {
   ownCase(call);
   if (!call.home.digs.canStart(null)) throw new Refused(503, 'resting');
@@ -235,6 +236,7 @@ function lookOnceMore(call: Call) {
   json(call.res, 200, { case_id: call.id });
 }
 
+// Two letters about one matter. She says so, and from then on they are kept together.
 async function putTogether(call: Call) {
   const { home, visit, req, res, id } = call;
   ownCase(call);
@@ -264,6 +266,15 @@ async function twoWeeksLater(call: Call) {
   if (!home.day || !home.post.inbox || visit.id === FAMILY) throw new Refused(409);
   const { job, early } = await runDay(home.day, { case_id: id, visit_id: visit.id });
   json(res, 200, { job, early, state: ownCase(call).state });
+}
+
+// They replied and did not answer, and she would sooner write again than wait. It is written now, and still needs her yes.
+async function writeAgain(call: Call) {
+  const { home, res } = call;
+  const row = ownCase(call);
+  if (!home.day) throw new Refused(409);
+  await writeNow(home.db, home.day.ask, row);
+  json(res, 200, { state: ownCase(call).state });
 }
 
 function ownReply({ home, visit, id }: Call): ReplyRow {
@@ -369,6 +380,14 @@ function paperSound({ home, visit, req, res, id }: Call) {
 
 const ALOUD = { not_owed: 'Not owed.', owed: 'Owed.', cant_tell: "I can't tell." };
 
+// An answer to an earlier letter says first that they have written again.
+function answerAloud(db: Db, row: CaseRow): string | null {
+  if (!row.answer || toRead(db, row)) return null;
+  const { words, newer, letter } = caseView(db, row);
+  const first = newer ? `They have written again since. This is the answer to the earlier letter, which came on ${inWords(new Date(letter!.received).toISOString().slice(0, 10))}. ` : '';
+  return `${first}${ALOUD[row.answer]} ${words ?? ''}`.trim();
+}
+
 // Only an answer or a reply can be read out, found by its number. Words sent by the browser never are.
 async function readOut({ home, visit, req, res }: Call) {
   const body = await bodyOf(req);
@@ -376,7 +395,7 @@ async function readOut({ home, visit, req, res }: Call) {
   if (more.length || !['case_id', 'reply_id'].includes(what) || !Number.isSafeInteger(id)) throw new Refused(400);
   const reply = what === 'reply_id' ? replyOf(home.db, id as number, visit.id) ?? replyOf(home.db, id as number, FAMILY) : undefined;
   const row = what === 'case_id' ? seeCase(home.db, id as number, visit.id) : undefined;
-  const words = reply?.body ?? (row?.answer && `${ALOUD[row.answer as keyof typeof ALOUD]} ${caseView(home.db, row).words ?? ''}`.trim());
+  const words = reply?.body ?? (row && answerAloud(home.db, row));
   if (!words) throw new Refused(404);
   if (!home.speech) throw new Refused(503);
   const sound = await home.speech.say(visit.id, words).catch((e) => { throw e instanceof SaidEnough ? new Refused(503, 'resting') : e; });
@@ -396,7 +415,7 @@ async function hearQuestion({ home, req, res }: Call) {
 async function askHisPapers({ home, visit, req, res }: Call) {
   const { words, ...more } = await bodyOf(req);
   if (typeof words !== 'string' || !words.trim() || words.length > config.question_max_chars || Object.keys(more).length) throw new Refused(400);
-  json(res, 200, { papers: await askPapers(home.db, { archive_id: FAMILY, visit_id: visit.id }, home.meaning ?? null, words) });
+  json(res, 200, await askPapers(home.db, { archive_id: FAMILY, visit_id: visit.id }, home.meaning ?? null, words));
 }
 
 function papers({ home, visit, res }: Call) {
@@ -454,6 +473,7 @@ const ROUTES: [method: string, path: RegExp, run: (call: Call) => void | Promise
   ['POST', /^\/api\/cases\/(\d{1,12})\/again$/, lookOnceMore],
   ['POST', /^\/api\/cases\/(\d{1,12})\/company$/, playCompany],
   ['POST', /^\/api\/cases\/(\d{1,12})\/later$/, twoWeeksLater],
+  ['POST', /^\/api\/cases\/(\d{1,12})\/write$/, writeAgain],
   ['PUT', /^\/api\/replies\/(\d{1,12})$/, changeWords],
   ['POST', /^\/api\/replies\/(\d{1,12})\/approve$/, saidYes],
   ['POST', /^\/api\/replies\/(\d{1,12})\/posted$/, postedIt],

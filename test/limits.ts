@@ -381,13 +381,19 @@ const ROWS: Record<keyof Limits, Row> = {
   } },
   question_papers_shown: { guards: 'count', async holds() {
     const scope = await heronsToAsk(8);
-    const shown = async () => (await askPapers(db, scope, null as never, 'when did the heron come back?')).length;
+    const shown = async () => (await askPapers(db, scope, null as never, 'when did the heron come back?')).papers.length;
     assert.equal(await shown(), untouched.question_papers_shown);
     assert.equal(await withLimits({ question_papers_shown: 2 }, shown), 2);
   } },
+  question_fits: { guards: 'count', async holds() {
+    const { own, scope } = herons(3);
+    const shown = async () => (await askPapers(own, scope, null as never, 'did the heron bring a zeppelin?')).papers.length;
+    assert.equal(await shown(), 0, 'half of what she asks about is in none of his papers');
+    assert.ok(await withLimits({ question_fits: 0.01 }, shown) > 0);
+  } },
   question_says_chars: { guards: 'size', async holds() {
     const scope = await heronsToAsk(1, () => Array.from({ length: 40 }, (_, i) => `and then the heron took fish number ${i} from the pond`).join('\n'));
-    const says = async () => (await askPapers(db, scope, null as never, 'heron fish'))[0].says.length;
+    const says = async () => (await askPapers(db, scope, null as never, 'heron fish')).papers[0].says.length;
     const usual = await says();
     assert.ok(usual > 100 && usual <= untouched.question_says_chars, `${usual}`);
     assert.ok((await withLimits({ question_says_chars: 60 }, says)) <= 60);

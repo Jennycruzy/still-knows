@@ -1,6 +1,6 @@
 import { config } from '../config.ts';
 import type { Ask } from '../connectors/model.ts';
-import { getCase, moveCase, type CaseRow } from './cases.ts';
+import { getCase, moveCase, WrongState, type CaseRow } from './cases.ts';
 import { inOneGo, logLine, type Db } from './db.ts';
 import { shortAccount } from './events.ts';
 import { holds, inWords } from './facts.ts';
@@ -18,7 +18,7 @@ const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
 
 // `days` is set only where the wait is made short for a live test.
 export async function chaseIfDue(db: Db, ask: Ask, row: CaseRow, now: number, days?: number): Promise<'not_due' | 'chase_ready' | 'needs_you'> {
-  const gone = db.prepare('SELECT * FROM replies WHERE case_id = ? AND posted_at IS NOT NULL ORDER BY id').all(row.id) as Gone[];
+  const gone = wentOut(db, row.id);
   const last = gone.at(-1);
   if (row.state !== 'waiting' || !last) return 'not_due';
   const chases = gone.filter((g) => g.kind === 'chase').length;
@@ -33,17 +33,37 @@ export async function chaseIfDue(db: Db, ask: Ask, row: CaseRow, now: number, da
     return 'needs_you';
   }
 
-  // Mail times come in whole seconds, so what came after our letter is told by the order it was written down. A posted letter has only its time.
-  const reply = db.prepare(`SELECT m.received FROM messages m LEFT JOIN messages o ON o.reply_id = ? AND o.direction = 'out'
-    WHERE m.case_id = ? AND m.direction = 'in' AND m.class = 'stalling' AND CASE WHEN o.id IS NULL THEN m.received >= ? ELSE m.id > o.id END ORDER BY m.id DESC LIMIT 1`).get(last.id, row.id, last.posted_at) as { received: number } | undefined;
+  return writeAgain(db, ask, row, gone, 'daily', short);
+}
+
+// Mail times come in whole seconds, so what came after our letter is told by the order it was written down. A posted letter has only its time.
+const dodged = (db: Db, case_id: number, last: Gone) => db.prepare(`SELECT m.received FROM messages m LEFT JOIN messages o ON o.reply_id = ? AND o.direction = 'out'
+  WHERE m.case_id = ? AND m.direction = 'in' AND m.class = 'stalling' AND CASE WHEN o.id IS NULL THEN m.received >= ? ELSE m.id > o.id END ORDER BY m.id DESC LIMIT 1`).get(last.id, case_id, last.posted_at) as { received: number } | undefined;
+const wentOut = (db: Db, case_id: number) => db.prepare('SELECT * FROM replies WHERE case_id = ? AND posted_at IS NOT NULL ORDER BY id').all(case_id) as Gone[];
+
+// They replied to our last letter and did not answer it. She need not wait for the day: she may have the next letter now, while there is one left to write.
+export function nextStep(db: Db, row: CaseRow): 'write' | 'check' | null {
+  const gone = wentOut(db, row.id);
+  if (row.state !== 'waiting' || !gone.length || !dodged(db, row.id, gone.at(-1)!)) return null;
+  return gone.filter((g) => g.kind === 'chase').length < config.chases_max ? 'write' : 'check';
+}
+
+export async function writeNow(db: Db, ask: Ask, row: CaseRow) {
+  if (nextStep(db, row) !== 'write') throw new WrongState('there is no letter to write now');
+  return writeAgain(db, ask, row, wentOut(db, row.id), 'her', '');
+}
+
+async function writeAgain(db: Db, ask: Ask, row: CaseRow, gone: Gone[], by: 'daily' | 'her', short: string): Promise<'not_due' | 'chase_ready'> {
+  const last = gone.at(-1)!;
+  const reply = dodged(db, row.id, last);
   const known = settled(db, row.id);
   const before: Before = { sent: [...new Set(gone.map((g) => dayOf(g.posted_at)))], replied: reply ? dayOf(reply.received) : null, again: known?.again ?? null, attached: last.attached_pages !== '[]' };
   const body = row.answer === 'not_owed' && row.reason === 'cancelled' && known?.proof ? cancelledChase(known.facts, known.proof, before) : await written(ask, row, gone[0], before, known?.facts.who ?? whoFor(row.archive_id, null), known?.text ?? '');
   return inOneGo(db, () => {
     if (getCase(db, row.id, row.visit_id)?.state !== 'waiting') return 'not_due';
     saveDraft(db, { case_id: row.id, kind: 'chase', body, pages: JSON.parse(last.attached_pages), send_to: last.send_to });
-    moveCase(db, row.id, row.visit_id, 'chase_due', 'daily');
-    logLine(db, { case_id: row.id, kind: 'chase', text: `wrote again and is waiting for a yes, account ${account}${short}`, public: true });
+    moveCase(db, row.id, row.visit_id, 'chase_due', by);
+    logLine(db, { case_id: row.id, kind: 'chase', text: `wrote again and is waiting for a yes, account ${shortAccount(row.account)}${short}`, public: true });
     return 'chase_ready';
   });
 }

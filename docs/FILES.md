@@ -18,6 +18,17 @@ Another writer wrote 60 letters with their old papers, and the right answer for 
 
 The two answers were corrected before the runs. They leaned on a damaged file, and here a damaged file never counts as proof.
 
+## Questions put to his papers
+
+"Ask his papers" was tried with 96 questions on the sample family's papers, by the words alone: 48 that a paper answers and 48 that none does. The first 48 were used while mending it. The other 48 were written before they were tried.
+
+| | Before the mend | After, first 48 | After, other 48 at first try | After, all 96 |
+|---|---|---|---|---|
+| The right paper on top | 10 of 24 | 24 of 24 | 21 of 24 | 45 of 48 |
+| Nothing shown when nothing fits | 14 of 24 | 22 of 24 | 20 of 24 | 42 of 48 |
+
+A few everyday words were added after that first try, so the last column is no longer a blind count. A paper is shown when it speaks of at least six tenths of what was asked, with rare words weighing more. [The questions, as a test](../test/questions.test.ts).
+
 ## Files of every kind
 
 43 real files, one of each kind, handed to the closed `reader`. **39 opened** and gave back words we knew were in them (or, for sound, more than a second of sound). 2 gave some words, which may help the search and can never prove anything. 2 had a password and stayed shut. [Results](../measure/formats-result.json), [script](../measure/formats.ts).

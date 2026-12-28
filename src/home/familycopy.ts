@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { extname } from 'node:path';
 import { config } from '../config.ts';
 import { boxAt, BoxRefused, Changed, type Box, type Item } from '../connectors/box.ts';
-import { WrongState, type CaseRow } from './cases.ts';
+import { sameMatter, WrongState, type CaseRow } from './cases.ts';
 import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
 import { shortAccount } from './events.ts';
 import { asMoney, inWords, moneyIn } from './facts.ts';
@@ -109,6 +109,8 @@ export function startFamilyCopy({ db, dataDir, box }: FamilyCopyOptions) {
       const says = m.class === 'stalling' ? 'They wrote back, but did not answer.' : `They wrote back${m.class === 'refused' ? ' that it is still due' : ''}: "${oneLine(m.quote)}"`;
       lines.push({ at: m.received, says });
     }
+    // This answer is about this letter only. A letter that came since has a folder of its own.
+    for (const later of sameMatter(db, row).filter((c) => c.id > row.id)) lines.push({ at: later.opened, says: 'They wrote again. What is said here is about the earlier letter. The new one is looked into by itself and gets a folder of its own.' });
     if (row.state === 'closed' && row.closed) lines.push({ at: row.closed, says: `This case is closed. ${came.some((m) => m.class === 'answered') ? 'They wrote that nothing is owed.' : 'You said it is dealt with.'}` });
     return lines.sort((a, b) => a.at - b.at).map((l) => `${day(l.at)}: ${oneLine(l.says)}`);
   }

@@ -9,7 +9,7 @@ const readme = readFileSync(join(root, 'README.md'), 'utf8');
 const heads = [...readme.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
 
 test('readme-order: what it does comes first, how it is built comes after', () => {
-  const order = ['Judges start here', 'What it does', 'Why this needs Sprites', 'What happens to a letter', 'Real cases', 'Why code decides', 'Measured, not guessed', 'The five connectors', 'Safe by design', 'Run it', 'Limits'];
+  const order = ['Judges start here', 'What it does', 'Why this needs Sprites', 'What happens to a letter', 'Cases you can try', 'Why code decides', 'Measured, not guessed', 'The five connectors', 'Safe by design', 'Run it', 'Limits'];
   assert.deepEqual(heads, order);
   const first = readme.split('## Why this needs Sprites')[0];
   assert.doesNotMatch(first, /secur|filing|connector|gateway|sandbox|vault|no keys/i);

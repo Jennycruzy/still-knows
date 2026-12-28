@@ -6,10 +6,10 @@ import { test } from 'node:test';
 import { giveToken, sayYes } from '../src/approve/approve.ts';
 import { config } from '../src/config.ts';
 import type { Ask } from '../src/connectors/model.ts';
-import { getCase, moveCase } from '../src/home/cases.ts';
-import { chaseIfDue } from '../src/home/chase.ts';
+import { getCase, moveCase, WrongState } from '../src/home/cases.ts';
+import { chaseIfDue, nextStep, writeNow } from '../src/home/chase.ts';
 import { runDay, type Day } from '../src/home/daily.ts';
-import { FAMILY, logLine, type Db } from '../src/home/db.ts';
+import { FAMILY, type Db } from '../src/home/db.ts';
 import { startDigs } from '../src/home/digs.ts';
 import { inWords } from '../src/home/facts.ts';
 import { handSample } from '../src/home/intake.ts';
@@ -178,27 +178,28 @@ function another(db: Db, visit: string, text: string) {
   return paper;
 }
 
-test('second-letter-same-case: when they write again it goes on the old case, open or closed', async () => {
+test('second-letter-same-case: when they write again it is kept with the earlier letter and looked into by itself', async () => {
   const w = await walk();
   const text = letterText('pinefield').replace(/Brindlemoth Accounts/g, 'Wexcombe Recovery');
   const count = () => (db.prepare('SELECT count(*) AS n FROM cases WHERE visit_id = ?').get(w.visit) as { n: number }).n;
 
-  // While we wait, it is kept and the next letter of ours speaks of it. Nothing is started over.
-  const before = w.view();
-  assert.equal(openLetter(db, another(db, w.visit, text), w.visit).case_id, w.case_id);
-  assert.deepEqual([count(), w.now().state, toRead(db, w.now()), w.view().history.length], [1, 'waiting', false, 2]);
-  assert.equal(w.view().letter!.paper_id, before.letter!.paper_id);
+  // While we wait, the new one is a case of its own. The next letter of ours about the earlier one speaks of it.
+  const second = openLetter(db, another(db, w.visit, text), w.visit).case_id;
+  assert.notEqual(second, w.case_id);
+  assert.deepEqual([count(), w.now().state, toRead(db, w.now()), toRead(db, getCase(db, second, w.visit)!)], [2, 'waiting', false, true]);
+  assert.equal(w.view().newer!.case_id, second);
   await w.later();
-  assert.match(w.view().reply.body, new RegExp(`and have had no answer\\. You wrote again on ${today()}\\.`));
+  assert.match(w.view().reply.body, new RegExp(`and have had no answer\\. You wrote again on ${today()}\\. This is still about your earlier letter\\. .* nothing is owed for January to March 2010\\. Carol`));
   await w.yes();
 
-  // Once it is closed, a new letter is looked into again.
+  // Once the earlier one is settled, it stays settled, and a third letter is looked into like any other.
   await w.company.play(w.case_id, w.visit, 'mistake');
   await w.room.poll();
   assert.equal(w.now().state, 'closed');
-  assert.equal(openLetter(db, another(db, w.visit, text), w.visit).case_id, w.case_id);
-  assert.deepEqual([count(), toRead(db, w.now()), w.view().history.length], [1, true, 3]);
-  assert.ok(log(w.case_id).includes('they wrote again, put with the earlier letter, account …17'));
+  const third = openLetter(db, another(db, w.visit, text.replace('2 December', '20 December')), w.visit).case_id;
+  const top = caseView(db, getCase(db, third, w.visit)!);
+  assert.deepEqual([count(), w.now().state, toRead(db, w.now()), top.earlier.map((l) => l.case_id)], [3, 'closed', false, [second, w.case_id]]);
+  assert.ok(log(third).includes('they wrote again, kept with the earlier letter, account …17'));
 });
 
 test('a letter is only put with another by itself when company and account are both printed and fit one case', async () => {
@@ -211,7 +212,7 @@ test('a letter is only put with another by itself when company and account are b
   assert.notEqual(openLetter(db, another(db, elsewhere, text), elsewhere).case_id, w.case_id);
 });
 
-test('two letters she says belong together become one case, looked into again, and never one that has been answered', async () => {
+test('two letters she says belong together are kept together, each with its own answer, and never one that has been answered', async () => {
   const w = await walk({ go: false });
   const second = openLetter(db, another(db, w.visit, 'Pinefield Health Club. Final notice.'), w.visit).case_id;
   assert.notEqual(second, w.case_id);
@@ -225,12 +226,12 @@ test('two letters she says belong together become one case, looked into again, a
 
   assert.throws(() => joinCases(db, w.case_id, second, w.visit), /cannot be put together/);
   assert.throws(() => joinCases(db, second, w.case_id, startVisit()), /no such case/);
-  // What was written in the log about the later letter goes with it, word for word.
-  logLine(db, { case_id: second, kind: 'check', text: 'proof_exists passed', public: true });
-  assert.equal(joinCases(db, second, w.case_id, w.visit), w.case_id);
-  assert.ok(log(w.case_id).includes('proof_exists passed'));
-  assert.equal(row(), undefined);
-  assert.deepEqual([w.view().history.length, toRead(db, w.now())], [2, true]);
+  const before = w.view();
+  assert.equal(joinCases(db, second, w.case_id, w.visit), second);
+  assert.deepEqual([w.now().state, w.view().words, w.view().newer!.case_id], ['judged', before.words, second]);
+  assert.deepEqual([caseView(db, row()).earlier.map((l) => [l.case_id, l.answer]), toRead(db, row())], [[[w.case_id, 'not_owed']], true]);
+  assert.throws(() => joinCases(db, second, w.case_id, w.visit), /cannot be put together/);
+  assert.equal(mightBelong(db, row()), null, 'she is not asked twice');
 
   const sent = await walk();
   const older = openLetter(db, another(db, sent.visit, 'nothing much'), sent.visit).case_id;
@@ -273,12 +274,33 @@ test('they write again under a new name and a new number, and she is asked wheth
   const theirs = another(db, v, 'Ashcombe Recovery Partners. Your old gym owes us $112.00. Again.');
   await likenLetter(db, meaning, openLetter(db, theirs, v).case_id, theirs);
   assert.equal(db.prepare('SELECT count(*) AS n FROM alike').get()!.n, 2);
-  assert.equal(joinCases(db, case_id, w.case_id, w.visit), w.case_id);
-  assert.equal(db.prepare('SELECT count(*) AS n FROM alike').get()!.n, 0);
+  assert.equal(joinCases(db, case_id, w.case_id, w.visit), case_id);
+  assert.equal(says({}), undefined, 'she has told us, and is not asked again');
 });
 
 test('a case is never closed or sent by the daily job', () => {
   const v = startVisit();
   const id = Number(db.prepare("INSERT INTO cases(archive_id, visit_id, state, opened) VALUES ('family', ?, 'chase_ready', 0)").run(v).lastInsertRowid);
   for (const event of ['approve_mail', 'approve_print', 'dealt_with', 'posted_it', 'mail_accepted'] as const) assert.throws(() => moveCase(db, id, v, event as any, 'daily'), event);
+});
+
+test('they replied but did not answer: she can have the next letter at once, it waits for a yes of its own, and after three she is told what to check', async () => {
+  const w = await walk();
+  assert.equal(nextStep(db, w.now()), null, 'silence has nothing to answer');
+  await assert.rejects(writeNow(db, house.ask, w.now()), WrongState);
+  for (const kind of ['first', 'second']) {
+    await w.company.play(w.case_id, w.visit, 'looking');
+    await w.room.poll(w.case_id);
+    assert.equal(nextStep(db, w.now()), 'write', kind);
+    assert.equal(await writeNow(db, house.ask, w.now()), 'chase_ready');
+    assert.match(w.view().reply!.body, /We wrote to you on .* on account PF-20417/);
+    await assert.rejects(w.post.send(w.view().reply!.id, w.visit), undefined, 'nothing goes by itself');
+    assert.equal(await w.yes(), 'waiting');
+    assert.equal(nextStep(db, w.now()), null, 'the new letter has no answer yet');
+  }
+  await w.company.play(w.case_id, w.visit, 'looking');
+  await w.room.poll(w.case_id);
+  assert.equal(nextStep(db, w.now()), 'check');
+  await assert.rejects(writeNow(db, house.ask, w.now()), WrongState);
+  assert.ok(!log(w.case_id).some((l) => /live test/.test(l)));
 });
