@@ -148,7 +148,7 @@ export async function readWaiting(db: Db, dataDir: string, read: ReadFile): Prom
 
 const NOT_HIS = /^(ABOUT THIS FAMILY\.txt|Thumbs\.db|.*\.lnk)$/;
 
-// Walter's whole computer and the three sample letters. Running it again adds nothing twice.
+// Walter's whole computer and the sample letters. Running it again adds nothing twice.
 export function shelveFamily(db: Db, dataDir: string, fixtures: string): number {
   const put = (path: string, folder: string, role: NewFile['role']) =>
     keepFile(db, dataDir, { archive_id: FAMILY, visit_id: FAMILY, folder, name: basename(path), bytes: readFileSync(path), role }).fresh;
@@ -174,7 +174,7 @@ export function letterPicture(dataDir: string, paper: PaperRow): Buffer | undefi
   return whole && upright.length > config.model_picture_mb * 1e6 && photo.length < upright.length ? photo : upright;
 }
 
-export const SAMPLES = ['pinefield', 'water', 'evergreen'] as const;
+export const SAMPLES = ['pinefield', 'water', 'evergreen', 'trick'] as const;
 export type SampleId = (typeof SAMPLES)[number];
 
 const sampleLetter = (db: Db, id: SampleId, visit: string) =>

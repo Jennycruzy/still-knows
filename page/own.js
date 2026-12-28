@@ -49,6 +49,46 @@ export function startHolding(leave, back, done) {
   holding.replaceChildren(tell, remove);
 }
 
+// A letter is opened on the other machine first. This asks until that is done.
+async function onceRead(paper_id, signal) {
+  while (!signal.aborted) {
+    const said = await (await call('GET', `/api/letters/${paper_id}`, SAYS.asleep)).json();
+    if (signal.aborted) return null;
+    if (said.failed || said.case_id) return said;
+    await wait(1500, signal);
+  }
+  return null;
+}
+
+// Anyone may put their own order in the letter, and see what comes of it.
+export function trickSlip(trick, stamp, plainWords, signal) {
+  const tell = h('p', { class: 'tell', role: 'status' });
+  const box = h('textarea', { id: 'trick', rows: 6, maxlength: 400 });
+  box.value = trick.says;
+  const go = button(BUTTONS.sendTrick, async () => {
+    if (!box.value.trim()) return box.focus();
+    go.disabled = true;
+    tell.textContent = SAYS.sending;
+    try {
+      const { paper_id } = await (await call('POST', '/api/letters', SAYS.asleep, { trick: box.value })).json();
+      lookWhatIsHeld();
+      if (signal.aborted) return;
+      tell.textContent = SAYS.reading;
+      const said = await onceRead(paper_id, signal);
+      if (!said) return;
+      if (said.case_id) return void (location.hash = `#letter/${said.case_id}`);
+      tell.textContent = SAYS.unread;
+    } catch (e) {
+      if (signal.aborted) return;
+      tell.textContent = e.code === 429 ? SAYS.visitLimit : e.code === 413 ? SAYS.noRoom : plainWords(e);
+    }
+    go.disabled = false;
+  }, 'main');
+  const own = h('div', { class: 'question', hidden: true }, h('label', { for: 'trick' }, HEADS.trick), box, h('p', { class: 'small' }, SAYS.trickHint, ' ', h('strong', {}, SAYS.please)), h('div', { class: 'acts' }, go), tell);
+  const change = button(BUTTONS.trick, () => { own.hidden = false; change.hidden = true; box.focus(); box.select(); box.scrollTop = 0; });
+  return h('section', { class: 'slip trick' }, h('p', {}, SAYS.trick(trick, stamp)), change, own);
+}
+
 // The letter she photographs, or drops anywhere on the mat
 
 let chosen = null;
@@ -85,18 +125,11 @@ export async function ownLetter({ show, failed, plainWords, signal, toMat }) {
       lookWhatIsHeld();
       if (signal.aborted) return;
       tell.textContent = SAYS.reading;
-      for (;;) {
-        const said = await (await call('GET', `/api/letters/${paper_id}`, SAYS.asleep)).json();
-        if (signal.aborted) return;
-        if (said.failed) return failed(SAYS.unread, ...again);
-        if (said.case_id) {
-          chosen = null;
-          location.hash = `#letter/${said.case_id}`;
-          return;
-        }
-        await wait(1500, signal);
-        if (signal.aborted) return;
-      }
+      const said = await onceRead(paper_id, signal);
+      if (!said) return;
+      if (said.failed) return failed(SAYS.unread, ...again);
+      chosen = null;
+      location.hash = `#letter/${said.case_id}`;
     } catch (e) {
       if (signal.aborted) return;
       if (e.code === 413 || e.code === 429) {

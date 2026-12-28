@@ -1,4 +1,4 @@
-// Builds Walter's whole computer, and the three sample letters, from the two lists next to this file.
+// Builds Walter's whole computer, and the sample letters, from the two lists next to this file.
 // Run: node fixtures/build.ts <folder>     Needs LibreOffice, poppler and ImageMagick.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';

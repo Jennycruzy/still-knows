@@ -71,7 +71,7 @@ const until = async (what: () => boolean) => { for (let i = 0; i < 400 && !what(
 const names = (steps: Step[]) => steps.map((s) => s.event);
 
 test('his whole computer is put away once, and every proof keeps its own bytes', () => {
-  assert.equal(house.count, 443, 'copies of the same file count once');
+  assert.equal(house.count, 444, 'copies of the same file count once');
   assert.equal(shelveFamily(db, dataDir, join(import.meta.dirname, '../fixtures')), 0);
   assert.equal(db.prepare("SELECT count(*) AS n FROM papers WHERE state NOT IN ('done','locked','unopened')").get()!.n, 0);
   const paper = db.prepare("SELECT * FROM papers WHERE name = 'cancel pinefield.doc'").get() as PaperRow;
@@ -138,7 +138,7 @@ test('a real bill ends with the answer and can be put away', async () => {
   assert.equal((await a.ask('POST', `/api/cases/${id}/dealt`)).code, 409);
 });
 
-test('only the three samples come in, and nothing odd', async () => {
+test('only the sample letters come in, and nothing odd', async () => {
   const a = await browser();
   for (const body of [{ sample: 'other' }, {}, [], null, { sample: ['water'] }]) assert.equal((await a.ask('POST', '/api/letters', body)).code, 400);
   assert.equal((await a.ask('POST', '/api/letters', { sample: 'x'.repeat(20_000) })).code, 413);

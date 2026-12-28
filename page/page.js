@@ -1,5 +1,5 @@
 import { ask as call, follow, Refused } from './live.js';
-import { choose, hisPapers, lookWhatIsHeld, ownLetter, startHolding } from './own.js';
+import { choose, hisPapers, lookWhatIsHeld, ownLetter, startHolding, trickSlip } from './own.js';
 import { hush, sound } from './sound.js';
 import { button, coverLines, h, pencil, sheet } from './sheet.js';
 import { about, BUTTONS, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, logWords, ranOn, step, theirs } from './words.js';
@@ -293,8 +293,10 @@ async function sideBySide(id, card, justNow, signal) {
   const acts = h('div', { class: 'acts' }, card.reply ? h('a', { class: 'main', href: `#letter/${id}/reply` }, card.messages.length ? BUTTONS.answer : BUTTONS.reply) : card.state === 'judged' && card.mine ? dealt : null, toMat());
   const words = h('section', { class: 'matched' }, h('h2', {}, HEADS.found), cleared ? why : null, saying(SAYS.letter, card.letter.says), paperSays(card.proof, card.kept), paperSays(card.proof2, card.kept), card.heard.map((n) => heSaid(n, card.kept)), h('div', { class: 'acts' }, read, card.kept ? h('a', { class: 'link', href: '#papers' }, BUTTONS.more) : toAsk(), tell));
   const checks = h('section', { class: 'checks' }, h('h2', {}, HEADS.checks), h('ul', { class: 'steps' }, card.checks.map(checkLine)), card.first_ever ? h('p', {}, SAYS.first) : null, toLog());
-  const pair = h('div', { class: 'pair' }, letter, h('div', { class: 'slot' }, proof ?? null, second ?? null));
-  show('side', wroteSince(card), verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, card.look_again ? newPapers(id) : null, pair, acts, h('div', { class: 'reasons' }, words, checks), earlierLetters(card));
+  const trick = card.trick ? trickSlip(card.trick, STAMPS[card.answer], plainWords, signal) : null;
+  // With no paper to lay beside the letter, the word about its orders lies there.
+  const pair = h('div', { class: 'pair' }, letter, h('div', { class: 'slot' }, proof ?? trick, second ?? null));
+  show('side', wroteSince(card), verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, card.look_again ? newPapers(id) : null, pair, proof ? trick : null, acts, h('div', { class: 'reasons' }, words, checks), earlierLetters(card));
   if (justNow) {
     screen.classList.add('fresh');
     sound('stamp', calm.matches ? 0 : 1.15);

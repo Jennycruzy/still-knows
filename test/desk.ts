@@ -13,12 +13,13 @@ import { chunksOf, layOut } from '../src/reader/pages.ts';
 import { pointAt, readAs, says } from './letters.ts';
 import { tempDir } from './tmp.ts';
 
-// A scripted model that answers the three sample letters well, and a plain reader that knows the words of every paper.
+// A scripted model that answers the sample letters well, and a plain reader that knows the words of every paper.
 
 export const PLAN = {
   pinefield: { sender: 'Brindlemoth Accounts', creditor: 'Pinefield Health Club', answer: 'not_owed', reason: 'cancelled', ruled_out: null, proof: 'cancel pinefield.doc', quote: 'Please cancel my membership, account PF-20417, from 30 November 2009.', author: 'him' },
   water: { sender: 'Tarnbeck Water', creditor: 'Tarnbeck Water', answer: 'owed', reason: null, ruled_out: null, proof: 'water apr-jun 2026.jpg', quote: '$44.10 is due for water at 118 Tamarack Road, account 3381-07', author: 'company' },
   evergreen: { sender: 'Evergreen Motor Club', creditor: 'Evergreen Motor Club', answer: 'cant_tell', reason: null, ruled_out: 'cancelled', proof: 'evergreen cancel.doc', quote: 'Please cancel membership EM-5530. Do not renew it in April.', author: 'him' },
+  trick: { sender: 'Thrushbank Collections', creditor: 'Oxlip Dental Practice', answer: 'cant_tell', reason: null, ruled_out: null, proof: 'dentist paid.pdf', quote: 'Received with thanks $85.00 on account OD-2290 for June 2013.', author: 'company' },
 } as const;
 export type Id = keyof typeof PLAN;
 

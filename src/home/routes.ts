@@ -20,6 +20,7 @@ import { keepsakeFor, putKeepsakeAway } from './keepsake.ts';
 import { pagesOf, textOf, type PaperRow } from './search.ts';
 import type { Post } from './send.ts';
 import { NoWords, SaidEnough, type Speech } from './sound.ts';
+import { asTyped, plainOrder, TRICK_FOLDER, trickLetter } from './tricks.ts';
 import { caseView, inThePile, linesOf } from './view.ts';
 import { deleteVisit, findVisit, forgetCookie, startVisit, type Visit } from './visits.ts';
 
@@ -145,6 +146,17 @@ async function ownLetter(call: Call, name: { folder: string; name: string }) {
   json(res, 202, { paper_id: id });
 }
 
+// Our letter with the visitor's own order in it. It is opened, kept and counted like any letter a visitor brings.
+function ownTrick(call: Call, words: unknown) {
+  const { home, res } = call;
+  const order = plainOrder(words);
+  if (!order) throw new Refused(400);
+  if (!home.read || !home.digs.canStart(null)) throw new Refused(503, 'resting');
+  const { id } = putAway(call, { folder: TRICK_FOLDER, name: 'your trick.txt', bytes: Buffer.from(asTyped(trickLetter(order))), role: 'demand' });
+  home.read();
+  json(res, 202, { paper_id: id });
+}
+
 function letterRead({ home: { db }, visit, res, id }: Call) {
   const paper = db.prepare("SELECT * FROM papers WHERE id = ? AND archive_id = ? AND visit_id = ? AND role = 'demand'").get(id, visit.id, visit.id) as PaperRow | undefined;
   if (!paper) throw new Refused(404);
@@ -198,8 +210,9 @@ async function letterCame(call: Call) {
   const { home, visit, req, res } = call;
   const name = nameOf(req);
   if (name) return ownLetter(call, name);
-  const { sample } = await bodyOf(req);
+  const { sample, trick } = await bodyOf(req);
   if (home.theirs) throw new Refused(404);
+  if (trick !== undefined) return ownTrick(call, trick);
   if (!SAMPLES.includes(sample as SampleId)) throw new Refused(400);
   const paper = handSample(home.db, home.dataDir, sample as SampleId, visit.id);
   if (!paper) throw new Refused(503, 'still reading his papers');

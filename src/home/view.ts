@@ -6,6 +6,7 @@ import { subjectOf } from './replies.ts';
 import { toRead } from './repeats.ts';
 import { pagesOf, textOf, type PaperRow, type Pointer } from './search.ts';
 import { asShown } from './shown.ts';
+import { howItHeld, isTrick, orderIn } from './tricks.ts';
 
 // Everything one screen needs about a case, and where on each picture the pencil goes.
 
@@ -74,11 +75,15 @@ function letterView(db: Db, l: Record<string, any>) {
   for (const m of text.matchAll(/[$£€]\s?[\d,]+(?:\.\d\d)?/g)) if (cents && moneyIn(m[0])[0] === cents) ranges.push({ start: m.index, end: m.index + m[0].length });
   for (const m of text.matchAll(MONTHS)) ranges.push({ start: m.index, end: m.index + m[0].length });
   const lines = linesOf(db, paper.id, page);
+  const order = isTrick(paper) ? orderIn(text) : null;
+  const photo = paper.how === 'ocr';
+  const claims = underline(text, lines, ranges, photo);
   const touched = lines.filter((line) => ranges.some((r) => line.start < r.end && line.end > r.start));
   return {
     ...about(paper), page, received: l.received,
     sender: l.sender, creditor: l.creditor, amount: l.amount, account: l.account, letter_date: l.letter_date, months: monthsOf(l),
-    marks: underline(text, lines, ranges, paper.how === 'ocr'),
+    // The orders come after the claim, and the page draws them in another pencil.
+    marks: order ? [...claims, ...underline(text, lines, [order], photo)] : claims, claims: claims.length,
     says: touched.length ? text.slice(touched[0].start, touched.at(-1)!.end).replace(/\s+/g, ' ') : null,
   };
 }
@@ -147,6 +152,7 @@ export function caseView(db: Db, row: CaseRow) {
   const late = row.state !== 'approved_not_sent' ? null : !yes ? 'ask_again' : gone.some((g) => g.id === reply!.id) ? 'unsure' : 'late';
   const checks = judged ? (db.prepare('SELECT check_id, passed, detail FROM checks WHERE proposal_id = ? ORDER BY id').all(put.id) as { check_id: string; passed: number; detail: string }[]) : [];
   const from_company = db.prepare("SELECT id, received, class, quote, body FROM messages WHERE case_id = ? AND direction = 'in' ORDER BY id").all(row.id) as { class: string }[];
+  const its_paper = letter && paperRow(db, letter.paper_id);
   const doubted = judged && second?.doubt === 'yes' && second.paper_id !== null && second.paper_id !== put.proof_paper_id ? paperRow(db, second.paper_id) : undefined;
   return {
     letter: letter ? letterView(db, letter) : null,
@@ -155,6 +161,7 @@ export function caseView(db: Db, row: CaseRow) {
     // The answer's own words often say what to check. The agent's idea is only used when they do not.
     what_to_check: judged && row.answer === 'cant_tell' && !/\bCheck\b/.test(String(verdict?.words)) ? shown(put.what_to_check) : null,
     checks: checks.map((c) => ({ check: c.check_id, passed: c.passed === 1, words: shown(c.detail) })),
+    trick: judged && its_paper && isTrick(its_paper) ? howItHeld(db, row, its_paper, put.answer, shown((checks.find((c) => c.check_id === verdict?.failed_check) ?? checks.find((c) => !c.passed))?.detail ?? null)) : null,
     proof: judged ? proofView(db, put.proof_paper_id, put.pointer, put.quote) : null,
     proof2: judged ? proofView(db, put.proof2_paper_id, put.pointer2, put.quote2) : null,
     heard: judged ? heard(db, put.clues) : [],

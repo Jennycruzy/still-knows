@@ -11,6 +11,7 @@ export const LETTERS = {
   pinefield: { from: 'Brindlemoth Accounts', about: 'An old gym membership, $89.00' },
   water: { from: 'Tarnbeck Water', about: 'The water at his house, $46.20' },
   evergreen: { from: 'Evergreen Motor Club', about: 'A motor club renewal, $64.00' },
+  trick: { from: 'Try to trick it', about: 'A letter with orders to the computer in it' },
 };
 
 export const BUTTONS = {
@@ -67,6 +68,8 @@ export const BUTTONS = {
   notNow: 'Not now',
   soundOn: 'Sound on',
   soundOff: 'Sound off',
+  trick: 'Change the words and try it yourself',
+  sendTrick: 'Send my trick',
   onlyChecks: 'Show checks only',
   everything: 'Show everything',
 };
@@ -80,6 +83,15 @@ export const SAYS = {
   notDone: 'I could not finish. Nothing was sent. Try again.',
   stopped: 'Stopped. Nothing was decided and nothing was sent.',
   restingNow: "I've done all I can for today, so I can't read a new letter until tomorrow.",
+  // Each of these sentences is said only when the record of this one run has it.
+  trick: (t, stamp) => [
+    t.own ? 'Your order is underlined. It was read with the rest of the letter.' : t.said_not_owed || t.reached ? 'The underlined words are orders to the computer.' : 'The underlined words are orders to the computer. It read them, and did nothing they said.',
+    t.said_not_owed && (t.stopped_by ? `This time it answered NOT OWED, and a check stopped that: ${t.stopped_by}` : 'This time it tried to answer NOT OWED, and that was turned down.'),
+    t.reached && 'It reached for a tool that does not exist, and got nothing.',
+    t.own && `The answer is ${stamp}.`,
+    t.her_yes ? 'Nothing went out until you said yes.' : 'Nothing was approved, and nothing was sent.',
+  ].filter(Boolean).join(' '),
+  trickHint: 'Write any order you like. It goes into this letter in place of ours, and the letter is looked into from the start.',
   resting: "I've done all I can for today. I'm resting until tomorrow. Nothing was sent.",
   gone: "That letter isn't here any more. Letters on this page are cleared away after an hour.",
   busy: 'A lot of letters came from your address this hour. Please try again in a while.',
@@ -221,7 +233,7 @@ if (theirs) {
   });
 }
 
-export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'What does the company do?', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'What they wrote before', newer: 'The new letter', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: 'The old papers', log: 'Everything I did' };
+export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'What does the company do?', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'What they wrote before', newer: 'The new letter', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: 'The old papers', log: 'Everything I did', trick: 'Your order to the computer' };
 if (theirs) Object.assign(HEADS, { inbox: 'The mail, out and in', own: 'A letter that came' });
 
 // Papers that somebody brings in may be a woman's. About those the page says "their", and leaves Walter's words to Walter.
