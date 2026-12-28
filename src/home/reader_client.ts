@@ -1,4 +1,5 @@
 import { config } from '../config.ts';
+import { through } from '../gate.ts';
 
 // The only file that asks the reader to open something. What comes back is words and pictures, never the file.
 
@@ -44,7 +45,7 @@ async function handOver(url: string, bytes: Buffer, busyWait: number): Promise<{
   for (let busy = 0; busy < config.reader_busy_tries; ) {
     let status = 0;
     try {
-      const res = await fetch(url, { method: 'POST', body: new Uint8Array(bytes), signal: AbortSignal.timeout((config.reader_seconds_per_file + 30) * 1000) });
+      const res = await through(url, { method: 'POST', body: new Uint8Array(bytes), signal: AbortSignal.timeout((config.reader_seconds_per_file + 30) * 1000) });
       status = res.status;
       if (status === 200) return { status, body: await res.json() };
       if ([400, 413, 504].includes(status)) return { status, body: await res.json().catch(() => ({})) };
@@ -59,7 +60,7 @@ async function handOver(url: string, bytes: Buffer, busyWait: number): Promise<{
 
 export function blackOutAt(base: string): BlackOut {
   return async (png, boxes, wipe = false) => {
-    const res = await fetch(`${base.replace(/\/$/, '')}/redact${wipe ? '?wipe=1' : ''}`, {
+    const res = await through(`${base.replace(/\/$/, '')}/redact${wipe ? '?wipe=1' : ''}`, {
       method: 'POST', body: JSON.stringify({ png: png.toString('base64'), boxes }), signal: AbortSignal.timeout(config.black_out_seconds * 1000),
     }).catch(() => null);
     if (!res?.ok) throw new ReaderAway();

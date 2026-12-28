@@ -26,6 +26,7 @@ const BOX = 'src/connectors/box.ts';
 // file, what it must stay away from, what is let through, and whether imports of imports count too
 const BANS: [file: string, never: string[], except: string[], deep: boolean][] = [
   ['src/config.ts', [''], [], false],
+  ['src/gate.ts', [''], ['src/config.ts'], false],
   ['src/home/main.ts', [CONNECTORS], [], false],
   ['src/home/run.ts', [APPROVE, ...home('send')], [], false],
   ['src/home/run_set.ts', [APPROVE, ...home('send')], [], false],

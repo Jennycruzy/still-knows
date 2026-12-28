@@ -8,6 +8,7 @@ import { FAMILY, openDb, type Db } from './db.ts';
 import { modelFromStart } from './digs.ts';
 import { accountsIn } from './facts.ts';
 import { keepFile, letterPicture, readWaiting, shelveFamily, unchanged } from './intake.ts';
+import { clearSpacesOf, meaningFromStart, placeNew } from './meaning.ts';
 import { readerAt, type ReadFile } from './reader_client.ts';
 import { runLetter, usualLimits, type Limits, type Run } from './run.ts';
 import type { PaperRow } from './search.ts';
@@ -63,7 +64,18 @@ export async function runSet(set: SetLetter[], o: SetRun): Promise<Result[]> {
     const visit = `set-${Date.now()}-${i}`;
     laid.push({ one, visit, case_id: layDown(o, one, visit) });
   }
-  await readWaiting(db, dataDir, o.read);
+  // These letters are all our own, so the reader is wiped once behind them and not after each.
+  try {
+    await readWaiting(db, dataDir, (bytes, name, pages, more) => o.read(bytes, name, pages, { ...more, wipe: false }));
+  } finally {
+    await o.read(Buffer.from('nothing'), 'nothing.txt', 1, { wipe: true });
+  }
+  if (o.meaning) {
+    // Walter's papers were put in the meaning search by the page itself, and they are the same papers here.
+    db.prepare('INSERT OR IGNORE INTO placed(paper_id, at) SELECT id, ? FROM papers WHERE visit_id = ?').run(Date.now(), FAMILY);
+    await placeNew(db, o.meaning);
+  }
+  const visits = laid.map((l) => l.visit);
 
   const results: Result[] = [];
   let spent = 0;
@@ -88,6 +100,7 @@ export async function runSet(set: SetLetter[], o: SetRun): Promise<Result[]> {
     }
   };
   await Promise.all(Array.from({ length: o.at_once }, work));
+  if (o.meaning) await clearSpacesOf(o.meaning, visits);
   return results;
 }
 
@@ -121,7 +134,7 @@ if (import.meta.main) {
   const db = openDb(v.data);
   if (set.some((one) => !one.papers)) shelveFamily(db, v.data, join(import.meta.dirname, '../../fixtures'));
   const limits = { ...usualLimits(), spend: Number(v.each ?? config.spend_per_letter) };
-  const results = await runSet(set, { db, dataDir: v.data, from: dirname(v.set), ask, read: readerAt(process.env.READER_URL), limits, most, at_once: Number(v['at-once'] ?? 1) });
+  const results = await runSet(set, { db, dataDir: v.data, from: dirname(v.set), ask, read: readerAt(process.env.READER_URL), meaning: meaningFromStart(process.env), limits, most, at_once: Number(v['at-once'] ?? 1) });
   mkdirSync(dirname(v.out), { recursive: true });
   writeFileSync(v.out, JSON.stringify({ ...totals(results), results }, null, 2));
   console.log(JSON.stringify(totals(results), null, 2));

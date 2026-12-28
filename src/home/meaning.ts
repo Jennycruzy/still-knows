@@ -78,6 +78,12 @@ export async function clearSpaces(db: Db, meaning: Meaning): Promise<number> {
   return old.length;
 }
 
+// The same for visits that are known by name, when others that are none of our business are kept there too.
+export async function clearSpacesOf(meaning: Meaning, visits: string[]): Promise<void> {
+  const theirs = new Set(visits.flatMap((v) => [spaceOf(v), lettersOf(v)]));
+  for (const s of (await meaning.spaces()).filter((s) => theirs.has(s))) await meaning.empty(s);
+}
+
 function hitAt(db: Db, scope: Scope, visit: string, near: Near): Hit | null {
   const paper = db.prepare('SELECT * FROM papers WHERE archive_id = ? AND visit_id = ? AND sha256 = ?').get(scope.archive_id, visit, near.sha256) as PaperRow | undefined;
   const parts = paper && openPaper(db, scope, paper.id, { page: near.page })?.filter((p) => p.pointer.char_start! >= near.char_start && p.pointer.char_end! <= near.char_end);

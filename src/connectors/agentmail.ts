@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { config } from '../config.ts';
+import { through } from '../gate.ts';
 
 // The only file that talks to AgentMail. It holds no key: the connector adds one on the way out.
 // It writes from the inboxes it is given, and reads the first of them. It cannot name another.
@@ -35,7 +36,7 @@ export function mailerAt(base: string, inbox: string, others: string[] = [], fil
   const wait = () => AbortSignal.timeout(config.mail_seconds_per_call * 1000);
 
   async function get(path: string): Promise<any> {
-    const res = await fetch(`${at(inbox)}${path}`, { redirect: 'manual', signal: wait() }).catch(() => null);
+    const res = await through(`${at(inbox)}${path}`, { redirect: 'manual', signal: wait() }).catch(() => null);
     const body = res?.ok ? await res.json().catch(() => null) : void res?.body?.cancel().catch(() => {});
     if (!body || typeof body !== 'object') throw new MailAway(res ? `the mail answered ${res.status}` : 'the mail cannot be reached');
     return body;
@@ -74,7 +75,7 @@ export function mailerAt(base: string, inbox: string, others: string[] = [], fil
       });
       // The same mail always has the same name, so if it is asked for twice within a day it still goes once.
       const headers = { 'content-type': 'application/json', 'idempotency-key': createHash('sha256').update([from, mail.answers, mail.turn, body].filter((x) => x !== undefined && x !== null).join('\n')).digest('hex') };
-      const res = await fetch(`${at(from)}/${mail.answers ? `${encodeURIComponent(mail.answers)}/reply` : 'send'}`, { method: 'POST', headers, body, redirect: 'manual', signal: wait() }).catch((e) => {
+      const res = await through(`${at(from)}/${mail.answers ? `${encodeURIComponent(mail.answers)}/reply` : 'send'}`, { method: 'POST', headers, body, redirect: 'manual', signal: wait() }).catch((e) => {
         throw new (['ECONNREFUSED', 'ENOTFOUND'].includes(e?.cause?.code) ? NotTaken : MailAway)('the mail cannot be reached');
       });
       const said: any = await res.json().catch(() => null);

@@ -1,4 +1,5 @@
 import { config } from '../config.ts';
+import { line, through } from '../gate.ts';
 
 // The only file that talks to the meaning search. It holds no key: the connector adds one on the way out.
 
@@ -14,13 +15,17 @@ export type Meaning = {
 export class MeaningAway extends Error {}
 
 const MODEL = 'llama-text-embed-v2';
+const ours = line(() => config.meaning_at_once);
 
 export function meaningAt(base: string, index: string): Meaning {
   const ask = async (path: string, body: unknown, seconds = config.meaning_seconds_per_call): Promise<any> => {
-    const once = () => fetch(`${base.replace(/\/$/, '')}${path}`, {
-      method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(seconds * 1000),
-      headers: { 'content-type': 'application/json', 'x-pinecone-api-version': '2025-10' },
-    });
+    const once = () => {
+      const signal = AbortSignal.timeout(seconds * 1000);
+      return ours(() => through(`${base.replace(/\/$/, '')}${path}`, {
+        method: 'POST', body: JSON.stringify(body), signal,
+        headers: { 'content-type': 'application/json', 'x-pinecone-api-version': '2025-10' },
+      }, [429, 503]), signal);
+    };
     // After a sleep the first call may go out on a line that is long dead. Every call here can be made twice.
     const res = await once().catch((e) => (e.name === 'TimeoutError' ? null : once().catch(() => null)));
     if (!res?.ok) throw new MeaningAway(res ? `the meaning search answered ${res.status}` : 'the meaning search cannot be reached');

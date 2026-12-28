@@ -28,6 +28,12 @@ export const config = {
   meaning_hits: 40,
   meaning_letters_alike: 0.5, // letters about one matter scored 0.51 to 0.66, and others up to 0.68, so it never decides alone
 
+  // the way out to the services
+  gateway_at_once: 12, // it turns the 17th away, and the calls that do not wait in our line need room too
+  meaning_at_once: 5, // so a letter's many searches never crowd out the model
+  gateway_tries: 6,
+  gateway_wait_ms: 250, // twice as long each time
+
   // the checks
   quote_min_words: 6,
   owed_lookback_months: 18,

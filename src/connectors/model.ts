@@ -1,4 +1,5 @@
 import { config } from '../config.ts';
+import { through } from '../gate.ts';
 
 // The only file that talks to a model. It holds no key: the connector adds one on the way out.
 
@@ -42,7 +43,7 @@ export function modelAt(base: string, models: Record<Question['job'], string>): 
     const { model, thinks } = chosen(models[job]);
     const started = Date.now();
     const limit = AbortSignal.timeout(config.model_seconds_per_call * 1000);
-    const res = await fetch(`${base.replace(/\/$/, '')}/chat/completions`, {
+    const res = await through(`${base.replace(/\/$/, '')}/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       signal: signal ? AbortSignal.any([signal, limit]) : limit,
@@ -55,7 +56,7 @@ export function modelAt(base: string, models: Record<Question['job'], string>): 
         messages: [...(system ? [{ role: 'system', content: system }] : []), ...messages.map(wire)],
         ...(tools ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input } })) } : {}),
       }),
-    });
+    }, [429, 503]);
     if (!res.ok) throw new ([401, 402, 403].includes(res.status) ? NoCredit : ModelFailed)(`the model answered ${res.status}`);
     const body = (await res.json()) as any;
     const said = body?.choices?.[0]?.message;

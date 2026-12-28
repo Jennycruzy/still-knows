@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Ask } from '../src/connectors/model.ts';
+import type { Meaning } from '../src/connectors/pinecone.ts';
 import { openDb } from '../src/home/db.ts';
 import type { ReadFile } from '../src/home/reader_client.ts';
 import { wrongIn } from '../measure/check.ts';
@@ -75,6 +76,22 @@ test('every open letter goes the whole way, and only a claim with a paper missin
   assert.deepEqual(results.filter((r) => r.got === 'stuck').map((r) => r.name), short);
   assert.equal(t.real_bills_called_not_owed, 0);
   assert.deepEqual(results.filter((r) => r.right !== 'cant_tell' && r.got !== r.right && r.got !== 'stuck').map((r) => r.name), ["another man's gas account"].filter((n) => !short.includes(n)));
+});
+
+test('the reader is wiped once behind a set, and the meaning search keeps nothing of it but what was there before', async () => {
+  const s = setUp([A, 'they said sorry']);
+  const wiped: (boolean | undefined)[] = [];
+  const spaces = new Set(['family', 'visit-of-somebody-else']);
+  const meaning: Meaning = {
+    put: async (space) => void spaces.add(space), near: async (_, texts) => texts.map(() => []),
+    spaces: async () => [...spaces], empty: async (space) => void spaces.delete(space),
+  };
+  let most = 0;
+  const watch = { ...meaning, put: async (space: string) => { spaces.add(space); most = Math.max(most, spaces.size); } };
+  await runSet(s.set, { ...s.options, meaning: watch, read: (bytes, name, pages, more) => (wiped.push(more?.wipe), read(bytes, name, pages, more)) });
+  assert.deepEqual([wiped.filter(Boolean).length, wiped.at(-1)], [1, true]);
+  assert.equal(most, 6, 'the papers of two visits and their letters');
+  assert.deepEqual([...spaces], ['family', 'visit-of-somebody-else']);
 });
 
 test('a set never goes past its money, and says which letters it left', async () => {

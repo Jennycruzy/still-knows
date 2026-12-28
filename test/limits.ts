@@ -125,6 +125,22 @@ async function standIn(answer: (asked: Asked, n: number) => { code?: number; jso
 }
 const silent = await standIn(() => 'silence');
 
+const ourModel = (url: string) => modelAt(url, { read: 'm', propose: 'm', doubt: 'm', small: 'm' });
+const ASKED = { job: 'small', messages: [{ role: 'user', text: 'well?' }], max_tokens: 5 } as const;
+// The most calls that were ever out at the same moment.
+async function outTogether(change: Partial<Limits>, go: (url: string) => Promise<unknown>): Promise<number> {
+  let [inside, most] = [0, 0];
+  const server = createServer((req, res) => {
+    req.resume();
+    most = Math.max(most, ++inside);
+    setTimeout(() => { inside--; res.end(JSON.stringify({ choices: [{ message: { content: 'yes' } }], namespaces: {} })); }, 30);
+  });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  started.push(() => { server.close(); server.closeAllConnections(); });
+  await withLimits(change, () => go(`http://127.0.0.1:${(server.address() as AddressInfo).port}`));
+  return most;
+}
+
 // It must give up about when it says it will: not at once, and not much later.
 async function givesUpAfter(seconds: number, call: () => Promise<unknown>) {
   const started = Date.now();
@@ -321,6 +337,30 @@ const ROWS: Record<keyof Limits, Row> = {
     const gone = await standIn(() => ({ code: 500 }));
     await assert.rejects(readerAt(gone.url, 0)(Buffer.from('a'), 'a.txt', 1));
     assert.equal(gone.seen.length, untouched.retries_on_failure + 1);
+  } },
+  gateway_at_once: { guards: 'count', async holds() {
+    for (const most of [untouched.gateway_at_once, 3]) assert.equal(await outTogether({ gateway_at_once: most }, (url) => Promise.all(Array.from({ length: 30 }, () => ourModel(url)(ASKED)))), most);
+  } },
+  meaning_at_once: { guards: 'count', async holds() {
+    for (const most of [untouched.meaning_at_once, 2]) assert.equal(await outTogether({ meaning_at_once: most }, (url) => Promise.all(Array.from({ length: 20 }, () => meaningAt(url, 'papers').spaces()))), most);
+  } },
+  gateway_tries: { guards: 'count', async holds() {
+    for (const most of [0, 2]) {
+      const full = await standIn(() => ({ code: 429 }));
+      await withLimits({ gateway_tries: most, gateway_wait_ms: 1 }, () => assert.rejects(ourModel(full.url)(ASKED)));
+      assert.equal(full.seen.length, most + 1);
+    }
+  } },
+  gateway_wait_ms: { guards: 'time', async holds() {
+    const took = async (ms: number) => {
+      const full = await standIn((_, n) => (n < 3 ? { code: 503 } : { json: { choices: [{ message: { content: 'yes' } }] } }));
+      const started = Date.now();
+      await withLimits({ gateway_wait_ms: ms }, () => ourModel(full.url)(ASKED));
+      return Date.now() - started;
+    };
+    assert.ok((await took(1)) < 150);
+    const slow = await took(200);
+    assert.ok(slow >= 440 && slow < 1500, `waited ${slow} ms`);
   } },
   tries_to_propose: { guards: 'count', async holds() {
     for (const most of [untouched.tries_to_propose, 2]) {
