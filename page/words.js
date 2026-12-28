@@ -143,6 +143,8 @@ export const SAYS = {
   answered: (stamp) => `Answer: ${stamp.toLowerCase()}.`,
   noAnswerYet: 'No answer from me yet.',
   looksRight: 'This one looks right.',
+  stayed: 'Your reply is kept here. Nothing was mailed.',
+  weKept: (on) => `The reply you said yes to on ${on}`,
   weWrote: (on) => `What we sent on ${on}`,
   times: (n) => `They have written ${n} times.`,
   lasting: 'The same for everyone who visits, with real days between the steps. You can open them and look.',

@@ -8,7 +8,7 @@ It is an agent running on Fly.io Sprites.
 
 <!-- Live link and film here. -->
 
-> **Start with one tap:** **A letter came.** Runs on Node 24 with no packages to install, and 578 tests that need no key.
+> **Start with one tap:** **A letter came.** Runs on Node 24 with no packages to install, and 579 tests that need no key.
 
 Walter gets a letter: he owes $89 to a gym he left years ago.
 He isn't sure. But he never threw anything away.

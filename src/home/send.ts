@@ -64,12 +64,14 @@ export function startPost({ db, dataDir, mailer, family = false, company = COMPA
   }
 
   async function deliver(reply: ReplyRow) {
-    if (!mailer || outOf(reply.id)) return;
+    // What a visitor says yes to stays in the visit, so it does not wait for the mail to be there.
+    const stays = reply.archive_id !== FAMILY;
+    if ((!mailer && !stays) || outOf(reply.id)) return;
     const [page] = reply.pages;
     const path = page && attachedPicture(db, dataDir, reply.visit_id, page);
     if (page && !(path && existsSync(path))) return void logLine(db, { case_id: reply.case_id, kind: 'late', text: 'reply not sent yet: the page to attach is not ready', public: true });
     const mail: Mail = {
-      from: addressOf(reply.case_id), to: family ? reply.send_to! : company, subject: subjectOf(reply.account), body: reply.body,
+      from: mailer ? addressOf(reply.case_id) : '', to: family ? reply.send_to! : company, subject: subjectOf(reply.account), body: reply.body,
       picture: path ? { name: 'copy.png', bytes: readFileSync(path) } : null, answers: firstMail(reply.case_id),
     };
     // Written first, so a mail that may have gone is never sent again by itself.
@@ -77,7 +79,7 @@ export function startPost({ db, dataDir, mailer, family = false, company = COMPA
     if (!wrote.changes) return;
     try {
       // A visitor's own words stay in the visit. They are shown as sent and handed to nobody.
-      accepted(reply, reply.archive_id === FAMILY ? await carry(mail, reply.case_id) : `kept-${randomBytes(8).toString('hex')}`, Date.now());
+      accepted(reply, stays ? `kept-${randomBytes(8).toString('hex')}` : await carry(mail, reply.case_id), Date.now());
     } catch (e) {
       const known = e instanceof NotTaken || e instanceof NotAllowed;
       if (known) db.prepare('DELETE FROM messages WHERE id = ?').run(Number(wrote.lastInsertRowid));

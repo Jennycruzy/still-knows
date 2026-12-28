@@ -144,6 +144,10 @@ test('her own letter: told what happens to it first, then his papers settle it, 
   assert.match(await page.innerText('main'), /Kept here\.\s+Nothing was mailed/);
   assert.doesNotMatch(await page.innerText('main'), /company@still-knows/);
   assert.equal(mail.box.length, box);
+  // The pile says what happened to it too.
+  await page.click('text=See the pile');
+  await page.waitForSelector('text=Your reply is kept here. Nothing was mailed.');
+  assert.doesNotMatch(await page.innerText('main'), /Not sent|Sent\./);
 
   await page.click('text=Remove my files now');
   await page.waitForSelector('text=All gone.');

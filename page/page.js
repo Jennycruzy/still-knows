@@ -255,14 +255,14 @@ function newPapers(id) {
 // Which letter it is, in one line: the day it came, who it is from, the sum and the months.
 const whichLetter = (l) => [SAYS.came(onDay(l.received)), l.sender, l.amount && `$${l.amount}`, l.months && SAYS.forMonths(l.months)].filter(Boolean).join(', ');
 const waitsAt = (state) => (/^(waiting|chase_ready|needs_you|to_print|approved_not_sent)$/.test(state) ? '/reply' : '');
-const whereItIs = (l) => (l.state === 'judged' && l.answer === 'owed' ? SAYS.looksRight : WHERE[l.state]);
+const whereItIs = (l) => (l.state === 'judged' && l.answer === 'owed' ? SAYS.looksRight : l.stayed && l.state === 'waiting' ? SAYS.stayed : WHERE[l.state]);
 
 // What they wrote before stays under the new letter, each with its own answer and what we sent about it.
 function earlierLetters({ earlier }) {
   if (!earlier.length) return null;
   return h('section', { class: 'history' }, h('h2', {}, HEADS.history), h('ol', {}, earlier.map((l) => h('li', {}, h('p', {}, h('strong', {}, whichLetter(l))),
     h('p', {}, l.answer ? SAYS.answered(STAMPS[l.answer]) : SAYS.noAnswerYet, ' ', whereItIs(l)),
-    l.sent.map((s) => h('details', {}, h('summary', {}, SAYS.weWrote(onDay(s.at))), h('div', { class: 'typed' }, lines(s.body)))),
+    l.sent.map((s) => h('details', {}, h('summary', {}, (l.stayed ? SAYS.weKept : SAYS.weWrote)(onDay(s.at))), h('div', { class: 'typed' }, lines(s.body)))),
     l.back ? h('p', {}, `${onDay(l.back.at)}: ${SAYS.they[l.back.class]}`) : null,
     h('a', { class: 'link', href: `#letter/${l.case_id}${waitsAt(l.state)}` }, BUTTONS.earlier)))));
 }

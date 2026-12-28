@@ -12,6 +12,7 @@ import { attachedPicture } from '../src/home/intake.ts';
 import { changeReply, hashOf, replyOf, type Page } from '../src/home/replies.ts';
 import { serve } from '../src/home/routes.ts';
 import { NotAllowed, startPost, COMPANY_BOX } from '../src/home/send.ts';
+import { inThePile } from '../src/home/view.ts';
 import { judgedLetter, plainBlackOut, localMail, wholeHouse } from './desk.ts';
 
 const { db, dataDir, ask, proofId } = await wholeHouse();
@@ -65,6 +66,20 @@ test('a token is hers, for these words, and is used once', () => {
   assert.equal(sayYes(db, a.reply, a.visit, token), 'approved_not_sent');
   assert.equal(giveToken(db, a.reply, a.visit), null);
   assert.ok(!JSON.stringify([db.prepare('SELECT * FROM tokens').all(), db.prepare('SELECT * FROM approvals').all()]).includes(token));
+});
+
+test("a visitor's own reply is kept at once, with the mail there or away, and nobody is told it was sent", async () => {
+  for (const mailer of [desk().mailer, null]) {
+    const { visit, reply, case_id, yes } = judged();
+    db.prepare('UPDATE cases SET archive_id = visit_id WHERE id = ?').run(case_id);
+    yes();
+    assert.equal(await startPost({ db, dataDir, mailer }).send(reply, visit), 'waiting');
+    const row = db.prepare('SELECT * FROM cases WHERE id = ?').get(case_id) as any;
+    assert.equal(inThePile(db, row).stayed, true);
+    const said = (db.prepare('SELECT text FROM log WHERE case_id = ?').all(case_id) as { text: string }[]).map((l) => l.text).join(' ');
+    assert.match(said, /a message was kept/);
+    assert.doesNotMatch(said, /reply (not )?sent/);
+  }
 });
 
 test("a yes sends one mail, to the sample company's inbox, with the one page", async () => {

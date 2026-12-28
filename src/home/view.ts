@@ -119,7 +119,9 @@ const letterOf = (db: Db, case_id: number) => db.prepare('SELECT * FROM letters 
 export function inThePile(db: Db, row: CaseRow) {
   const l = letterOf(db, row.id);
   const to_read = toRead(db, row);
-  return { case_id: row.id, matter: row.matter ?? row.id, state: row.state, answer: to_read ? null : row.answer, to_read, sender: l?.sender ?? null, amount: l?.amount ?? null, months: l ? monthsOf(l) : null, received: l?.received ?? row.opened };
+  // A visitor's reply that would have been mailed stays here, and that is what the page says of it.
+  const stayed = row.archive_id !== FAMILY && db.prepare("SELECT how FROM replies WHERE case_id = ? AND posted_at IS NOT NULL ORDER BY id DESC LIMIT 1").get(row.id)?.how === 'mail';
+  return { case_id: row.id, matter: row.matter ?? row.id, state: row.state, answer: to_read ? null : row.answer, to_read, stayed, sender: l?.sender ?? null, amount: l?.amount ?? null, months: l ? monthsOf(l) : null, received: l?.received ?? row.opened };
 }
 
 // Every letter about this matter, newest first, each with its own answer and what we sent about it.
