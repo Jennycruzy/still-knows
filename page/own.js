@@ -157,6 +157,7 @@ export async function hisPapers({ show, failed, plainWords, signal, toMat, again
     if (busy) return;
     busy = true;
     refused.length = 0;
+    if (!has.mine) count.textContent = '';
     for (const b of slip.querySelectorAll('.acts button')) b.disabled = true;
     let words;
     try {
