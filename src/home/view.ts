@@ -18,7 +18,8 @@ export function linesOf(db: Db, paper_id: number, page: number): Line[] {
 // A photo is never quite straight, so the box of a line is taller the longer the line is. That tells how far the page
 // leans, and the left edges tell which way.
 function leanOf(lines: Line[]): number {
-  const boxes = lines.flatMap((l) => (l.box ? [l.box] : []));
+  // A speck on the photo can be read as a line of its own. It says nothing about the lean.
+  const boxes = lines.flatMap((l) => (l.box && l.box[2] - l.box[0] > 0.02 ? [l.box] : []));
   const mean = (of: (b: number[]) => number) => boxes.reduce((sum, b) => sum + of(b), 0) / boxes.length;
   const slope = (x: (b: number[]) => number, y: (b: number[]) => number) => {
     const [mx, my] = [mean(x), mean(y)];

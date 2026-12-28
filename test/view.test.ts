@@ -20,3 +20,10 @@ test('words quoted up to the middle of a sentence are shown to the end of it, an
   assert.equal(says('Pay by 1 August.'), 'Pay by 1 August.');
   assert.equal(says('words that are not there'), 'words that are not there');
 });
+
+test('a speck on a leaning photo does not tilt the pencil', () => {
+  const boxes = [[0.182, 0.1965, 0.426, 0.218], [0.181, 0.24, 0.319, 0.257], [0.177, 0.33, 0.45, 0.35], [0.1765, 0.3735, 0.7888, 0.4042]];
+  const lean = (of: number[][]) => underline('0123456789'.repeat(9), of.map((box, i) => ({ start: i * 10, end: i * 10 + 9, box: box as [number, number, number, number] })), [{ start: 30, end: 39 }], true)[0][4];
+  assert.ok(lean(boxes) > 0.01);
+  assert.equal(lean([...boxes, [0.2631, 0.2458, 0.2658, 0.2473]]), lean(boxes));
+});
