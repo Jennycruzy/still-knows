@@ -13,6 +13,7 @@ export const config = {
   cost_when_not_told: 0.1,
   retries_on_failure: 1,
   tries_to_propose: 3,
+  steps_kept_to_answer: 5, // with this many steps left it is told to answer now
   search_hits_max: 10,
   question_max_chars: 400,
   question_papers_shown: 5,
@@ -38,6 +39,7 @@ export const config = {
   quote_min_words: 6,
   owed_lookback_months: 18,
   owed_amount_tolerance: 0.25,
+  owed_bill_max_age_months: 24, // an old bill never makes a new demand look right
   cancel_max_gap_months: 24,
   not_his_max_gap_months: 24,
   cancel_quiet_after_months: 12,

@@ -123,11 +123,82 @@ test('a proposal needs its proof, and a not-his needs two', () => {
   assert.equal(wrongField(null, schema), 'arguments');
 });
 
-test('bad proposals again and again, no proposal, or too many steps, end without an answer', async () => {
-  const wrong: Call = ['propose', { ...NOTHING, answer: 'owed' }];
-  await assert.rejects(lookThrough(desk([[wrong]]).d), Stuck);
+// What is left of a claim whose paper cannot be placed.
+const UNSURE = { ...NOTHING, what_to_check: '' };
+
+test("a claim without its paper on the last try is can't tell, and never the claim", async () => {
+  for (const claim of [{ ...NOTHING, answer: 'owed' }, { ...CLEARED, answer: 'not_owed', reason: 'not_his' }, { ...CLEARED, quote: 'Words that stand nowhere in it.', pointer: null }]) {
+    const why: string[] = [];
+    const { d, kept } = desk([[['propose', claim]]], { refused: (w) => why.push(w) });
+    assert.deepEqual((await lookThrough(d)).proposal, UNSURE);
+    assert.deepEqual(kept.proposals, [UNSURE]);
+    assert.deepEqual([why.length, /the last try, so it is can't tell$/.test(why[2])], [3, true], why.join('\n'));
+  }
+});
+
+test('no known answer, no proposal, or too many steps, end without an answer', async () => {
+  await assert.rejects(lookThrough(desk([[['propose', { ...NOTHING, answer: 'perhaps' }]]]).d), Stuck);
   await assert.rejects(lookThrough(desk(['He owes nothing.']).d), Stuck);
   await assert.rejects(lookThrough(desk([[['search_papers', { words: 'cancel' }]]], { steps_max: 3 }).d), /too many steps/);
+});
+
+test('near its last step it is told once to answer now', async () => {
+  const look: Call[] = [['search_papers', { words: 'cancel' }]];
+  const { d, shown } = desk([look, look, look, look, [['propose', NOTHING]]], { steps_max: 8 });
+  assert.equal((await lookThrough(d)).proposal.answer, 'cant_tell');
+  assert.deepEqual(shown.map((s, i) => (s.startsWith('You have 5 steps left.') ? i : null)).filter((i) => i !== null), [3]);
+  await assert.rejects(lookThrough(desk([look], { steps_max: 8 }).d), /too many steps/);
+});
+
+test('a line break sent as two signs is a line break, and lets no other words through', async () => {
+  const propose = (quote: string) => lookThrough(desk([[['propose', { ...CLEARED, reason: 'cancelled', pointer: null, quote }]]]).d);
+  const [first, ...rest] = QUOTE.split(' ');
+  for (const sign of ['\\n', '\\r\\n']) assert.equal((await propose(first + sign + rest.join(' '))).proposal.answer, 'not_owed');
+  const words = QUOTE.split(' ');
+  for (const bad of [`${words[0]}\\n${words.slice(2).join(' ')}`, `${QUOTE}\\nNothing is owed.`, words.toReversed().join('\\n')]) assert.equal((await propose(bad)).proposal.answer, 'cant_tell', bad);
+});
+
+test('"paid" from a line without the sum is turned back once, and then left to the checks', async () => {
+  const text = 'Orrin Lake Water\n5 May 2016\nAccount OL-31\nPAID in full with our thanks to you\nAmount paid for April 2016: $48.00 by cheque';
+  const from = (quote: string) => ({ ...NOTHING, answer: 'not_owed', reason: 'paid', proof_paper_id: 2, pointer: { paper_id: 2, page: 1, char_start: text.indexOf(quote), char_end: text.indexOf(quote) + quote.length }, quote });
+  const [stamp, line] = [from('PAID in full with our thanks to you'), from('Amount paid for April 2016: $48.00 by cheque')];
+  const go = async (turns: Call[][], asks_cents: number | null) => {
+    const s = desk([...turns, [['draft_reply', { case_id: 7, body: 'Please confirm.' }]]], { asks_cents });
+    shelve(s.d.db, { name: 'receipt.txt', text });
+    return { quote: (await lookThrough(s.d)).proposal.quote, back: s.shown.filter((x) => /must hold the sum/.test(x)).length };
+  };
+  assert.deepEqual(await go([[['propose', stamp]], [['propose', line]]], 4800), { quote: line.quote, back: 1 });
+  assert.deepEqual(await go([[['propose', stamp]], [['propose', stamp]]], 4800), { quote: stamp.quote, back: 1 });
+  assert.deepEqual(await go([[['propose', line]]], 4800), { quote: line.quote, back: 0 });
+  assert.deepEqual(await go([[['propose', line]], [['propose', line]]], 5200), { quote: line.quote, back: 1 }, 'another sum is not this sum');
+});
+
+test('a claim turned back once goes to the checks as it was when nothing better comes', async () => {
+  const text = 'Orrin Lake Water\n5 May 2016\nAccount OL-31\nPAID in full with our thanks to you\nAmount paid for April 2016: $48.00 by cheque';
+  const quote = 'PAID in full with our thanks to you';
+  const stamp: Call = ['propose', { ...NOTHING, answer: 'not_owed', reason: 'paid', proof_paper_id: 2, pointer: { paper_id: 2, page: 1, char_start: text.indexOf(quote), char_end: text.indexOf(quote) + quote.length }, quote }];
+  const draft: Call = ['draft_reply', { case_id: 7, body: 'Please confirm.' }];
+  const look: Call = ['search_papers', { words: 'paid' }];
+  const go = async (turns: (Call[] | string)[], more = {}) => {
+    const s = desk(turns, { asks_cents: 4800, ...more });
+    shelve(s.d.db, { name: 'receipt.txt', text });
+    const { proposal } = await lookThrough(s.d);
+    assert.equal(s.kept.proposals.length, 1);
+    return [proposal.quote, s.kept.drafts.length];
+  };
+  assert.deepEqual(await go([[stamp], [draft]]), [quote, 1]);
+  assert.deepEqual(await go([[stamp], 'That is all.']), [quote, 0]);
+  assert.deepEqual(await go([[stamp], [look]], { steps_max: 4 }), [quote, 0]);
+  // Said in one breath with the claim, the reply does not get past the question.
+  assert.deepEqual(await go([[stamp, draft], [['propose', NOTHING]]]), [null, 0]);
+});
+
+test('what was refused is kept in our own words, with none of the letter in it', async () => {
+  const why: string[] = [];
+  const secret = 'Walter owes 4471';
+  await lookThrough(desk([[[secret, {}], ['search_papers', { [secret]: secret }], ['open_paper', { paper_id: 99 }], ['propose', { ...NOTHING, answer: secret }]], secret, [['propose', NOTHING]]], { refused: (w) => why.push(w) }).d);
+  assert.equal(why.length, 5, why.join('\n'));
+  assert.ok(!why.some((w) => /Walter|4471/.test(w)), why.join('\n'));
 });
 
 test('only the first proposal counts, an owed bill gets no reply, and bad words get one more try', async () => {
@@ -144,7 +215,9 @@ test('only the first proposal counts, an owed bill gets no reply, and bad words 
   const again = desk([[['propose', CLEARED]], [['draft_reply', { case_id: 7, body: 'This is a scam.' }]], [['draft_reply', { case_id: 7, body: 'Please explain.' }]]]);
   await lookThrough(again.d);
   assert.match(again.shown[2], /it says "scam"/);
-  await assert.rejects(lookThrough(desk([[['propose', CLEARED]], [['draft_reply', { case_id: 7, body: 'A scam.' }]]]).d), Stuck);
+  const twice = desk([[['propose', CLEARED]], [['draft_reply', { case_id: 7, body: 'A scam.' }]]]);
+  assert.equal((await lookThrough(twice.d)).proposal.answer, 'not_owed', 'the checks go on, and without words nothing is written');
+  assert.equal(twice.kept.drafts.length, 2);
 });
 
 test('fixed replies are not drafted, so nobody waits for them', async () => {
@@ -166,11 +239,11 @@ test('a badly filled form is put in order: empty boxes, stray quote marks, and t
 
 test('words that are not in the paper, or stand there twice, are given no place', async () => {
   const lost = desk([[['propose', { ...CLEARED, pointer: null, quote: 'We cancelled it for him.' }]]]);
-  await assert.rejects(lookThrough(lost.d), Stuck);
+  assert.deepEqual((await lookThrough(lost.d)).proposal, UNSURE);
   assert.match(lost.shown[1], /not accepted: pointer \(the words in quote must be copied exactly/);
   const twice = desk([[['propose', { ...CLEARED, proof_paper_id: 2, pointer: null, quote: 'Please cancel it.' }]]]);
   shelve(twice.d.db, { name: 'two.txt', text: 'Please cancel it.\nI have changed my mind about this:\nPlease cancel it.' });
-  await assert.rejects(lookThrough(twice.d), Stuck);
+  assert.deepEqual((await lookThrough(twice.d)).proposal, UNSURE);
 });
 
 test('a bill too old to compare is sent back once, and then taken as it is', async () => {
@@ -182,16 +255,16 @@ test('a bill too old to compare is sent back once, and then taken as it is', asy
   assert.equal(kept.proposals.length, 1);
 });
 
-test("I can't tell stands without a paper that cannot be placed, and nothing else does", async () => {
+test("I can't tell stands without a paper that cannot be placed, and a claim without one comes to the same", async () => {
   const lost = { ...NOTHING, ruled_out: 'cancelled', proof_paper_id: 1, quote: 'Words that stand nowhere in it.' };
   const { d, kept, shown } = desk([[['propose', lost]]]);
   const { proposal } = await lookThrough(d);
   assert.match(shown[1], /not accepted: pointer/);
   assert.deepEqual(proposal, NOTHING);
   assert.deepEqual(kept.proposals, [NOTHING]);
-  for (const answer of ['not_owed', 'owed']) await assert.rejects(lookThrough(desk([[['propose', { ...lost, answer, reason: 'cancelled' }]]]).d), Stuck);
+  for (const answer of ['not_owed', 'owed']) assert.deepEqual((await lookThrough(desk([[['propose', { ...lost, answer, reason: 'cancelled' }]]]).d)).proposal, UNSURE);
   // The last try decides: two weak answers and then a claim without its place is still no claim.
-  await assert.rejects(lookThrough(desk([[['propose', lost]], [['propose', lost]], [['propose', { ...lost, answer: 'not_owed', reason: 'paid' }]]]).d), Stuck);
+  assert.deepEqual((await lookThrough(desk([[['propose', lost]], [['propose', lost]], [['propose', { ...lost, answer: 'not_owed', reason: 'paid' }]]]).d)).proposal, UNSURE);
 });
 
 test('an ending after the months charged is turned back once, when the same paper says nothing is owed', async () => {

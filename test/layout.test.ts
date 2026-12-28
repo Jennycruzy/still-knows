@@ -81,16 +81,16 @@ const NAME = 'Sawyer Brook Water District';
 const OLD_BILL = [NAME, '8 Millrace Lane', '5 October 2026', 'Walter Pruett, 118 Tamarack Road', 'Account SB-1029', 'Water, 1 July 2026 to 30 September 2026', 'Amount due $40.00', `Pay to: ${NAME}, 8 Millrace Lane, or call 555-0171`].join('\n');
 const reminder = (o: { months?: string; sum?: string; end?: string } = {}) => [NAME, '10 November 2026', 'Walter Pruett, 118 Tamarack Road', 'Account SB-1029', `This bill is still open: ${o.months ?? '1 July 2026 to 30 September 2026'}.`, `Amount due ${o.sum ?? '$40.00'}`, o.end ?? 'Please pay at 8 Millrace Lane.'].join('\n');
 
-async function owed(text: string, extra: { name: string; text: string; date?: string | null }[] = [], bill = OLD_BILL, proofSays = 'Amount due $40.00') {
+async function owed(text: string, extra: { name: string; text: string; date?: string | null }[] = [], bill = OLD_BILL, proofSays = 'Amount due $40.00', came_in = '2026-12-28', kept: string | null = '2026-10-05') {
   const db = freshDb();
   const scope = { archive_id: FAMILY, visit_id: FAMILY };
-  const id = shelve(db, { name: 'water bill.pdf', text: bill, date: '2026-10-05' });
+  const id = shelve(db, { name: 'water bill.pdf', text: bill, date: kept });
   for (const p of extra) shelve(db, p);
   const sum = /Amount due \$(\d+\.\d\d)/.exec(text)?.[1] ?? null;
   const months = periodIn(text);
   const letter: Letter = { text, sender: NAME, creditor: NAME, name: 'Walter Pruett', account: 'SB-1029', amount: sum, period_start: months?.[0] ?? null, period_end: months?.[1] ?? null };
   return decide({
-    db, scope, letter, papers_reach: '2026-12-01', unchanged: () => true, ask: yesReader('owed', months, bill, sum),
+    db, scope, letter, papers_reach: '2026-12-01', came_in, unchanged: () => true, ask: yesReader('owed', months, bill, sum),
     put: { answer: 'owed', reason: null, ruled_out: null, proof_paper_id: id, pointer: pointAt(db, id, proofSays), quote: proofSays, proof2_paper_id: null, pointer2: null, quote2: null, clues: [] },
   });
 }
@@ -101,6 +101,15 @@ test('a reminder for the very bill he kept is owed, though it repeats less than 
   assert.deepEqual([d.answer, d.failed_check], ['owed', null], JSON.stringify(d.checks.filter((c) => !c.passed)));
   assert.match(d.words, /the bill you already kept: his account, the same months and the same \$40\.00/);
   assert.equal((await owed(reminder({ end: 'Please pay at the office.' }))).answer, 'owed');
+});
+
+test('an old bill never makes a new demand look right, whatever day the demand prints', async () => {
+  const on = (came_in: string, kept?: string | null, text = reminder()) => owed(text, [], OLD_BILL, 'Amount due $40.00', came_in, kept);
+  assert.deepEqual(failed(await on('2028-10-05')), ['owed', null], 'two years to the day');
+  assert.deepEqual(failed(await on('2028-10-06')), ['cant_tell', 'bill_fits']);
+  assert.deepEqual(failed(await on('2026-12-28', null)), ['cant_tell', 'bill_fits'], 'a bill without a day');
+  assert.deepEqual(failed(await on('2026-12-28', '2029-01-01')), ['cant_tell', 'bill_fits'], 'a bill from years ahead');
+  for (const printed of ['10 November 2026', '1 October 2026']) assert.deepEqual(failed(await on('2030-01-02', '2026-10-05', reminder().replace('10 November 2026', printed))), ['cant_tell', 'bill_fits']);
 });
 
 test('a reminder for a bill he did pay is never owed', async () => {

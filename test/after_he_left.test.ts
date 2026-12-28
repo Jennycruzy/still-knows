@@ -33,7 +33,7 @@ async function ask(letter: Letter, others: Shelved[], reader?: ReturnType<typeof
   const seen: string[] = [];
   const answers = reader ?? yesReader('cancelled', months, cancel.text, '42.00');
   const d = await decide({
-    db, scope, letter, papers_reach: papersReach(db, scope, letter, Date.now(), '2026-12-28').last, unchanged: () => true,
+    db, scope, letter, papers_reach: papersReach(db, scope, letter, Date.now(), '2026-12-28').last, came_in: '2026-12-28', unchanged: () => true,
     ask: async (q) => { seen.push(q.messages.map((m) => ('text' in m ? m.text : '')).join('\n')); return answers(q); },
     put: { answer: 'not_owed', reason: 'cancelled', ruled_out: null, proof_paper_id: id, pointer: pointAt(db, id, quote), quote, proof2_paper_id: null, pointer2: null, quote2: null, clues: [] },
   });

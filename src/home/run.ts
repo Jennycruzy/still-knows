@@ -5,7 +5,7 @@ import { lookThrough, Stuck, type PastCase, type Proposal } from './agent.ts';
 import { getCase, moveCase } from './cases.ts';
 import { inOneGo, logLine, type Db } from './db.ts';
 import { centsOf, decide, papersReach, quoteAt, saysCleared, type Decision, type Since } from './decide.ts';
-import { shortAccount, shortNumbers, tell } from './events.ts';
+import { keepWhy, shortAccount, shortNumbers, tell } from './events.ts';
 import { herWords } from './familycopy.ts';
 import { addMonths, dayCharged, daySaid, holds, inWords, isDate, squash, whoWrites, type Period } from './facts.ts';
 import { likenLetter, searchBoth } from './meaning.ts';
@@ -25,6 +25,7 @@ export type Run = {
   meaning?: Meaning | null;
   by_post?: boolean; // a copy with no mail of its own prints every reply
   picture?: Buffer; limits?: Limits; signal?: AbortSignal; now?: number;
+  came_in?: string; // for a set of letters only: the day this one came in. Otherwise it came today, whatever is printed on it
 };
 
 // The page went away, which is not the same as her pressing "Stop".
@@ -153,7 +154,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
     let proposal_id = 0;
     let body: string | null = null;
     const { proposal, steps } = await lookThrough({
-      db, scope, case_id, ask: meter.ask, letter: text, picture: run.picture, today: inWords(today), charged_from: letter.period_start, bill_since: addMonths(letter.period_start ?? today, -config.owed_lookback_months), papers_reach: reach.last ? inWords(reach.last) : 'no dated paper yet',
+      db, scope, case_id, ask: meter.ask, letter: text, picture: run.picture, today: inWords(today), asks_cents: centsOf(amount), charged_from: letter.period_start, bill_since: addMonths(letter.period_start ?? today, -config.owed_lookback_months), papers_reach: reach.last ? inWords(reach.last) : 'no dated paper yet',
       steps_max: limits.steps, signal: run.signal, near, note: herWords(db, case_id), find: async (words) => (await find(words)).hits,
       pastCases: (company) => pastCases(db, scope, company),
       proposed: (p) => { proposal_id = saveProposal(db, letter.id, p); },
@@ -168,10 +169,11 @@ export async function runLetter(run: Run): Promise<Outcome> {
         tell(db, case_id, event as 'search', fields);
         if (event === 'paper_opened') paperOpened(String(fields.name));
       },
+      refused: (why) => keepWhy(db, case_id, why),
     });
 
     const decision = await decide({
-      db, scope, letter: { ...letter, text }, put: proposal, ask: meter.ask, papers_reach: reach.last, unchanged: run.unchanged, signal: run.signal,
+      db, scope, letter: { ...letter, text }, put: proposal, ask: meter.ask, papers_reach: reach.last, came_in: run.came_in ?? today, unchanged: run.unchanged, signal: run.signal,
       near: meaning_used ? near.slice(0, config.second_reader_near_papers).map((h) => h.paper_id) : [],
       approved_domain: approvedDomain(db, scope, creditor, account),
       told: (paper) => cameFrom(db, paper.id),
@@ -209,6 +211,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
     }
     if (getCase(db, case_id, visit_id)?.state === 'digging') moveCase(db, case_id, visit_id, 'give_up', 'code');
     logLine(db, { case_id, kind: 'stuck', text: e instanceof Stuck ? `stopped: ${e.message}` : 'stopped: something we rely on did not answer', public: true });
+    keepWhy(db, case_id, `stuck: ${e instanceof Stuck ? e.message : e instanceof Error ? e.name : 'no reason given'}`);
     tell(db, case_id, 'stuck', { words: 'I could not finish. Nothing was sent. Try again.' });
     return done('stuck');
   }

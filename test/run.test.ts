@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { SAMPLES } from '../fixtures/family.ts';
 import type { Ask } from '../src/connectors/model.ts';
@@ -8,6 +10,7 @@ import { getCase, openCase } from '../src/home/cases.ts';
 import { FAMILY } from '../src/home/db.ts';
 import { stepsSince } from '../src/home/events.ts';
 import { runLetter, type Limits } from '../src/home/run.ts';
+import { says } from './letters.ts';
 import { letterText, PLAN, sampleModel, type Id } from './desk.ts';
 import { freshDb, shelve, shelveWalter, visitArchive } from './shelf.ts';
 
@@ -68,6 +71,27 @@ test('when the meaning search is away, his words are searched, the log says so o
   assert.equal(s.state().answer, 'not_owed');
   assert.equal(asked, 3, 'his papers, the visit and the earlier letters, for the first look only');
   assert.equal((s.db.prepare("SELECT count(*) AS n FROM log WHERE kind = 'away' AND public = 1").get() as { n: number }).n, 1);
+});
+
+test('how old his bill is goes by the real day, and nothing printed on a letter changes that', async () => {
+  const s = setUp('water');
+  await s.go({ now: Date.UTC(2029, 0, 5) });
+  const failed = s.db.prepare("SELECT check_id FROM checks WHERE passed = 0").all().map((c) => c.check_id);
+  assert.deepEqual([s.state().answer, failed], ['cant_tell', ['bill_fits']]);
+  // Only a set of letters can name another day.
+  const home = join(import.meta.dirname, '../src');
+  const naming = readdirSync(home, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts') && /came_in/.test(readFileSync(join(home, f), 'utf8')));
+  assert.deepEqual(naming.sort(), ['home/decide.ts', 'home/run.ts', 'home/run_set.ts']);
+});
+
+test('why a letter got stuck is kept, and is on neither the page nor the public log', async () => {
+  const s = setUp('water');
+  await s.go({ ask: async (q: Parameters<Ask>[0]) => (q.job === 'propose' ? says('', [{ id: 'a', name: 'propose', args: { answer: 'Walter owes 4471' } }]) : s.ask(q)) });
+  stuck(s);
+  const why = s.db.prepare("SELECT text, public FROM log WHERE kind = 'why' ORDER BY id").all() as { text: string; public: number }[];
+  assert.deepEqual([why.length, why.at(-1)!.text], [4, 'stuck: no proposal was in the right form']);
+  assert.ok(why.every((w) => w.public === 0 && !/Walter|4471/.test(w.text)));
+  assert.ok(!stepsSince(s.db, s.case_id, 0).some((e) => (e.event as string) === 'why'));
 });
 
 test('log-no-account: the log anyone may read never holds a whole account number', async () => {

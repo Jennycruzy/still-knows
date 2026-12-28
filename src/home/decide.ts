@@ -35,6 +35,7 @@ export type Since = { paper_id: number; came: string; known: boolean }; // known
 export type Question = {
   db: DatabaseSync; scope: Scope; letter: Letter; put: Put; ask: Ask;
   papers_reach: string | null;
+  came_in: string; // the day the letter came in, never a day printed on it
   unchanged: (paper: PaperRow) => boolean; // the stored file still has the hash it came with
   approved_domain?: string | null; // where her approved reply on this account went
   told?: (paper: PaperRow) => string | null; // the domain a company's message came from
@@ -392,6 +393,8 @@ export async function decide(q: Question): Promise<Decision> {
   function billChanged(): string | null {
     const off = (what: string) => `This does not match his last bill: ${what}.`;
     if (!proof || !period || cents === null) return off('I could not compare them');
+    const kept = proof.doc_date;
+    if (!kept || kept < addMonths(q.came_in, -config.owed_bill_max_age_months) || kept > addMonths(q.came_in, config.owed_bill_max_age_months)) return off(`that bill is ${kept ? `from ${kept.slice(0, 4)}, too far from now` : 'not dated'}`);
     const last = periodIn(proof.text);
     const sum = last && askedOn(proof.text, last);
     if (!last || !sum) return off('I could not read his last bill for sure');

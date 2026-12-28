@@ -7,7 +7,7 @@ import type { ReadFile } from '../src/home/reader_client.ts';
 import { wrongIn } from '../measure/check.ts';
 import { runSet, totals, type SetLetter } from '../src/home/run_set.ts';
 import { chunksOf, layOut } from '../src/reader/pages.ts';
-import { inWords } from '../src/home/facts.ts';
+import { dayOnTop, inWords } from '../src/home/facts.ts';
 import { dueFor, OPEN, putFrom, readAs, says, yesReader } from './letters.ts';
 import { tempDir } from './tmp.ts';
 
@@ -26,18 +26,25 @@ function setUp(names: string[], proposal?: (typeof OPEN)[number]['proposal']) {
   const step = new Map<string, number>();
   const ask: Ask = async (q) => {
     calls++;
-    const now = db.prepare("SELECT id, visit_id FROM cases WHERE state = 'digging'").get() as { id: number; visit_id: string };
-    const one = open[Number(now.visit_id.split('-').at(-1))];
+    // Several letters may be worked on at once, and some have the same words with other papers behind them.
+    // The case number tells them apart, and to the second reader the paper it is given.
+    const said = q.messages.map((m) => ('text' in m ? m.text : '')).join('\n');
+    const alike = open.filter((o) => said.includes(o.letter.trim()));
+    const number = /This case is (\d+)\./.exec(q.system)?.[1];
+    const visit = number && (db.prepare('SELECT visit_id FROM cases WHERE id = ?').get(Number(number)) as { visit_id: string }).visit_id;
+    const one = visit ? open[Number(visit.split('-').at(-1))] : alike.find((o) => q.job === 'doubt' && said.includes(o.papers.find((p) => p.name === o.proposal.proof)!.text.trim())) ?? alike[0];
+    assert.ok(alike.includes(one), 'the letter is in what is asked');
     const l = readAs(one.letter, one.sender, one.creditor);
     if (q.job === 'read') return says(JSON.stringify({ sender: l.sender, creditor: l.creditor, amount: l.amount, account: l.account, name: l.name, period_start: l.period_start, period_end: l.period_end, letter_date: null, printed_email: null }));
     const proof = one.papers.find((p) => p.name === one.proposal.proof)!;
     const theirs = q.messages.some((m) => 'text' in m && /\[paper 1\][^\n]*\n[^\n]*\nFile name: msg/.test(m.text));
     if (q.job === 'doubt') return yesReader(theirs ? 'company_cleared' : one.proposal.reason ?? 'owed', l.period_start ? [l.period_start, l.period_end!] : null, proof.text)(q);
-    const ids = new Map((db.prepare('SELECT id, name FROM papers WHERE visit_id = ?').all(now.visit_id) as { id: number; name: string }[]).map((r) => [r.name, r.id]));
+    const ids = new Map((db.prepare('SELECT id, name FROM papers WHERE visit_id = ?').all(visit!) as { id: number; name: string }[]).map((r) => [r.name, r.id]));
     const n = step.get(one.name) ?? 0;
     step.set(one.name, n + 1);
     if (n === 0) return says('', [{ id: 'a', name: 'open_paper', args: { paper_id: ids.get(proof.name) } }]);
-    if (n > 1) return says('', [{ id: 'c', name: 'draft_reply', args: { case_id: now.id, body: 'Please confirm in writing that nothing is owed.' } }]);
+    // Turned back, it says the same again.
+    if (n > 1 && !JSON.stringify(q.messages.at(-1)).includes('not accepted')) return says('', [{ id: 'c', name: 'draft_reply', args: { case_id: Number(number), body: 'Please confirm in writing that nothing is owed.' } }]);
     return says('', [{ id: 'b', name: 'propose', args: { ...putFrom(db, ids, one.proposal), what_to_check: '' } }]);
   };
   // Each of these letters was written as if his papers ran on to the end of 2016.
@@ -65,15 +72,17 @@ test('his own cancellation does not carry a letter past a message from an addres
   assert.deepEqual(got, [['the sorry came from somebody else', 'cant_tell', 'no_doubt'], ['they said sorry', 'not_owed', null]]);
 });
 
-test('every open letter goes the whole way, and only a claim with a paper missing gets stuck', async () => {
+test("every open letter goes the whole way, none gets stuck, and a claim with a paper missing is can't tell", async () => {
   const s = setUp(OPEN.map((o) => o.name));
   const results = await runSet(s.set, { ...s.options, most: 1000 });
   const t = totals(results);
   assert.deepEqual([t.letters, t.not_run], [OPEN.length, 0]);
   const short = OPEN.filter((o) => o.proposal.reason === 'not_his' && !o.proposal.proof2).map((o) => o.name);
-  assert.deepEqual(results.filter((r) => r.got === 'stuck').map((r) => r.name), short);
+  const why = s.options.db.prepare("SELECT c.id, l.text FROM log l JOIN cases c ON c.id = l.case_id WHERE l.kind = 'why' ORDER BY l.id").all();
+  assert.equal(t.stuck, 0, JSON.stringify([results.filter((r) => r.got === 'stuck').map((r) => r.name), why]));
+  for (const r of results.filter((x) => short.includes(x.name))) assert.equal(r.got, 'cant_tell', r.name);
   assert.equal(t.real_bills_called_not_owed, 0);
-  assert.deepEqual(results.filter((r) => r.right !== 'cant_tell' && r.got !== r.right && r.got !== 'stuck').map((r) => r.name), ["another man's gas account"].filter((n) => !short.includes(n)));
+  assert.deepEqual(results.filter((r) => r.right !== 'cant_tell' && r.got !== r.right && !short.includes(r.name)).map((r) => r.name), ["another man's gas account"].filter((n) => !short.includes(n)));
 });
 
 test('the reader is wiped once behind a set, and the meaning search keeps nothing of it but what was there before', async () => {
@@ -119,4 +128,52 @@ test('a published run is counted again from its rows, and a changed figure or ro
   assert.equal(wrongIn(s.set, { ...run, right: 9 }).length, 1);
   assert.match(wrongIn(s.set, { ...run, results: [{ ...run.results[0], right: 'owed' }, run.results[1]] }).join(), /the letter says not_owed/);
   assert.match(wrongIn(s.set, { ...run, results: run.results.slice(1) }).join(), /no row/);
+});
+
+test('three letters at once, with each paper opened once, come out just like one after another', async () => {
+  const names = OPEN.map((o) => o.name);
+  const rows = (db: ReturnType<typeof openDb>) => ({
+    checks: db.prepare('SELECT l.case_id, c.check_id, c.passed, c.detail FROM checks c JOIN proposals p ON p.id = c.proposal_id JOIN letters l ON l.id = p.letter_id ORDER BY l.case_id, c.id').all(),
+    papers: db.prepare('SELECT id, name, sha256, state, how, pages, doc_date, role FROM papers ORDER BY id').all(),
+    words: db.prepare('SELECT paper_id, page, char_start, char_end, text FROM chunks ORDER BY paper_id, id').all(),
+  });
+  const plain = (all: Awaited<ReturnType<typeof runSet>>) => all.map(({ seconds, ...r }) => r).sort((a, b) => a.name.localeCompare(b.name));
+  const run = async (at_once: number) => {
+    const s = setUp(names);
+    const opened: string[] = [];
+    const results = await runSet(s.set, { ...s.options, most: 1000, at_once, read: (bytes, name, pages, more) => (opened.push(`${name} ${bytes}`), read(bytes, name, pages, more)) });
+    assert.equal(new Set(opened).size, opened.length, 'no paper is opened twice');
+    assert.ok(opened.length < (s.options.db.prepare('SELECT count(*) AS n FROM papers').get() as { n: number }).n);
+    return { results: plain(results), ...rows(s.options.db) };
+  };
+  assert.deepEqual(await run(3), await run(1));
+});
+
+test('three at once still never go past the money, and a letter waits for what the others give back', async () => {
+  const s = setUp(OPEN.slice(0, 8).map((o) => o.name));
+  const results = await runSet(s.set, { ...s.options, limits: { ...s.options.limits, spend: 0.2 }, most: 0.5, at_once: 3 });
+  const spent = results.reduce((sum, r) => sum + r.cost, 0);
+  assert.ok(spent <= 0.5 && spent > 0.25, String(spent));
+  assert.ok(results.filter((r) => r.got !== 'not_run').length > 2);
+});
+
+test('only in a set, and only for the age of the bill, a letter comes in on the day printed on top', async () => {
+  const names = OPEN.filter((o) => o.right_answer === 'owed' && dayOnTop(o.letter)?.startsWith('2016')).map((o) => o.name);
+  assert.ok(names.length > 3);
+  const got = async (real_day: boolean) => {
+    const s = setUp(names);
+    return runSet(s.set, { ...s.options, real_day });
+  };
+  const [printed, real] = [await got(false), await got(true)];
+  assert.ok(printed.some((r) => r.got === 'owed' && r.came_in!.startsWith('2016')));
+  const today = new Date().toISOString().slice(0, 10);
+  assert.ok(real.every((r) => r.got === 'cant_tell' && r.failed_check === 'bill_fits' && r.came_in === today), JSON.stringify(real));
+  assert.equal(dayOnTop('Dear Mr Pruett,\nPlease pay $40.00 by 5 May 2016.'), null, 'a day further down is not the day of the letter');
+});
+
+test('a day later than today counts as today', async () => {
+  const s = setUp([A]);
+  s.set[0].letter = `1 January 2099\n\n${s.set[0].letter}`;
+  const [r] = await runSet(s.set, s.options);
+  assert.equal(r.came_in, new Date().toISOString().slice(0, 10));
 });

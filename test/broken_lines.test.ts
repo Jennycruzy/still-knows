@@ -4,7 +4,7 @@ import { FAMILY } from '../src/home/db.ts';
 import { decide } from '../src/home/decide.ts';
 import { notRenewed, paidOn, payDetails, saysNothingOwed, saysPaid, strangePayee, unbroken, whoWrites, widen } from '../src/home/facts.ts';
 import { restExplained } from '../src/home/sums.ts';
-import { OPEN, putFrom, readAs, shelfFor, yesReader } from './letters.ts';
+import { cameIn, OPEN, putFrom, readAs, shelfFor, yesReader } from './letters.ts';
 import { wrapped } from './shelf.ts';
 
 // A photo ends its lines where the paper did. The words mean the same, and so must the answer.
@@ -17,7 +17,7 @@ async function answers(lay?: (text: string) => string): Promise<Map<string, stri
     const read = readAs(o.letter, o.sender, o.creditor);
     const months = read.period_start ? [read.period_start, read.period_end!] as [string, string] : null;
     const d = await decide({
-      db, scope, letter: { ...read, text: lay ? lay(o.letter) : o.letter }, put: putFrom(db, ids, o.proposal), papers_reach: '2030-01-01', unchanged: () => true,
+      db, scope, letter: { ...read, text: lay ? lay(o.letter) : o.letter }, put: putFrom(db, ids, o.proposal), papers_reach: '2030-01-01', came_in: cameIn(o.letter), unchanged: () => true,
       approved_domain: o.reply_domain, told: (p) => domains.get(p.id) ?? null,
       ask: yesReader(o.proposal.answer === 'owed' ? 'owed' : o.proposal.reason!, months, o.papers.find((p) => p.name === o.proposal.proof)?.text ?? ''),
     });
@@ -47,7 +47,7 @@ test('a neighbour\'s word about his account is good for the years around it, how
     const { db, ids } = shelfFor(o);
     const read = readAs(o.letter, o.sender, o.creditor);
     const d = await decide({
-      db, scope: { archive_id: FAMILY, visit_id: FAMILY }, letter: { ...read, text: o.letter }, put: putFrom(db, ids, near.proposal), papers_reach: '2030-01-01', unchanged: () => true,
+      db, scope: { archive_id: FAMILY, visit_id: FAMILY }, letter: { ...read, text: o.letter }, put: putFrom(db, ids, near.proposal), papers_reach: '2030-01-01', came_in: cameIn(o.letter), unchanged: () => true,
       approved_domain: null, told: () => null, ask: yesReader('not_his', [read.period_start!, read.period_end!], ''),
     });
     return [d.answer, d.failed_check];

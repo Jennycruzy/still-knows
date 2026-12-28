@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Ask, Said } from '../src/connectors/model.ts';
 import type { Letter, Put } from '../src/home/decide.ts';
-import { accountsIn, datesIn, dayCharged, moneyIn, periodIn, squash, writtenOn, type Period } from '../src/home/facts.ts';
+import { accountsIn, datesIn, dayCharged, dayOnTop, moneyIn, periodIn, squash, writtenOn, type Period } from '../src/home/facts.ts';
 import { pagesOf, type Pointer } from '../src/home/search.ts';
 import type { Db } from '../src/home/db.ts';
 import { freshDb, shelve } from './shelf.ts';
@@ -17,6 +17,10 @@ export const OPEN = JSON.parse(readFileSync(join(import.meta.dirname, '../fixtur
 export const dueFor = (o: Open) => (o.proposal.answer === o.right_answer ? o.right_answer : 'cant_tell');
 
 export const says = (text: string, calls: Said['calls'] = [], cost = 0.01): Said => ({ text, calls, cost, seconds: 0.1, model: 'scripted' });
+
+// The day a letter of the open set is taken to come in, as in the set runs.
+export const NOW = '2026-12-28';
+export const cameIn = (text: string) => [dayOnTop(text) ?? NOW, NOW].sort()[0];
 
 // The letter as a careful reader would copy it out.
 export function readAs(text: string, sender: string, creditor: string): Letter {

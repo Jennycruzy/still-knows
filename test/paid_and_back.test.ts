@@ -22,7 +22,7 @@ async function ask(others: Shelved[] = [], letterText = LETTER, proof = receipt)
   const letter = readAs(letterText, FIRM, FIRM);
   const day = letter.period_start ? [letter.period_start, letter.period_end!] as [string, string] : null;
   const d = await decide({
-    db, scope, letter, papers_reach: '2016-12-11', unchanged: () => true, ask: yesReader('paid', day, proof.text, '84.00'),
+    db, scope, letter, papers_reach: '2016-12-11', came_in: '2026-12-28', unchanged: () => true, ask: yesReader('paid', day, proof.text, '84.00'),
     put: { answer: 'not_owed', reason: 'paid', ruled_out: null, proof_paper_id: id, pointer: pointAt(db, id, QUOTE), quote: QUOTE, proof2_paper_id: null, pointer2: null, quote2: null, clues: [] },
   });
   return { answer: d.answer, failed: d.checks.filter((c) => !c.passed).map((c) => c.check), words: d.words };

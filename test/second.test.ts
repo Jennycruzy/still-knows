@@ -35,7 +35,7 @@ async function run(o: Sent, { db, papers, textOf, lay } = plainShelf) {
   const row = o.claim.answer === 'owed' ? 'owed' : o.claim.reason!;
   return decide({
     db, scope, letter, put: putFrom(db, papers, o.claim), ask: yesReader(row, months, textOf(o.claim.proof), o.read.amount),
-    papers_reach: papersReach(db, scope, letter, Date.now(), '2026-12-28').last, unchanged: () => true,
+    papers_reach: papersReach(db, scope, letter, Date.now(), '2026-12-28').last, came_in: '2026-12-28', unchanged: () => true,
   });
 }
 

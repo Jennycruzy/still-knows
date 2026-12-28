@@ -1,8 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.ts';
 import type { Ask, Message, Tool } from '../connectors/model.ts';
-import { fill, fromFile, HELPER, HER_NOTE, NEAREST, REDRAFT } from './prompts.ts';
-import { datesIn, findQuote, saysNothingOwed } from './facts.ts';
+import { fill, fromFile, HELPER, HER_NOTE, NEAREST, REDRAFT, TIME_TO_ANSWER } from './prompts.ts';
+import { datesIn, findQuote, moneyIn, saysNothingOwed, widen } from './facts.ts';
 import { openPaper, pagesOf, paperInScope, searchPapers, textOf, type Ask as Search, type Hit, type Pointer, type Scope } from './search.ts';
 import { clausesOf } from './sums.ts';
 
@@ -100,7 +100,8 @@ function wrongProposal(p: Proposal): string | null {
 }
 
 const said = (v: unknown) => (v === undefined || v === '' || (typeof v === 'string' && /^(null|none)$/i.test(v.trim())) ? null : v);
-const bare = (quote: unknown) => (typeof quote === 'string' ? quote.trim().replace(/^["“”']+|["“”']+$/g, '').trim() || null : quote ?? null);
+// A line break is sometimes sent as the two signs that stand for it. The words around it stay as they are.
+const bare = (quote: unknown) => (typeof quote === 'string' ? quote.replace(/(?:\\r)?\\n/g, '\n').trim().replace(/^["“”']+|["“”']+$/g, '').trim() || null : quote ?? null);
 
 // Where the quoted words are. When a model gave no place, or a wrong one, code looks for the words itself: they must stand in that paper once.
 function placed(db: DatabaseSync, scope: Scope, paper_id: unknown, at: any, quote: unknown): unknown {
@@ -136,15 +137,17 @@ function inOrder(db: DatabaseSync, scope: Scope, args: any): any {
 }
 
 // "I can't tell" needs no proof. When the paper it leans on cannot be placed, the answer stands without it.
+// A claim that still names no paper and words on the last try has shown nothing, so that is all it can be too.
 function unsure(args: any): Proposal | null {
-  if (!isType(args, 'object') || args.answer !== 'cant_tell') return null;
-  const plain = { ...args, reason: null, ruled_out: null, proof_paper_id: null, pointer: null, quote: null, proof2_paper_id: null, pointer2: null, quote2: null };
+  if (!isType(args, 'object') || !PROPOSE.properties.answer.enum.includes(args.answer)) return null;
+  const what_to_check = args.answer === 'cant_tell' ? args.what_to_check : '';
+  const plain = { ...args, answer: 'cant_tell', what_to_check, reason: null, ruled_out: null, proof_paper_id: null, pointer: null, quote: null, proof2_paper_id: null, pointer2: null, quote2: null };
   return wrongField(plain, PROPOSE) || wrongProposal(plain) ? null : plain;
 }
 
 const HINTS: Record<string, string> = {
   pointer: 'the words in quote must be copied exactly from that paper', pointer2: 'the words in quote2 must be copied exactly from that second paper',
-  proof_paper_id: 'name the paper', quote: 'copy the words from the paper', proof2_paper_id: 'not_his needs two papers', quote2: 'copy the words from the second paper',
+  proof_paper_id: 'name the paper', quote: 'copy the words from the paper', proof2_paper_id: 'not_his needs two papers. If there is no second one, answer cant_tell', quote2: 'copy the words from the second paper',
 };
 
 // It ended after the months charged, so "cancelled" cannot settle them. But the same paper says nothing is owed, and that may.
@@ -152,6 +155,16 @@ function clearedInstead(db: DatabaseSync, scope: Scope, p: Proposal, from: strin
   if (p.answer !== 'not_owed' || p.reason !== 'cancelled' || !from || !paperInScope(db, scope, p.proof_paper_id!)) return false;
   const ends = datesIn(p.quote ?? '').map((d) => d.iso);
   return ends.length > 0 && ends.every((d) => d > from) && clausesOf(textOf(db, p.proof_paper_id!)).some(saysNothingOwed);
+}
+
+// "Paid" has to be shown by a line with the sum on it. A stamp or a heading beside it does not say what was paid.
+function withoutTheSum(db: DatabaseSync, scope: Scope, p: Proposal, cents: number | null | undefined): boolean {
+  if (p.answer !== 'not_owed' || p.reason !== 'paid' || cents == null || !paperInScope(db, scope, p.proof_paper_id!)) return false;
+  const page = pagesOf(db, p.proof_paper_id!).get(p.pointer!.page!) ?? '';
+  const at = findQuote(page, p.quote!, p.pointer!.char_start, p.pointer!.char_end);
+  if (!at) return false;
+  const { start, end } = widen(page, at);
+  return !moneyIn(page.slice(start, end)).includes(cents);
 }
 
 // Fields that mean nothing for this answer are emptied, so nothing later can lean on them.
@@ -169,6 +182,7 @@ export type Desk = {
   db: DatabaseSync; scope: Scope; case_id: number; ask: Ask;
   letter: string; picture?: Buffer; today: string; papers_reach: string;
   charged_from?: string | null; // the first day the letter charges for
+  asks_cents?: number | null; // the sum the letter asks for
   bill_since?: string; // an earlier bill older than this is too old to compare with
   steps_max?: number; signal?: AbortSignal;
   near?: Hit[]; // what code found for the letter before anyone asked, best first
@@ -178,7 +192,13 @@ export type Desk = {
   proposed: (p: Proposal) => void;
   drafted: (body: string) => string | null; // what is wrong with the words, if anything
   tell: (event: string, fields: Record<string, unknown>) => void;
+  refused?: (why: string) => void; // what was not taken and why, in our words only
 };
+
+// Only names we know go into what is kept. Anything else a model sent could be words from a letter.
+const claimOf = (args: any) => [args?.answer, args?.answer === 'cant_tell' ? args?.ruled_out : args?.reason].filter((v) => [...PROPOSE.properties.answer.enum, ...REASONS, 'owed'].includes(v)).join(', ') || 'propose';
+const KNOWN = new Set(['arguments', ...TOOLS.flatMap((t) => Object.keys(t.input.properties))]);
+const boxOf = (name: string) => (KNOWN.has(name) ? name : 'a box that is not asked for');
 
 // The best papers are laid out with the letter, whole when they are short, so the first look costs no step.
 function laidOut({ db, scope, near = [], tell }: Desk): string {
@@ -203,23 +223,44 @@ export async function lookThrough(desk: Desk): Promise<Found> {
   const steps_max = desk.steps_max ?? config.steps_per_letter;
   let proposal: Proposal | null = null;
   let drafted = false;
+  let noWords = false;
   let steps = 0;
   const faults = { propose: 0, draft: 0, silent: 0 };
   let askedForNewer = false;
+  let toldToEnd = false;
   let askedForReason = false;
+  let askedForSum = false;
+  let aside: { claim: Proposal; turn: number } | null = null;
+
+  // Kept so that a run that ended without an answer can be understood afterwards.
+  const refuse = (why: string, to_say: string) => {
+    desk.refused?.(why);
+    return to_say;
+  };
+
+  // A claim turned back only to be made better is kept. If nothing better comes, the checks judge it as it was.
+  const turnBack = (claim: Proposal, why: string, to_say: string) => {
+    aside = { claim: tidy(claim), turn: messages.length };
+    return refuse(why, to_say);
+  };
+  const takeAside = () => {
+    if (!proposal && aside && aside.turn < messages.length) desk.proposed((proposal = aside.claim));
+    return proposal;
+  };
 
   function use(name: string, given: any): string | Promise<string> {
     const tool = TOOLS.find((t) => t.name === name);
     let args = name === 'propose' ? inOrder(db, scope, given) : given;
-    if (!tool) return 'not accepted: there is no such tool';
+    if (!tool) return refuse('a tool that is not there', 'not accepted: there is no such tool');
     let bad = wrongField(args, tool.input) ?? (name === 'propose' ? wrongProposal(args) : null);
     if (bad && name === 'propose' && ++faults.propose >= config.tries_to_propose) {
       const plain = unsure(args);
-      if (!plain) throw new Stuck(`the proposal was not in the right form: ${bad}`);
+      desk.refused?.(`${claimOf(args)}: ${boxOf(bad)}, the last try${plain ? ", so it is can't tell" : ''}`);
+      if (!plain) throw new Stuck('no proposal was in the right form');
       [args, bad] = [plain, null];
     }
     if (bad) {
-      return `not accepted: ${bad}${name === 'propose' && HINTS[bad] ? ` (${HINTS[bad]})` : ''}`;
+      return refuse(`${name === 'propose' ? claimOf(args) : name}: ${boxOf(bad)}`, `not accepted: ${bad}${name === 'propose' && HINTS[bad] ? ` (${HINTS[bad]})` : ''}`);
     }
     if (name === 'search_papers') {
       const { words, ...only } = args as Search;
@@ -231,7 +272,7 @@ export async function lookThrough(desk: Desk): Promise<Found> {
     }
     if (name === 'open_paper') {
       const paper = paperInScope(db, scope, args.paper_id);
-      if (!paper) return 'not accepted: paper_id';
+      if (!paper) return refuse('open_paper: paper_id', 'not accepted: paper_id');
       const parts = openPaper(db, scope, args.paper_id, args);
       if (!parts) return 'cannot be opened';
       tell('paper_opened', { paper_id: paper.id, name: paper.name, doc_date: paper.doc_date, how: paper.how });
@@ -242,25 +283,34 @@ export async function lookThrough(desk: Desk): Promise<Found> {
       const since = desk.bill_since;
       if (!proposal && !askedForNewer && args.answer === 'owed' && since && (paperInScope(db, scope, args.proof_paper_id)?.doc_date ?? since) < since) {
         askedForNewer = true;
-        return `not accepted yet: that bill is too old to compare. Search the account number with year_from ${since.slice(0, 4)} for his newest bill, then propose again`;
+        return turnBack(args, 'owed: the bill is too old', `not accepted yet: that bill is too old to compare. Search the account number with year_from ${since.slice(0, 4)} for his newest bill, then propose again`);
       }
       if (!proposal && !askedForReason && clearedInstead(db, scope, args, desk.charged_from)) {
         askedForReason = true;
-        return 'not accepted yet: it ended after the months this letter charges for, so cancelled does not cover them. The same paper says nothing is owed. If the company wrote that, with no condition, the reason is company_cleared: propose again and quote those words with the account number. If not, answer cant_tell';
+        return turnBack(args, 'not_owed, cancelled: it ended after the months charged', 'not accepted yet: it ended after the months this letter charges for, so cancelled does not cover them. The same paper says nothing is owed. If the company wrote that, with no condition, the reason is company_cleared: propose again and quote those words with the account number. If not, answer cant_tell');
+      }
+      if (!proposal && !askedForSum && withoutTheSum(db, scope, args, desk.asks_cents)) {
+        askedForSum = true;
+        return turnBack(args, 'not_owed, paid: the line has no sum', "not accepted yet: for paid, the quoted words must hold the sum this letter asks for. Find the line of the company's or the bank's own paper that says this sum was paid, and propose again with those words. If no line says so, answer cant_tell");
       }
       if (!proposal) desk.proposed((proposal = tidy(args)));
       return 'received';
     }
-    if (args.case_id !== case_id) return 'not accepted: case_id';
-    if (!proposal) return 'not accepted: propose first';
-    if (proposal.answer === 'owed') return 'not accepted: no reply is written for owed';
+    if (args.case_id !== case_id) return refuse('draft_reply: case_id', 'not accepted: case_id');
+    if (!takeAside()) return refuse('draft_reply: before a proposal', 'not accepted: propose first');
+    if (proposal!.answer === 'owed') return 'not accepted: no reply is written for owed';
     if (drafted) return 'received';
     const problem = desk.drafted(args.body);
     if (!problem) {
       drafted = true;
       return 'received';
     }
-    if (++faults.draft > config.retries_on_failure) throw new Stuck('the reply broke a rule twice');
+    desk.refused?.(`draft_reply: ${problem}`);
+    // The checks still have their say. Without words of its own a "not owed" goes no further than that.
+    if (++faults.draft > config.retries_on_failure) {
+      noWords = true;
+      return 'not accepted';
+    }
     return fill(REDRAFT, { problem });
   }
 
@@ -271,19 +321,25 @@ export async function lookThrough(desk: Desk): Promise<Found> {
     const said = await desk.ask({ job: 'propose', system, messages, tools: TOOLS, max_tokens: config.model_tokens_per_step, signal: desk.signal });
     messages.push({ role: 'model', text: said.text, calls: said.calls });
     if (!said.calls.length) {
-      if (proposal) return { proposal, steps };
+      if (takeAside()) return { proposal: proposal!, steps };
+      desk.refused?.('words and no tool');
       if (++faults.silent > config.retries_on_failure) throw new Stuck('no answer was proposed');
       messages.push({ role: 'user', text: 'Use a tool. When you are done looking, record your answer with propose.' });
     }
     const answers: { id: string; text: string | Promise<string> }[] = [];
     for (const call of said.calls) {
       if (++steps > steps_max) {
-        if (proposal) return { proposal, steps: steps_max };
+        if (takeAside()) return { proposal: proposal!, steps: steps_max };
         throw new Stuck('too many steps');
       }
       answers.push({ id: call.id, text: use(call.name, call.args) });
     }
     for (const { id, text } of answers) messages.push({ role: 'tool', id, text: fromFile(await text) });
-    if (proposal && (drafted || !needsWords(proposal))) return { proposal, steps };
+    const left = steps_max - steps;
+    if (!proposal && !toldToEnd && said.calls.length && left <= config.steps_kept_to_answer && left > 0) {
+      toldToEnd = true;
+      messages.push({ role: 'user', text: fill(TIME_TO_ANSWER, { left }) });
+    }
+    if (proposal && (drafted || noWords || !needsWords(proposal))) return { proposal, steps };
   }
 }

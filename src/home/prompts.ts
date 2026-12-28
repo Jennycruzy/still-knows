@@ -94,6 +94,8 @@ export const TRY_AGAIN = 'That was not in the form we asked for. Answer again, i
 
 export const REDRAFT = 'Your reply broke a rule: {problem}. Write it again with draft_reply.';
 
+export const TIME_TO_ANSWER = 'You have {left} steps left. Stop looking now and record your answer with propose. If the papers you have seen do not settle it, answer cant_tell.';
+
 export function fill(prompt: string, values: Record<string, string | number>): string {
   return prompt.replace(/\{(\w+)\}/g, (_, name) => {
     if (!(name in values)) throw new Error(`nothing given for ${name}`);

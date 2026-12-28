@@ -29,12 +29,12 @@ function piecesOf(db: Db, paper: PaperRow): (Place & { text: string })[] {
 }
 
 // Demands and our own replies are claims, so they never go in.
-const NEW = `SELECT p.* FROM papers p WHERE p.state = 'done' AND p.role IN ('paper','company_message') AND NOT EXISTS (SELECT 1 FROM placed WHERE paper_id = p.id) ORDER BY p.id LIMIT ?`;
+const NEW = `SELECT p.* FROM papers p WHERE p.state = 'done' AND p.role IN ('paper','company_message') AND p.visit_id = ifnull(?, p.visit_id) AND NOT EXISTS (SELECT 1 FROM placed WHERE paper_id = p.id) ORDER BY p.id LIMIT ?`;
 
-export async function placeNew(db: Db, meaning: Meaning): Promise<number> {
+export async function placeNew(db: Db, meaning: Meaning, visit: string | null = null): Promise<number> {
   let count = 0;
   for (;;) {
-    const papers = db.prepare(NEW).all(config.meaning_pieces_at_once) as PaperRow[];
+    const papers = db.prepare(NEW).all(visit, config.meaning_pieces_at_once) as PaperRow[];
     if (!papers.length) return count;
     const spaces = new Map<string, PaperRow[]>();
     for (const p of papers) spaces.set(p.visit_id, [...(spaces.get(p.visit_id) ?? []), p]);

@@ -463,6 +463,15 @@ const ROWS: Record<keyof Limits, Row> = {
     ROWS.owed_amount_tolerance.holds = async () => assert.deepEqual([await answer({ owed_amount_tolerance: 0 }), await answer({ owed_amount_tolerance: 5 })], ['cant_tell', 'owed']);
   } },
   owed_amount_tolerance: { guards: 'money' },
+  owed_bill_max_age_months: { guards: 'time', async holds() {
+    const answer = async (change: Partial<Limits>) => (await withLimits(change, () => oneLetter('water', good('water')))).out.decision;
+    const old = await answer({ owed_bill_max_age_months: 0 });
+    assert.deepEqual([(await answer({}))?.answer, old?.answer, old?.failed_check], ['owed', 'cant_tell', 'bill_fits']);
+  } },
+  steps_kept_to_answer: { guards: 'count', async holds() {
+    const told = async (left: number) => (await withLimits({ steps_kept_to_answer: left, steps_per_letter: 7 }, () => oneLetter('water', looksForEver('water')))).of('propose').at(-1)!.messages.filter((m) => m.role === 'user' && m.text.startsWith(`You have ${left} steps left.`)).length;
+    assert.deepEqual([await told(3), await told(2)], [1, 1]);
+  } },
   cancel_max_gap_months: { guards: 'time', async holds() {
     const answer = async (change: Partial<Limits>) => (await withLimits(change, () => oneLetter('pinefield', good('pinefield')))).out.decision;
     const late = await answer({ cancel_max_gap_months: 0 });

@@ -71,6 +71,12 @@ function dateOnTop(text: string, dates: FoundDate[]): FoundDate | undefined {
 
 const latest = (dates: FoundDate[]) => dates.map((d) => d.iso).sort().at(-1) ?? null;
 
+// Only the day set on top as the letter's own date, never one from further down.
+export function dayOnTop(text: string): string | null {
+  const top = dateOnTop(text, datesIn(text));
+  return top && !top.unsure ? top.iso : null;
+}
+
 export function writtenOn(text: string): string | null {
   const dates = datesIn(text);
   const top = dateOnTop(text, dates);

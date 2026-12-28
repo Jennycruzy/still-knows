@@ -28,7 +28,7 @@ A model puts forward a paper and a quote. [Plain code](../src/home/decide.ts) ch
 | Same account | The bill and the paper are about the same one |
 | The dates line up | He cancelled before the months they charge for |
 | The right source | For a payment, the quoted line is the company's or the bank's and says how much was paid. For a cleared account, the company's own line says nothing is owed. A mail counts as the company's only when it comes from the address we already knew. His own note never counts |
-| The bill fits | For OWED: same company, account and a like amount, or the very bill he kept being asked for again. A new address, phone, web address, name or way to pay stops it, and so does any paper that shows it paid |
+| The bill fits | For OWED: same company, account and a like amount, or the very bill he kept being asked for again. That bill must be dated within two years of the day the letter came in, so an old one never makes a new demand look right. A new address, phone, web address, name or way to pay stops it, and so does any paper that shows it paid |
 | His papers reach that far | Papers that stop in 2016 can't settle a new charge |
 | A second look | Another model reads the whole letter and papers, and anything the company has written about it since, looking only for a reason to doubt |
 

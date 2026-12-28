@@ -7,7 +7,7 @@ import { SAMPLES } from '../fixtures/family.ts';
 import type { Ask } from '../src/connectors/model.ts';
 import { FAMILY } from '../src/home/db.ts';
 import { decide, papersReach, type CheckName, type Letter, type Put, type Question } from '../src/home/decide.ts';
-import { doubter, dueFor, OPEN, pointAt, putFrom, readAs, says, shelfFor, yesReader } from './letters.ts';
+import { cameIn, doubter, dueFor, OPEN, pointAt, putFrom, readAs, says, shelfFor, yesReader } from './letters.ts';
 import { WAYS, type Way } from './make.ts';
 import { freshDb, shelve, shelveWalter } from './shelf.ts';
 
@@ -23,7 +23,7 @@ const textOf = (name: string) => (walter.prepare('SELECT group_concat(text, char
 
 type Claim = { answer: 'not_owed' | 'owed'; reason: Put['reason']; proof: string; quote: string };
 const put = (c: Claim): Put => putFrom(walter, papers, { ...c, proof2: null, quote2: null });
-const ask = (letter: Letter, p: Put, reader: Ask, more: Partial<Question> = {}) => decide({ db: walter, scope, letter, put: p, ask: reader, papers_reach: REACH, unchanged: () => true, ...more });
+const ask = (letter: Letter, p: Put, reader: Ask, more: Partial<Question> = {}) => decide({ db: walter, scope, letter, put: p, ask: reader, papers_reach: REACH, came_in: '2026-12-28', unchanged: () => true, ...more });
 const failed = (d: Awaited<ReturnType<typeof decide>>) => d.checks.filter((c) => !c.passed).map((c) => c.check);
 
 const sample = (id: string) => SAMPLES.find((s) => s.id === id)!.text.join('\n');
@@ -85,7 +85,7 @@ test('proof_exists stops a paper that is missing, locked, changed, or a recordin
   const db = freshDb();
   for (const more of [{ how: 'speech' }, { how: 'salvaged' }]) {
     const id = shelve(db, { name: `${more.how}.x`, text: textOf(CANCELLED.proof), ...more });
-    const d = await decide({ db, scope, letter: PINEFIELD, put: { ...p, proof_paper_id: id, pointer: pointAt(db, id, CANCELLED.quote) }, ask: reader, papers_reach: REACH, unchanged: () => true });
+    const d = await decide({ db, scope, letter: PINEFIELD, put: { ...p, proof_paper_id: id, pointer: pointAt(db, id, CANCELLED.quote) }, ask: reader, papers_reach: REACH, came_in: '2026-12-28', unchanged: () => true });
     assert.ok(failed(d).includes('proof_exists'), more.how);
   }
 });
@@ -135,7 +135,7 @@ test('no_doubt stops a doubt, a reader that is down, a reader that talks nonsens
   const db = freshDb();
   const id = shelve(db, { name: 'cancel.doc', text: textOf(CANCELLED.proof) });
   for (let i = 0; i <= config.second_reader_papers_max; i++) shelve(db, { name: `note ${i}.txt`, text: `Note ${i} about PF-20417` });
-  const many = await decide({ db, scope, letter: PINEFIELD, put: { ...p, proof_paper_id: id, pointer: pointAt(db, id, CANCELLED.quote) }, ask: yes(PINEFIELD, 'cancelled', CANCELLED.proof), papers_reach: REACH, unchanged: () => true });
+  const many = await decide({ db, scope, letter: PINEFIELD, put: { ...p, proof_paper_id: id, pointer: pointAt(db, id, CANCELLED.quote) }, ask: yes(PINEFIELD, 'cancelled', CANCELLED.proof), papers_reach: REACH, came_in: '2026-12-28', unchanged: () => true });
   assert.equal(many.words, 'There is too much here for me to be sure.');
 });
 
@@ -202,7 +202,7 @@ async function withWordSince(text: string, says_so: 'yes' | 'no', more: Partial<
     if (!q.messages.some((m) => 'text' in m && /\[paper 1\][^\n]*\n[^\n]*\nFile name: their message\n/.test(m.text))) return yes(PINEFIELD, 'cancelled', CANCELLED.proof)(q);
     return says(JSON.stringify({ author: 'company', author2: null, period: months(PINEFIELD), end: null, doubt: says_so, paper: 'their message', why: 'their message does not confirm it' }));
   };
-  const d = await decide({ db, scope, letter: PINEFIELD, put: { ...put(CANCELLED), proof_paper_id: id, pointer: pointAt(db, id, CANCELLED.quote) }, ask: reader, papers_reach: REACH, unchanged: () => true, since: { paper_id: msg, came: '2026-12-20', known: true, ...more } });
+  const d = await decide({ db, scope, letter: PINEFIELD, put: { ...put(CANCELLED), proof_paper_id: id, pointer: pointAt(db, id, CANCELLED.quote) }, ask: reader, papers_reach: REACH, came_in: '2026-12-28', unchanged: () => true, since: { paper_id: msg, came: '2026-12-20', known: true, ...more } });
   return { d, msg, asked: asked.length };
 }
 
@@ -228,7 +228,7 @@ test('a receipt that names two accounts proves only the one printed with the mon
     const db = freshDb();
     const id = shelve(db, { name: 'receipt.doc', text, date: '2015-02-11' });
     const quote = text.split('\n').find((l) => l.includes('$158.00'))!;
-    return decide({ db, scope, letter: demand, put: { ...put(CANCELLED), reason: 'paid', proof_paper_id: id, pointer: pointAt(db, id, quote), quote }, ask: yesReader('paid', months(demand), text), papers_reach: REACH, unchanged: () => true });
+    return decide({ db, scope, letter: demand, put: { ...put(CANCELLED), reason: 'paid', proof_paper_id: id, pointer: pointAt(db, id, quote), quote }, ask: yesReader('paid', months(demand), text), papers_reach: REACH, came_in: '2026-12-28', unchanged: () => true });
   };
   const top = 'Sawyer Brook Water District\nOfficial receipt';
   const sum = 'Received from Mr Walter Pruett the sum of $158.00, being the whole water rate for 2015.';
@@ -245,7 +245,7 @@ async function runOpen(reader: 'agrees' | 'doubts', readIt = (o: (typeof OPEN)[n
     const row = o.proposal.answer === 'owed' ? 'owed' : o.proposal.reason!;
     const proof = o.papers.find((p) => p.name === o.proposal.proof)?.text ?? '';
     const d = await decide({
-      db, scope, letter: demand, put: putFrom(db, ids, o.proposal), papers_reach: REACH, unchanged: () => true, approved_domain: o.reply_domain, told: (p) => domains.get(p.id) ?? null,
+      db, scope, letter: demand, put: putFrom(db, ids, o.proposal), papers_reach: REACH, came_in: cameIn(o.letter), unchanged: () => true, approved_domain: o.reply_domain, told: (p) => domains.get(p.id) ?? null,
       since: sinceIn(o, ids),
       ask: reader === 'agrees' ? yesReader(row, months(demand), proof) : doubter(row, months(demand), o.proposal.proof),
     });

@@ -13,6 +13,9 @@ export type Step = { seq: number; event: LiveEvent; data: Record<string, unknown
 export const tell = (db: Db, case_id: number, event: LiveEvent, fields: Record<string, unknown> = {}) =>
   logLine(db, { case_id, kind: event, text: JSON.stringify(fields), public: false });
 
+// What was not taken and why a letter ended without an answer, in our own words. It is never sent to the page.
+export const keepWhy = (db: Db, case_id: number, why: string) => logLine(db, { case_id, kind: 'why', text: why, public: false });
+
 export function stepsSince(db: Db, case_id: number, seq: number): Step[] {
   const rows = db.prepare(`SELECT id, kind, text FROM log WHERE case_id = ? AND id > ? AND public = 0 AND kind IN (${NAMES}) ORDER BY id`).all(case_id, seq) as { id: number; kind: LiveEvent; text: string }[];
   return rows.map((r) => ({ seq: r.id, event: r.kind, data: JSON.parse(r.text) }));
