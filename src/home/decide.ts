@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.ts';
 import type { Ask } from '../connectors/model.ts';
-import { accountsIn, addDays, addMonths, asMoney, datesIn, endsMonth, findQuote, holds, holdsName, inWords, isDate, moneyIn, nameWords, notRenewed, paidOn, payDetails, periodIn, saysNothingOwed, saysPaid, squash, strangePayee, unbroken, widen, wordsIn, type Period } from './facts.ts';
+import { accountsIn, addDays, addMonths, asMoney, datesIn, endsMonth, findQuote, holds, holdsName, inWords, isDate, moneyIn, nameWords, notRenewed, onlyAWish, paidOn, payDetails, periodIn, saysNothingOwed, saysPaid, squash, strangePayee, unbroken, widen, wordsIn, type Period } from './facts.ts';
 import { CLAIMS, fill, fromFile, SECOND_READER, TRY_AGAIN } from './prompts.ts';
 import { allPapers, pagesOf, paperInScope, papersThatMatter, textOf, type PaperRow, type Pointer, type Scope, type Whole } from './search.ts';
 import { askedOn, clausesOf, markedPaid, restExplained } from './sums.ts';
@@ -264,7 +264,8 @@ export async function decide(q: Question): Promise<Decision> {
   add('same_account', accountFits() ? null : 'The paper may be about a different account.');
   add('dates_fit', datesWrong());
   const later = !proof ? null : row === 'cancelled' ? wentOn(proof) : row === 'paid' ? wentBack(proof) : null;
-  add('no_doubt', second?.doubt === 'no' && !against && !later ? null : doubtWords(later));
+  const wish = row === 'cancelled' && !!words && onlyAWish(words);
+  add('no_doubt', second?.doubt === 'no' && !against && !later && !wish ? null : doubtWords(later));
   if (MUST_PASS[row].includes('right_source')) add('right_source', rightSource() ? null : "I need the company's own word for this.");
   if (MUST_PASS[row].includes('bill_fits')) {
     add('bill_fits', billChanged());
@@ -368,6 +369,7 @@ export async function decide(q: Question): Promise<Decision> {
     if (!second) return "I'm not sure: I could not take a second look at this.";
     if (typeof against === 'string' && second.doubt === 'no') return against;
     if (later && second.doubt === 'no' && !against) return `I'm not sure: a later paper may say ${row === 'paid' ? 'the money went back' : 'it went on after that'} (${later.name}).`;
+    if (wish && second.doubt === 'no' && !against) return "I'm not sure: he says he would end it, and I can't see that he did.";
     const from = second.doubt === 'no' && against && typeof against !== 'string' ? against : second;
     const why = from.why.replace(/[.\s]+$/, '') || 'something here does not settle it';
     return `I'm not sure: ${why}${from.paper && !why.includes(from.paper) ? ` (${from.paper})` : ''}.`;
@@ -429,7 +431,7 @@ export async function decide(q: Question): Promise<Decision> {
     const stands = !first && put.answer !== 'cant_tell';
     const answer = stands ? put.answer : 'cant_tell';
     const reason = stands && answer === 'not_owed' ? put.reason : null;
-    const his_paper = row !== null && row !== 'owed' && checks.slice(0, 4).every((c) => c.passed);
+    const his_paper = row !== null && row !== 'owed' && !wish && checks.slice(0, 4).every((c) => c.passed);
     // The second reader may doubt the claim because of the very paper put forward. Then it is not called a cancellation.
     const he_ended_it = his_paper && row === 'cancelled' && !!second && (second.doubt === 'no' || (second.paper_id !== null && second.paper_id !== proof!.id));
     return { answer, reason, words: lineFor(answer, first, he_ended_it), failed_check: first?.check ?? null, checks, doubt: weighed(), clues, his_paper, he_ended_it };

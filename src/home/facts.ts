@@ -412,6 +412,17 @@ const NOT_CLEARED = /\b(?:cannot|can['’]t|could not|unable|not able|not (?:yet
 // Do these words themselves say that nothing is owed, with no condition on it and no "still due" beside it?
 export const saysNothingOwed = (words: string) => unbroken(words).search(CLEARED) >= 0 && !anyWay(words, NOT_CLEARED);
 
+const LEAVING = "(?:cancel\\w*|end(?:ing)?|stop(?:ping)?|clos(?:e|ing)|leav(?:e|ing)|quit(?:ting)?|resign(?:ing)?|terminat(?:e|ing)|discontinu(?:e|ing)|giv(?:e|ing) up|drop(?:ping)?)\\b";
+const WISH = new RegExp(`\\b(?:I|we)(?: (?:would|could|might|may|should)|['’]d),?(?: (?!(?:like|love|want|wish|ask|request|appreciate|prefer|be (?:grateful|glad|obliged|pleased|thankful)|please|you|not)\\b)[a-z]+,?){0,4} ${LEAVING}|\\b(?:I|we)(?: am| are| was| were|['’](?:m|re))(?: [a-z]+){0,2} (?:thinking (?:of|about)|considering|minded to|tempted to|inclined to)(?: [a-z]+){0,2} ${LEAVING}`, 'gi');
+const ASKS = new RegExp(`\\b(?:please|kindly|hereby)\\b(?:(?! (?:not|never)\\b)[^.;!?]){0,40}? ${LEAVING}`, 'i');
+
+// "I would cancel", "I may stop", "I am thinking of leaving": he says what he might do, and asks for nothing in the same breath.
+export function onlyAWish(words: string): boolean {
+  const line = words.replace(/\s+/g, ' ');
+  const rest = line.replace(WISH, ' # ');
+  return rest !== line && !ASKS.test(rest);
+}
+
 const ONLINE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*|\b(?:https?:\/\/|www\.)\S+|(?<![\w@.-])(?:[a-z0-9-]{2,}\.)+(?!(?:docx?|pdf|jpe?g|tiff?|xls|txt|eml|wps)\b)[a-z]{2,}(?:\/\S*)?/gi;
 
 // A place to write, ring or look that these words name and the letter does not print.

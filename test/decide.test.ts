@@ -237,6 +237,22 @@ test('a receipt that names two accounts proves only the one printed with the mon
   assert.equal((await paid(`${top}\nAccount SB-2077\nNo payment yet.\nAccount SB-1029\n${sum}`)).answer, 'not_owed');
 });
 
+test('a letter in which he says he would cancel is no proof, even when the second reader sees nothing wrong', async () => {
+  const said = async (line: string, quote: string) => {
+    const db = freshDb();
+    const text = `118 Tamarack Road\n3 October 2009\nPinefield Health Club\n${line}\nWalter Pruett`;
+    const id = shelve(db, { name: 'club.doc', text, date: '2009-10-03' });
+    const p: Put = { ...put(CANCELLED), proof_paper_id: id, pointer: pointAt(db, id, quote), quote };
+    return decide({ db, scope, letter: PINEFIELD, put: p, ask: yesReader('cancelled', months(PINEFIELD), text), papers_reach: REACH, came_in: '2026-12-28', unchanged: () => true });
+  };
+  for (const quote of ['I would cancel my membership, account PF-20417, from 30 November 2009.', 'cancel my membership, account PF-20417, from 30 November 2009']) {
+    const d = await said('I would cancel my membership, account PF-20417, from 30 November 2009.', quote);
+    assert.deepEqual([d.answer, failed(d), d.words, d.he_ended_it], ['cant_tell', ['no_doubt'], "I'm not sure: he says he would end it, and I can't see that he did.", false]);
+  }
+  const line = 'I would like to cancel my membership, account PF-20417, from 30 November 2009.';
+  assert.equal((await said(line, line)).answer, 'not_owed');
+});
+
 async function runOpen(reader: 'agrees' | 'doubts', readIt = (o: (typeof OPEN)[number]) => readAs(o.letter, o.sender, o.creditor)) {
   const out = [];
   for (const o of OPEN) {
