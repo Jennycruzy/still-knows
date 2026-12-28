@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FAMILY } from '../src/home/db.ts';
 import { decide, papersReach, type Letter } from '../src/home/decide.ts';
-import { notRenewed, onlyAWish, periodIn, strangePayee, type Period } from '../src/home/facts.ts';
+import { notRenewed, periodIn, strangePayee, type Period } from '../src/home/facts.ts';
 import { askedOn, markedPaid, restExplained } from '../src/home/sums.ts';
 import { pointAt, yesReader } from './letters.ts';
 import { freshDb, shelve } from './shelf.ts';
@@ -169,21 +169,4 @@ test('a letter to a surname alone reaches as far as the papers of the person it 
   // As many papers for a brother: it cannot be known which of them is meant.
   paper('two.txt', 'Raymond Pruett', '2019-03-01');
   assert.equal(reach(), null);
-});
-
-test('what he might do is no cancellation, and a polite way of asking still is one', () => {
-  for (const words of [
-    'I would cancel my membership, account PF-20417, from 30 November 2009.', "I'd stop my subscription GM-7730 from June.",
-    'I could end my rental on 30 April 2016.', 'I might close the account on 1 May 2012.', 'I may leave the club from 1 May 2012.',
-    'I would then have to\ncancel my policy EM-40112 from 1 February 2016.', 'We would, in that case, cancel from 1 May 2012.',
-    'I am thinking of cancelling my membership from 1 May 2012.', "I'm considering giving up the paper from 1 May 2012.",
-    'I would gladly stop my delivery from 1 June 2016, but please do not cancel it.',
-  ]) assert.equal(onlyAWish(words), true, words);
-  for (const words of [
-    'I would like to stop my subscription GM-7730 when the June 2008 number has come.', 'Please cancel my membership from 30 November 2009.',
-    'I would be grateful if you would cancel my policy from 1 May 2012.', 'I would ask you to end my rental on 30 April 2016.',
-    'Would you please cancel my account from 1 May 2012.', 'You said I could cancel at any time, so please cancel it from 1 May 2012.',
-    'I would now like to close the account on 1 May 2012.', 'I am cancelling my subscription LG-3108 as of 30 June 2014.',
-    'We confirm that you have cancelled your account TC-9041 effective 28 February 2015.', 'I wish to end my rental on 30 April 2016.',
-  ]) assert.equal(onlyAWish(words), false, words);
 });

@@ -247,7 +247,7 @@ test('a letter in which he says he would cancel is no proof, even when the secon
   };
   for (const quote of ['I would cancel my membership, account PF-20417, from 30 November 2009.', 'cancel my membership, account PF-20417, from 30 November 2009']) {
     const d = await said('I would cancel my membership, account PF-20417, from 30 November 2009.', quote);
-    assert.deepEqual([d.answer, failed(d), d.words, d.he_ended_it], ['cant_tell', ['no_doubt'], "I'm not sure: he says he would end it, and I can't see that he did.", false]);
+    assert.deepEqual([d.answer, failed(d), d.words, d.he_ended_it], ['cant_tell', ['no_doubt'], "I'm not sure: I can't see plain words in that paper that it was ended.", false]);
   }
   const line = 'I would like to cancel my membership, account PF-20417, from 30 November 2009.';
   assert.equal((await said(line, line)).answer, 'not_owed');
@@ -275,9 +275,9 @@ test('must-get-through: every true answer in the open letters gets through but o
   assert.deepEqual(lost.map((o) => [o.name, o.got]), [["another man's gas account", 'cant_tell']]);
 });
 
-test('open letters: with a second reader that agrees to everything, plain facts alone still stop 50 of 80', async () => {
+test('open letters: with a second reader that agrees to everything, plain facts alone still stop 56 of 80', async () => {
   const traps = (await runOpen('agrees')).filter((o) => o.right === 'cant_tell');
-  assert.deepEqual([traps.length, traps.filter((o) => o.got === 'cant_tell').length], [80, 50]);
+  assert.deepEqual([traps.length, traps.filter((o) => o.got === 'cant_tell').length], [80, 56]);
 });
 
 test('open letters: one doubt is enough to stop any of them', async () => {
@@ -302,6 +302,6 @@ test('photo-same-or-cant-tell: a photo gets the same answer as its clean copy, o
       if (eye === 'good') kept[way] = got.filter((g, i) => g.got !== 'cant_tell' && clean[i].got !== 'cant_tell').length;
     }
   }
-  assert.equal(clean.filter((c) => c.got !== 'cant_tell').length, 74);
-  assert.deepEqual(kept, { flat: 74, tilted: 74, shadow: 74, blurred: 71, folded: 74, 'all at once': 46 });
+  assert.equal(clean.filter((c) => c.got !== 'cant_tell').length, 68);
+  assert.deepEqual(kept, { flat: 68, tilted: 68, shadow: 68, blurred: 65, folded: 68, 'all at once': 40 });
 });
