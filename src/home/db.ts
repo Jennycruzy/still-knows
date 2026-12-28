@@ -239,6 +239,15 @@ const MIGRATIONS = [
     other_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE
   ) STRICT;
   `,
+  `
+  DROP TABLE alike;
+  CREATE TABLE alike (
+    case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+    other_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+    score REAL NOT NULL,
+    PRIMARY KEY (case_id, other_id)
+  ) STRICT;
+  `,
 ];
 
 export function openDb(dataDir: string): Db {

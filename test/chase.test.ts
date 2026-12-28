@@ -246,6 +246,7 @@ test('they write again under a new name and a new number, and she is asked wheth
     near: async (space: string) => [(spaces.get(space) ?? []).map(({ sha256 }) => ({ sha256, page: 1, char_start: 0, char_end: 1, score }))],
   } as unknown as Meaning;
   await placeLetters(db, meaning);
+  const water = openLetter(db, another(db, w.visit, 'Tarnbeck Water. $44.10 is due.'), w.visit).case_id;
   const paper = another(db, w.visit, 'Ashcombe Recovery Partners. Your old gym owes us $112.00.');
   const { case_id } = openLetter(db, paper, w.visit);
   const says = (more: object) => {
@@ -264,12 +265,14 @@ test('they write again under a new name and a new number, and she is asked wheth
   assert.equal(says({ from: null, to: null, amount: '89.00' }), w.case_id);
   assert.equal(says({ from: '2015-01-01', to: '2015-03-31' }), undefined);
   assert.equal(says({ company: 'Pinefield Health Club', account: 'PF-99999' }), undefined, 'one company, two numbers, two matters');
+  db.prepare('INSERT INTO alike(case_id, other_id, score) VALUES (?, ?, 0.9)').run(case_id, water);
+  assert.equal(says({}), w.case_id, 'one that only reads alike does not come first');
   // It is kept apart from his papers, and nobody else's letters are looked at.
   assert.ok([...spaces.keys()].every((s) => s.endsWith('-letters')));
   const v = startVisit();
   const theirs = another(db, v, 'Ashcombe Recovery Partners. Your old gym owes us $112.00. Again.');
   await likenLetter(db, meaning, openLetter(db, theirs, v).case_id, theirs);
-  assert.equal(db.prepare('SELECT count(*) AS n FROM alike').get()!.n, 1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM alike').get()!.n, 2);
   assert.equal(joinCases(db, case_id, w.case_id, w.visit), w.case_id);
   assert.equal(db.prepare('SELECT count(*) AS n FROM alike').get()!.n, 0);
 });

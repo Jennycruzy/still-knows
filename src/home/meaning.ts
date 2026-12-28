@@ -58,16 +58,14 @@ export async function placeLetters(db: Db, meaning: Meaning) {
   for (const p of db.prepare(LETTERS).all(config.meaning_pieces_at_once) as PaperRow[]) await placeLetter(db, meaning, p);
 }
 
-// Which earlier letter reads most like this one, whatever name is on it. It is only ever a question for her.
+// Which earlier letters read like this one, whatever name is on them. It is only ever a question for her.
 export async function likenLetter(db: Db, meaning: Meaning, case_id: number, paper_id: number): Promise<void> {
   const paper = db.prepare('SELECT * FROM papers WHERE id = ?').get(paper_id) as PaperRow;
   const caseOf = db.prepare('SELECT l.case_id FROM letters l JOIN papers p ON p.id = l.paper_id WHERE p.visit_id = ? AND p.archive_id = ? AND p.sha256 = ? AND l.case_id < ? ORDER BY l.id DESC');
   const [near] = await meaning.near(lettersOf(paper.visit_id), [textOf(db, paper_id)], 'passage');
   for (const n of near.filter((x) => x.score >= config.meaning_letters_alike)) {
     const other = caseOf.get(paper.visit_id, paper.archive_id, n.sha256, case_id) as { case_id: number } | undefined;
-    if (!other) continue;
-    db.prepare('INSERT OR REPLACE INTO alike(case_id, other_id) SELECT id, ? FROM cases WHERE id = ?').run(other.case_id, case_id);
-    break;
+    if (other) db.prepare('INSERT OR REPLACE INTO alike(case_id, other_id, score) SELECT id, ?, ? FROM cases WHERE id = ?').run(other.case_id, n.score, case_id);
   }
   await placeLetter(db, meaning, paper);
 }

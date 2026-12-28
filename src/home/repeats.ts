@@ -56,11 +56,11 @@ const alike = (a: Asked, b: Asked) => (!!a.amount && a.amount === b.amount) || (
 
 // They wrote again under a new name and a new number. Reading alike is not enough: something they ask for has to be the same too.
 function readsLike(db: Db, row: CaseRow, known: Known[]): Known | undefined {
-  const { other_id } = (db.prepare('SELECT other_id FROM alike WHERE case_id = ?').get(row.id) as { other_id: number } | undefined) ?? {};
-  const old = known.find((c) => c.id === other_id && c.id < row.id && c.state !== 'digging');
-  if (!old || (old.company && row.company && squash(old.company) === squash(row.company))) return;
-  const before = asked(db, old.id);
-  return asked(db, row.id).some((l) => before.some((b) => alike(l, b))) ? old : undefined;
+  const mine = asked(db, row.id);
+  const near = db.prepare('SELECT other_id FROM alike WHERE case_id = ? ORDER BY score DESC').all(row.id) as { other_id: number }[];
+  return near.map((n) => known.find((c) => c.id === n.other_id)).find((c) => c && c.id < row.id && c.state !== 'digging'
+    && !(c.company && row.company && squash(c.company) === squash(row.company))
+    && asked(db, c.id).some((b) => mine.some((l) => alike(l, b))));
 }
 
 const JOINS: CaseRow['state'][] = ['new', 'stuck', 'judged'];
