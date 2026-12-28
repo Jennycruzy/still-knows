@@ -106,20 +106,26 @@ test('the same words are read aloud from the kept sound the second time', async 
 
 test('the voice service: what we ask it, and what its answers mean', async () => {
   let status = 200;
+  let sound: [string, string] = ['audio/mpeg', 'mp3'];
   const seen: { path: string; body: string }[] = [];
   const server = createServer(async (req, res) => {
     const parts: Buffer[] = [];
     for await (const p of req) parts.push(p as Buffer);
     seen.push({ path: req.url!, body: Buffer.concat(parts).toString() });
+    if (status === 200 && req.url!.startsWith('/v1/speak')) return void res.writeHead(200, { 'content-type': sound[0] }).end(sound[1]);
     res.writeHead(status);
     res.end(JSON.stringify({ metadata: { duration: 1.5 }, results: { channels: [{ alternatives: [{ words: [{ word: 'hello', punctuated_word: 'Hello.', start: 0.12, end: 0.5 }] }] }] } }));
   }).listen(0);
   const voice = voiceAt(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
   assert.deepEqual(await voice.listen(Buffer.from('snd')), { words: [{ text: 'Hello.', ms_start: 120, ms_end: 500 }], seconds: 1.5 });
-  await voice.speak('Hello');
+  assert.equal((await voice.speak('Hello')).toString(), 'mp3');
   assert.match(seen[0].path, /^\/v1\/listen\?model=nova-3/);
   assert.match(seen[1].path, /^\/v1\/speak\?/);
   for (const s of seen) assert.match(s.path, /mip_opt_out=true/, 'nobody keeps his voice');
+  for (const not of [['text/html', '<html>busy</html>'], ['audio/mpeg', '']] as [string, string][]) {
+    sound = not;
+    await assert.rejects(voice.speak('Hello'), VoiceAway, `${not[0]}, ${not[1].length} long`);
+  }
   status = 400;
   await assert.rejects(voice.listen(Buffer.from('x')), NotSound);
   status = 402;

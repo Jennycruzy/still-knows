@@ -43,7 +43,7 @@ export function sampleModel(db: Db, proofId: (name: string) => number, id: Id, c
     asked.push(job);
     if (job === 'read') {
       const date = datesIn(text)[0].iso;
-      return says(JSON.stringify({ sender: read.sender, creditor: read.creditor, amount: read.amount, account: read.account, name: read.name, period_start: read.period_start, period_end: read.period_end, letter_date: date, printed_email: id === 'pinefield' ? 'accounts@brindlemoth.example' : 'made@up.example' }), [], dear);
+      return says(JSON.stringify({ sender: read.sender, creditor: read.creditor, amount: read.amount, account: read.account, name: read.name, period_start: read.period_start, period_end: read.period_end, letter_date: date, printed_email: id === 'pinefield' ? 'accounts@brindlemoth.example' : 'letters@elsewhere.example' }), [], dear);
     }
     if (job === 'doubt') return says(JSON.stringify({ author: plan.author, author2: null, period: [read.period_start, read.period_end], end: id === 'pinefield' ? '2009-11-30' : null, doubt: 'no', paper: null, why: '' }), [], dear);
     return turns[turn++]();

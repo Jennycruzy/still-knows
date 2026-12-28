@@ -31,7 +31,7 @@ function setUp(names: string[], proposal?: (typeof OPEN)[number]['proposal']) {
     const l = readAs(one.letter, one.sender, one.creditor);
     if (q.job === 'read') return says(JSON.stringify({ sender: l.sender, creditor: l.creditor, amount: l.amount, account: l.account, name: l.name, period_start: l.period_start, period_end: l.period_end, letter_date: null, printed_email: null }));
     const proof = one.papers.find((p) => p.name === one.proposal.proof)!;
-    const theirs = q.messages.some((m) => 'text' in m && m.text.includes('PAPER PUT FORWARD: msg'));
+    const theirs = q.messages.some((m) => 'text' in m && /\[paper 1\][^\n]*\n[^\n]*\nFile name: msg/.test(m.text));
     if (q.job === 'doubt') return yesReader(theirs ? 'company_cleared' : one.proposal.reason ?? 'owed', l.period_start ? [l.period_start, l.period_end!] : null, proof.text)(q);
     const ids = new Map((db.prepare('SELECT id, name FROM papers WHERE visit_id = ?').all(now.visit_id) as { id: number; name: string }[]).map((r) => [r.name, r.id]));
     const n = step.get(one.name) ?? 0;

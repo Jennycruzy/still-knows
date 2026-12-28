@@ -4,7 +4,7 @@ import type { Ask } from '../connectors/model.ts';
 import { getCase, moveCase, moves, type By, type CaseRow } from './cases.ts';
 import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
 import { shortAccount } from './events.ts';
-import { asMoney, findQuote, moneyIn, periodInWords } from './facts.ts';
+import { asMoney, findQuote, moneyIn, periodInWords, saysNothingOwed } from './facts.ts';
 import { keepMessage, unchanged } from './intake.ts';
 import { CLASS_MESSAGE, fill, fromFile } from './prompts.ts';
 import { companyCleared, theirQuote } from './run.ts';
@@ -60,6 +60,7 @@ export function startMailroom({ db, dataDir, mailer, ask }: MailroomOptions) {
     const ours = db.prepare("SELECT body FROM messages WHERE case_id = ? AND direction = 'out'").all(row.id) as { body: string }[];
     const quote = ours.some((o) => findQuote(o.body, v.quote as string)) ? null : theirQuote(words, v.quote, row.account);
     if (!quote) return nothing;
+    if (v.class === 'answered' && !saysNothingOwed(quote)) return nothing;
     if (v.class === 'answered' && !(await companyCleared({ db, ask, case_id: row.id, visit_id: row.visit_id, paper_id, unchanged: (p) => unchanged(dataDir, p) }))) return nothing;
     return { said: v.class, quote };
   }

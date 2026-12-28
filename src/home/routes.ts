@@ -85,6 +85,7 @@ async function oneCase({ home, visit, res, id }: Call) {
 }
 
 // A file comes as its bytes, with its name beside them. The name is only shown to her, and nothing here looks inside.
+// Marks that turn letters round are taken out, or a name could read as another kind of file.
 function nameOf(req: IncomingMessage): { folder: string; name: string } | null {
   const raw = req.headers['x-file-name'];
   if (typeof raw !== 'string') return null;
@@ -94,7 +95,7 @@ function nameOf(req: IncomingMessage): { folder: string; name: string } | null {
   } catch {
     throw new Refused(400);
   }
-  const parts = path.split(/[\\/]/).map((p) => p.replace(/[\x00-\x1f\x7f]/g, '').trim()).filter((p) => p && p !== '.' && p !== '..');
+  const parts = path.split(/[\\/]/).map((p) => p.replace(/[\x00-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim()).filter((p) => p && p !== '.' && p !== '..');
   const name = parts.pop()?.slice(0, 120);
   if (!name) throw new Refused(400);
   return { folder: ['brought in', ...parts].join('/').slice(0, 200), name };

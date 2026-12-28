@@ -27,6 +27,9 @@ export function startCompany({ db, mailer, inbox }: { db: Db; mailer: Mailer | n
     };
   }
 
+  // While one answer is on its way a second tap has to wait.
+  const going = new Set<number>();
+
   return {
     // What can be played now: nothing at all, silence only, or an answer too.
     plays: (row: CaseRow): readonly PlayId[] => (!inbox || row.state !== 'waiting' ? [] : words(row.id) ? PLAYS : ['ignore']),
@@ -38,16 +41,22 @@ export function startCompany({ db, mailer, inbox }: { db: Db; mailer: Mailer | n
       const body = what === 'ignore' ? null : words(case_id)?.[what];
       if (body === undefined) throw new WrongState('there is nothing true to write');
       if (body && !mailer) throw new Error('no mailer');
-      const turn = inOneGo(db, () => {
-        const played = db.prepare("SELECT count(*) AS n FROM log WHERE case_id = ? AND kind = 'play'").get(case_id) as { n: number };
-        if (played.n >= config.company_plays_per_case) throw new WrongState('played enough');
+      const { played } = db.prepare("SELECT count(*) AS played FROM log WHERE case_id = ? AND kind = 'play'").get(case_id) as { played: number };
+      if (played >= config.company_plays_per_case || going.has(case_id)) throw new WrongState('played enough');
+      going.add(case_id);
+      try {
+        // Each turn is its own mail, because the same words may be sent again after the next letter. One that failed is the same turn again.
+        if (body && row.archive_id === FAMILY) await mailer!.send({ from: inbox, to: row.case_address!, subject: 'Your letter', body, picture: null, turn: played });
+      } finally {
+        going.delete(case_id);
+      }
+      inOneGo(db, () => {
+        // The visit may have been cleared away meanwhile.
+        if (!getCase(db, case_id, visit_id)) return;
+        // About a visitor's own letter nothing leaves the visit, so what the company says is put straight in.
+        if (body && row.archive_id !== FAMILY) db.prepare("INSERT INTO messages(case_id, direction, remote_id, sender, received, body) VALUES (?,'in',?,?,?,?)").run(case_id, `kept-${randomBytes(8).toString('hex')}`, inbox, Date.now(), body);
         logLine(db, { case_id, kind: 'play', text: `a visitor played the company${body ? ' and wrote back' : ': no answer'}, account ${account}`, public: true });
-        return played.n;
       });
-      // The same words may be sent again after the next letter, so each turn is its own mail.
-      // About a visitor's own letter nothing leaves the visit, so what the company says is put straight in.
-      if (body && row.archive_id !== FAMILY) db.prepare("INSERT INTO messages(case_id, direction, remote_id, sender, received, body) VALUES (?,'in',?,?,?,?)").run(case_id, `kept-${randomBytes(8).toString('hex')}`, inbox, Date.now(), body);
-      else if (body) await mailer!.send({ from: inbox, to: row.case_address!, subject: 'Your letter', body, picture: null, turn });
     },
   };
 }

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { config } from '../config.ts';
-import { NotSound, voiceAt, type Voice, type Word } from '../connectors/deepgram.ts';
+import { NotSound, VoiceAway, voiceAt, type Voice, type Word } from '../connectors/deepgram.ts';
 import { inOneGo, type Db } from './db.ts';
 import { writtenOn } from './facts.ts';
 import { putDown, soundOf } from './intake.ts';
@@ -78,6 +78,7 @@ export async function readAloud(voice: Voice, dataDir: string, visit_id: string,
   const file = join(papersFolder(dataDir, visit_id), `${createHash('sha256').update(words).digest('hex')}.spoken.mp3`);
   if (existsSync(file)) return readFileSync(file);
   const sound = await voice.speak(words);
+  if (!sound.length) throw new VoiceAway('the voice service gave no sound');
   putDown(file, sound);
   return sound;
 }

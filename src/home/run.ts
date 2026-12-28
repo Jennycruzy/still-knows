@@ -157,7 +157,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
       drafted: (words) => {
         const { answer, reason } = db.prepare('SELECT answer, reason FROM proposals WHERE id = ?').get(proposal_id) as Proposal;
         const whole = withSignOff(words, who.sign);
-        const problem = answer === 'not_owed' && reason !== 'cancelled' ? replyProblem(whole, 'first', creditor, who.name) : null;
+        const problem = answer === 'not_owed' && reason !== 'cancelled' ? replyProblem(whole, 'first', creditor, who.name, text) : null;
         if (!problem) body = whole;
         return problem;
       },
@@ -171,7 +171,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
       db, scope, letter: { ...letter, text }, put: proposal, ask: meter.ask, papers_reach: reach.last, unchanged: run.unchanged, signal: run.signal,
       near: meaning_used ? near.slice(0, config.second_reader_near_papers).map((h) => h.paper_id) : [],
       approved_domain: approvedDomain(db, scope, creditor, account),
-      told: (paper) => (db.prepare("SELECT sender FROM messages WHERE paper_id = ? AND direction = 'in'").get(paper.id) as { sender: string } | undefined)?.sender.split('@').at(-1) ?? null,
+      told: (paper) => cameFrom(db, paper.id),
       since: heardSince(db, scope, case_id, account),
       found: (paper, quote, pointer) => tell(db, case_id, 'paper_found', { paper_id: paper.id, name: paper.name, doc_date: paper.doc_date, quote, pointer }),
     });
@@ -235,6 +235,11 @@ function heardSince(db: Db, scope: Scope, case_id: number, account: string | nul
 
 const domainOf = (address: string) => address.split('@').at(-1)!.toLowerCase();
 
+function cameFrom(db: Db, paper_id: number): string | null {
+  const from = db.prepare("SELECT sender FROM messages WHERE paper_id = ? AND direction = 'in'").get(paper_id) as { sender: string | null } | undefined;
+  return from?.sender ? domainOf(from.sender) : null;
+}
+
 // The words a company used, out to whole sentences, or null when they did not write them.
 export const theirQuote = (text: string, quote: string, account: string | null) =>
   quoteAt(new Map([[1, text]]), { paper_id: 0, page: 1, char_start: 0, char_end: text.length }, quote, account);
@@ -247,7 +252,7 @@ export async function companyCleared(run: { db: Db; ask: Ask; case_id: number; v
   const from = db.prepare("SELECT sender FROM messages WHERE case_id = ? AND paper_id = ? AND direction = 'in'").get(case_id, paper_id) as { sender: string } | undefined;
   const wrote = db.prepare(`SELECT m.went_to FROM messages m WHERE m.case_id = ? AND ${WENT}`).all(case_id) as { went_to: string }[];
   if (!row || !letter || !from || !wrote.some((w) => domainOf(w.went_to) === domainOf(from.sender))) return false;
-  return saysCleared({ db, scope: { archive_id: row.archive_id, visit_id }, letter: { ...letter, text: textOf(db, letter.paper_id) }, ask, unchanged }, paper_id);
+  return saysCleared({ db, scope: { archive_id: row.archive_id, visit_id }, letter: { ...letter, text: textOf(db, letter.paper_id) }, ask, unchanged, told: (paper) => cameFrom(db, paper.id), approved_domain: domainOf(from.sender) }, paper_id);
 }
 
 function factsOf(archive_id: string, letter: LetterRow, text: string, read: boolean): Facts {
@@ -260,7 +265,7 @@ function factsOf(archive_id: string, letter: LetterRow, text: string, read: bool
 }
 
 // What the checks settled about the letter she answered, for writing again about it. A letter that came after it is only mentioned.
-export function settled(db: Db, case_id: number): { facts: Facts; proof: Proof | null; again: string | null } | null {
+export function settled(db: Db, case_id: number): { facts: Facts; proof: Proof | null; again: string | null; text: string } | null {
   const put = db.prepare(`SELECT p.*, d.end_date, d.author, c.archive_id FROM proposals p JOIN letters l ON l.id = p.letter_id JOIN cases c ON c.id = l.case_id LEFT JOIN doubts d ON d.proposal_id = p.id
     WHERE l.case_id = ? AND EXISTS (SELECT 1 FROM checks c WHERE c.proposal_id = p.id) ORDER BY p.id DESC LIMIT 1`).get(case_id) as { id: number; letter_id: number; proof_paper_id: number | null; end_date: string | null; author: string | null; archive_id: string } | undefined;
   if (!put) return null;
@@ -268,8 +273,10 @@ export function settled(db: Db, case_id: number): { facts: Facts; proof: Proof |
   const read = !!db.prepare("SELECT 1 FROM checks WHERE proposal_id = ? AND check_id = 'letter_read' AND passed = 1").get(put.id);
   const paper = put.proof_paper_id === null ? undefined : (db.prepare('SELECT * FROM papers WHERE id = ?').get(put.proof_paper_id) as PaperRow | undefined);
   const later = db.prepare('SELECT letter_date, received FROM letters WHERE case_id = ? AND id > ? ORDER BY id DESC LIMIT 1').get(case_id, put.letter_id) as { letter_date: string | null; received: number } | undefined;
+  const text = textOf(db, letter.paper_id);
   return {
-    facts: factsOf(put.archive_id, letter, textOf(db, letter.paper_id), read),
+    text,
+    facts: factsOf(put.archive_id, letter, text, read),
     proof: paper ? proofOf(db, paper, put.end_date, put.author === 'him') : null,
     again: later ? later.letter_date ?? new Date(later.received).toISOString().slice(0, 10) : null,
   };

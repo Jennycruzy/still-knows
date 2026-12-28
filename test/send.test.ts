@@ -120,10 +120,17 @@ test('a mail nobody can find needs a new yes, and one found later drops the copy
   slow.yes();
   how.next = 'line drops';
   await post.send(slow.reply, slow.visit);
+  const asked = () => db.prepare('SELECT count(*) AS n FROM replies WHERE case_id = ?').get(slow.case_id)!.n;
+  // A look that failed says nothing about the reply, so she is not asked again for it.
   how.listing = false;
   await post.settle(LATER());
-  assert.equal(db.prepare('SELECT count(*) AS n FROM replies WHERE case_id = ?').get(slow.case_id)!.n, 2);
+  assert.deepEqual([asked(), slow.state()], [1, 'approved_not_sent']);
   how.listing = true;
+  // Then the list can be read, but this mail is slow to show up in it.
+  const late = box.pop()!;
+  await post.settle(LATER());
+  assert.equal(asked(), 2);
+  box.push(late);
   await post.settle(LATER());
   assert.deepEqual([box.length, slow.state()], [2, 'waiting']);
   assert.equal(db.prepare('SELECT count(*) AS n FROM replies WHERE case_id = ?').get(slow.case_id)!.n, 1);

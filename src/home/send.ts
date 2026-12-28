@@ -126,7 +126,10 @@ export function startPost({ db, dataDir, mailer, family = false, company = TEST_
           // One that is refused must not hold up the others.
           if (newest) await send(id, visit_id).catch((e) => e instanceof NotAllowed || console.error(e));
         } else if (now - out.received >= config.mail_unsure_seconds * 1000) {
-          const found = (await mailer.sent(case_address!).catch(() => [])).find((m) => m.body.trim() === reply.body.trim());
+          // A look that failed says nothing about the reply, so it is left for the next look.
+          const there = await mailer.sent(case_address!).catch(() => null);
+          if (!there) continue;
+          const found = there.find((m) => m.body.trim() === reply.body.trim());
           if (found) accepted(reply, found.id, out.received);
           else if (newest) askAgain(reply);
         }

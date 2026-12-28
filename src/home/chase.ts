@@ -38,7 +38,7 @@ export async function chaseIfDue(db: Db, ask: Ask, row: CaseRow, now: number, da
     WHERE m.case_id = ? AND m.direction = 'in' AND m.class = 'stalling' AND CASE WHEN o.id IS NULL THEN m.received >= ? ELSE m.id > o.id END ORDER BY m.id DESC LIMIT 1`).get(last.id, row.id, last.posted_at) as { received: number } | undefined;
   const known = settled(db, row.id);
   const before: Before = { sent: [...new Set(gone.map((g) => dayOf(g.posted_at)))], replied: reply ? dayOf(reply.received) : null, again: known?.again ?? null, attached: last.attached_pages !== '[]' };
-  const body = row.answer === 'not_owed' && row.reason === 'cancelled' && known?.proof ? cancelledChase(known.facts, known.proof, before) : await written(ask, row, gone[0], before, known?.facts.who ?? whoFor(row.archive_id, null));
+  const body = row.answer === 'not_owed' && row.reason === 'cancelled' && known?.proof ? cancelledChase(known.facts, known.proof, before) : await written(ask, row, gone[0], before, known?.facts.who ?? whoFor(row.archive_id, null), known?.text ?? '');
   return inOneGo(db, () => {
     if (getCase(db, row.id, row.visit_id)?.state !== 'waiting') return 'not_due';
     saveDraft(db, { case_id: row.id, kind: 'chase', body, pages: JSON.parse(last.attached_pages), send_to: last.send_to });
@@ -49,14 +49,14 @@ export async function chaseIfDue(db: Db, ask: Ask, row: CaseRow, now: number, da
 }
 
 // Only where no letter of ours fits. Whatever goes wrong, our own plain words are used.
-async function written(ask: Ask, row: CaseRow, first: Gone, before: Before, who: Who): Promise<string> {
+async function written(ask: Ask, row: CaseRow, first: Gone, before: Before, who: Who, letter: string): Promise<string> {
   const prompt = fill(WRITE_CHASE, { sent_date: sentOn(before.sent), no_answer_or_their_reply: whatCameBack(before) });
   const day = inWords(before.sent[0]);
   try {
     for (let turn = 0; turn <= config.retries_on_failure; turn++) {
       const { text } = await ask({ job: 'small', messages: [{ role: 'user', text: `${prompt}\n\n${fromFile(first.body)}` }], max_tokens: config.second_reader_tokens });
       const body = withSignOff(text, who.sign);
-      if (text.trim() && !replyProblem(body, 'chase', row.company, who.name) && body.includes(day) && (!row.account || holds(body, row.account))) return body;
+      if (text.trim() && !replyProblem(body, 'chase', row.company, who.name, letter) && body.includes(day) && (!row.account || holds(body, row.account))) return body;
     }
   } catch {}
   return plainChase(row.account, before, who.sign);

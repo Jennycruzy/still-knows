@@ -64,7 +64,6 @@ export const config = {
   spoken_chars_per_day: 30_000,
   zip_files: 20,
   zip_unpacked_mb: 25,
-  zip_inside_zip: 0,
   reader_seconds_per_file: 90,
   reader_away_minutes: 1,
   reader_busy_tries: 60,
@@ -96,7 +95,6 @@ export const config = {
   model_picture_mb: 4,
   digs_at_once: 3,
   dig_waits_for_page_seconds: 10,
-  reader_jobs_at_once: 1,
   visit_kept_minutes: 60,
   clear_out_minutes: 10,
 

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.ts';
 import type { Ask } from '../connectors/model.ts';
-import { accountsIn, addDays, addMonths, asMoney, datesIn, endsMonth, findQuote, holds, holdsName, inWords, isDate, moneyIn, nameWords, paidOn, payDetails, periodIn, squash, widen, wordsIn, type Period } from './facts.ts';
+import { accountsIn, addDays, addMonths, asMoney, datesIn, endsMonth, findQuote, holds, holdsName, inWords, isDate, moneyIn, nameWords, paidOn, payDetails, periodIn, saysNothingOwed, saysPaid, squash, widen, wordsIn, type Period } from './facts.ts';
 import { CLAIMS, fill, fromFile, SECOND_READER, TRY_AGAIN } from './prompts.ts';
 import { allPapers, pagesOf, paperInScope, papersThatMatter, textOf, type PaperRow, type Pointer, type Scope, type Whole } from './search.ts';
 
@@ -115,7 +115,16 @@ function readDoubt(text: string): Pick<Doubt, 'author' | 'author2' | 'period' | 
   return { author: v.author, author2: v.author2 ?? null, period, end: v.end ?? null, doubt: v.doubt, paper: typeof v.paper === 'string' ? v.paper : null, why };
 }
 
-async function secondReader(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' | 'signal' | 'near'>, row: keyof typeof CLAIMS, proofs: Whole[], leave: number[] = []): Promise<Doubt | string> {
+// A mail is the company's own word only when it came from where her approved reply went.
+function fromCompany(q: Pick<Question, 'told' | 'approved_domain'>, paper: PaperRow): boolean {
+  const domain = q.told?.(paper);
+  return paper.role === 'company_message' && !!domain && !!q.approved_domain && domain.toLowerCase() === q.approved_domain.toLowerCase();
+}
+
+// What he typed himself, a note or a list, is not a company's or a bank's paper.
+const TYPED_BY_HIM = /\.(?:txt|text|md|csv|json|log|xlsx?|wks|ods)$/i;
+
+async function secondReader(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' | 'signal' | 'near' | 'told' | 'approved_domain' | 'since'>, row: keyof typeof CLAIMS, proofs: Whole[], leave: number[] = []): Promise<Doubt | string> {
   const cents = centsOf(q.letter.amount);
   const papers = allPapers(q.db, q.scope).filter((p) => !leave.includes(p.id));
   const { always, perhaps } = papersThatMatter(papers, { creditor: q.letter.creditor, account: q.letter.account, cents });
@@ -128,12 +137,14 @@ async function secondReader(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' 
     if (!given.some((g) => g.id === p.id) && size(given) + p.text.length <= config.second_reader_chars_max) given.push(p);
   }
   const system = fill(SECOND_READER, { name: q.letter.name ?? 'him', claim: CLAIMS[row] });
+  // A file name is a stranger's words too, so out here a paper is only a number.
+  const from = (p: Whole) => (p.role !== 'company_message' ? '' : fromCompany(q, p) || (q.since?.known && q.since.paper_id === p.id) ? ', a message from the company' : ', a message from an address we never wrote to');
   const text = [
     `THE LETTER:\n${fromFile(q.letter.text)}`,
-    `PAPER PUT FORWARD: ${proofs[0].name}`,
-    ...(proofs[1] ? [`SECOND PAPER PUT FORWARD: ${proofs[1].name}`] : []),
+    'PAPER PUT FORWARD: paper 1',
+    ...(proofs[1] ? ['SECOND PAPER PUT FORWARD: paper 2'] : []),
     'THE PAPERS:',
-    ...given.map((p) => `[${p.name}] ${p.doc_date ? `dated ${inWords(p.doc_date)}` : 'no date'}${p.role === 'company_message' ? ', a message from the company' : ''}\n${fromFile(p.text)}`),
+    ...given.map((p, i) => `[paper ${i + 1}] ${p.doc_date ? `dated ${inWords(p.doc_date)}` : 'no date'}${from(p)}\n${fromFile(`File name: ${p.name}\n${p.text}`)}`),
     `Answer with one JSON object with exactly these keys: author, author2, period, end, why, paper, doubt. Dates as YYYY-MM-DD. period is a list of two dates or null. doubt is "yes" or "no".`,
   ].join('\n\n');
   const spent = { cost: 0, seconds: 0 };
@@ -144,8 +155,10 @@ async function secondReader(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' 
       spent.seconds += said.seconds;
       const read = readDoubt(said.text);
       if (!read) continue;
-      const named = given.find((p) => p.name === read.paper) ?? null;
-      return { ...read, paper: named?.name ?? null, paper_id: named?.id ?? null, papers_given: given.map((p) => p.id), model: said.model, ...spent };
+      const number = /^\W*(?:paper )?(\d{1,2})\W*$/i.exec(read.paper ?? '')?.[1];
+      const named = (number ? given[+number - 1] : given.find((p) => p.name === read.paper)) ?? null;
+      const why = read.why.replace(/\[?\bpaper (\d{1,2})\b\]?/gi, (as_is, n) => given[+n - 1]?.name ?? as_is);
+      return { ...read, why, paper: named?.name ?? null, paper_id: named?.id ?? null, papers_given: given.map((p) => p.id), model: said.model, ...spent };
     } catch (e) {
       if (q.signal?.aborted) throw e;
       break; // the caller has already tried twice
@@ -155,7 +168,7 @@ async function secondReader(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' 
 }
 
 // The same second look at one message from the company. When nobody could look, that is an error and not a doubt.
-export async function saysCleared(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' | 'unchanged' | 'signal'>, paper_id: number): Promise<boolean> {
+export async function saysCleared(q: Pick<Question, 'db' | 'scope' | 'letter' | 'ask' | 'unchanged' | 'signal' | 'told' | 'approved_domain'>, paper_id: number): Promise<boolean> {
   const paper = paperInScope(q.db, q.scope, paper_id);
   if (paper?.role !== 'company_message' || paper.state !== 'done' || !q.unchanged(paper)) return false;
   let failed: unknown;
@@ -291,11 +304,15 @@ export async function decide(q: Question): Promise<Decision> {
 
   function rightSource(): boolean {
     if (!proof || !second) return false;
-    if (row === 'paid') return ['company', 'bank'].includes(second.author) && cents !== null && moneyIn(proof.text).includes(cents);
+    const mailed = fromCompany(q, proof);
+    // The quoted words must say it by themselves, whatever either model made of them.
+    if (row === 'paid') {
+      return ['company', 'bank'].includes(second.author) && cents !== null && !!words && saysPaid(words, cents)
+        && (mailed || (proof.role === 'paper' && !TYPED_BY_HIM.test(proof.name)));
+    }
     if (row === 'company_cleared') {
-      const domain = q.told?.(proof) ?? null;
-      const mailed = proof.role === 'company_message' && !!domain && !!q.approved_domain && domain.toLowerCase() === q.approved_domain.toLowerCase();
-      return second.author === 'company' && (mailed || (proof.role === 'paper' && proof.how === 'ocr'));
+      return second.author === 'company' && !!words && saysNothingOwed(words)
+        && (mailed || (proof.role === 'paper' && proof.how === 'ocr' && holds(words, letter.account)));
     }
     const sender = squash(letter.sender ?? '');
     return proof.role === 'paper' && second.author === 'company' && sender !== '' && sender === squash(letter.creditor ?? '') && proof.text.split('\n').some((line) => squash(line) === sender);

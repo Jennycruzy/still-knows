@@ -284,6 +284,18 @@ async function sendIt(page: any) {
   await page.waitForSelector('.play');
 }
 
+test('a machine that is still waking up is called that, and never "done for today"', { skip }, async () => {
+  const { page, done } = await visit();
+  await page.click('text=A letter came');
+  await page.waitForSelector('.stamp');
+  await page.goto(`${page.url().split('#')[0]}#pile`);
+  await page.route('**/api/cases/*/*', (r: any) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"waking"}' }));
+  await page.click("text=I've dealt with it");
+  await page.waitForSelector('text=I was still waking up, so I could not do that. Please try again in a moment.');
+  assert.doesNotMatch(await page.innerText('main'), /for today|tomorrow/);
+  await done();
+});
+
 test('nobody answers, so it writes again and asks first', { skip }, async () => {
   const { page, errors, done } = await visit();
   await sendIt(page);

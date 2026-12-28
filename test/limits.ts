@@ -13,7 +13,7 @@ import { config } from '../src/config.ts';
 import { mailerAt } from '../src/connectors/agentmail.ts';
 import { boxAt } from '../src/connectors/box.ts';
 import { voiceAt, type Voice } from '../src/connectors/deepgram.ts';
-import { modelAt, type Ask } from '../src/connectors/model.ts';
+import { modelAt, NoCredit, type Ask } from '../src/connectors/model.ts';
 import { meaningAt, type Meaning } from '../src/connectors/pinecone.ts';
 import { getCase } from '../src/home/cases.ts';
 import { chaseIfDue } from '../src/home/chase.ts';
@@ -30,6 +30,7 @@ import { startNap } from '../src/home/nap.ts';
 import { startCompany } from '../src/home/play_company.ts';
 import { askPapers } from '../src/home/question.ts';
 import { blackOutAt, readerAt, unzipAt, type ReadFile } from '../src/home/reader_client.ts';
+import { keepsakeFor, putKeepsakeAway } from '../src/home/keepsake.ts';
 import { openLetter } from '../src/home/repeats.ts';
 import { serve } from '../src/home/routes.ts';
 import { runLetter, usualLimits } from '../src/home/run.ts';
@@ -153,7 +154,7 @@ async function startReader(change: Partial<Limits>) {
 const has = (tool: string) => spawnSync('which', [tool]).status === 0;
 // One reader with small limits serves every row that needs one.
 let small: ReturnType<typeof startReader> | undefined;
-const smallReader = () => (small ??= startReader({ file_mb: { family: 0.5, visit: 0.5 }, sound_minutes: { family: 1 / 60, visit: 1 / 60 }, zip_files: 3, zip_unpacked_mb: 1, reader_seconds_per_file: 1, zip_inside_zip: 5, reader_jobs_at_once: 5 }));
+const smallReader = () => (small ??= startReader({ file_mb: { family: 0.5, visit: 0.5 }, sound_minutes: { family: 1 / 60, visit: 1 / 60 }, zip_files: 3, zip_unpacked_mb: 1, reader_seconds_per_file: 1 }));
 
 // One letter, worked on the way the page does it, with a model of our choosing.
 let visits = 0;
@@ -256,6 +257,22 @@ const ROWS: Record<keyof Limits, Row> = {
     // The small questions outside a letter stop on the same day's money.
     noteSpent(own, 0.011, false);
     await assert.rejects(withinTheDay(own, async () => says('yes'))({ job: 'small', messages: [], max_tokens: 1 }), /resting/);
+  } },
+  no_credit_minutes: { guards: 'money', async holds() {
+    // Once the models' account has said it is empty, no new letter is started for a while.
+    const own = await wholeHouse();
+    let tries = 0;
+    const empty: Ask = async () => { tries++; throw new NoCredit('empty'); };
+    await withLimits({ no_credit_minutes: 0.005 }, async () => {
+      const digs = startDigs({ db: own.db, dataDir: own.dataDir, ask: empty, day: 1000 });
+      const visit = visitArchive(own.db);
+      const { case_id } = openLetter(own.db, handSample(own.db, own.dataDir, 'water', visit)!.id, visit);
+      assert.equal(digs.canStart(null), true);
+      await digs.alone(case_id, visit);
+      assert.deepEqual([tries > 0, digs.canStart(null)], [true, false]);
+      await new Promise((ok) => setTimeout(ok, 350));
+      assert.equal(digs.canStart(null), true);
+    });
   } },
   sample_share_of_day: { guards: 'money', async holds() {
     // A visitor's own letters may use up half the day, and the sample letters keep the rest.
@@ -457,7 +474,7 @@ const ROWS: Record<keyof Limits, Row> = {
     const state = async (change: Partial<Limits> = {}) => (await withLimits(change, c.later), c.row().state);
     assert.equal(await state(), 'chase_ready');
     assert.equal(await c.yes(), 'waiting');
-    // Two weeks on, the second is not yet due when it asks for longer.
+    // Two weeks on, the second is still not due when it asks for longer.
     assert.equal(await state({ chase_second_days: untouched.two_weeks_days + 1 }), 'waiting');
     assert.equal(await state({ chase_second_days: untouched.two_weeks_days + 1 }), 'chase_ready');
     assert.equal(await c.yes(), 'waiting');
@@ -560,6 +577,15 @@ const ROWS: Record<keyof Limits, Row> = {
       for (let i = 0; i < 3; i++) assert.equal(await speech.ask(Buffer.from('a')), 'water');
       await assert.rejects(speech.ask(Buffer.from('a')));
     });
+    // Several at once cannot slip past it together, and a call the service never answered uses nothing up.
+    const other = freshDb();
+    await withLimits({ spoken_questions_per_day: 3 }, async () => {
+      const cut = speechFrom(other, dataDir, { listen: async () => { throw new Error('away'); } } as unknown as Voice);
+      for (let i = 0; i < 5; i++) await assert.rejects(cut.ask(Buffer.from('a')), /away/);
+      const speech = speechFrom(other, dataDir, voice);
+      const all = await Promise.allSettled(Array.from({ length: 5 }, () => speech.ask(Buffer.from('a'))));
+      assert.equal(all.filter((a) => a.status === 'fulfilled').length, 3);
+    });
     assert.equal(await speechFrom(own, dataDir, voice).ask(Buffer.from('a')), 'water', 'with the usual limit there is room again');
   } },
   read_aloud_chars: { guards: 'size', async holds() {
@@ -595,7 +621,6 @@ const ROWS: Record<keyof Limits, Row> = {
     };
   } },
   zip_unpacked_mb: { guards: 'size' },
-  zip_inside_zip: { guards: 'count' },
   reader_seconds_per_file: { guards: 'time', async holds() {
     if (!has('soffice')) return;
     // A word processor file takes a good while to open. The reader stops at its own limit whatever it is asked for.
@@ -736,7 +761,6 @@ const ROWS: Record<keyof Limits, Row> = {
     }
   } },
   dig_waits_for_page_seconds: { guards: 'time', read_by: 'home/digs.ts' },
-  reader_jobs_at_once: { guards: 'count' },
   visit_kept_minutes: { guards: 'time', async holds() {
     const dir = mkdtempSync(join(tmpdir(), 'kept-'));
     const own = openDb(dir);
@@ -753,7 +777,20 @@ const ROWS: Record<keyof Limits, Row> = {
     assert.deepEqual([shortAccount('PF-20417'), shortNumbers('account 5501234567')], ['…17', 'account …67']);
     return withLimits({ log_account_digits_shown: 1 }, () => assert.equal(shortAccount('PF-20417'), '…7'));
   } },
-  keepsakes_per_closed_case: { guards: 'count' },
+  keepsakes_per_closed_case: { guards: 'count', holds() {
+    const own = freshDb();
+    const visit = visitArchive(own, 'k'.repeat(43));
+    for (const day of ['one', 'two', 'three']) shelve(own, { name: `${day}.wav`, text: `Good morning, day ${day}.`, archive: visit, how: 'speech' });
+    const id = Number(own.prepare("INSERT INTO cases(archive_id, visit_id, state, opened) VALUES (?, ?, 'closed', 1)").run(visit, visit).lastInsertRowid);
+    const row = getCase(own, id, visit)!;
+    const comes = () => !!keepsakeFor(own, row).keepsake;
+    for (let i = 0; i < untouched.keepsakes_per_closed_case; i++) {
+      assert.equal(comes(), true);
+      putKeepsakeAway(own, row);
+    }
+    assert.equal(comes(), false);
+    return withLimits({ keepsakes_per_closed_case: untouched.keepsakes_per_closed_case + 1 }, () => assert.equal(comes(), true));
+  } },
   mail_poll_seconds_open_page: { guards: 'time', async holds() {
     let looked = 0;
     const counting = { ...mail.mailer, came: async () => (looked++, []) };
@@ -875,13 +912,6 @@ const ROWS: Record<keyof Limits, Row> = {
 };
 const NAMED = { read: 'maker/name', propose: 'maker/name', doubt: 'maker/name', small: 'maker/name' };
 
-// Read by nothing: changing the number changes nothing the program does.
-const NOTHING_READS: Partial<Record<keyof Limits, string>> = {
-  zip_inside_zip: 'src/reader/zip.ts refuses a zip inside a zip whatever this says',
-  reader_jobs_at_once: 'src/reader/main.ts takes one job at a time whatever this says',
-  keepsakes_per_closed_case: 'nothing in the program keeps or counts a keepsake',
-};
-
 const sources = (readdirSync(join(import.meta.dirname, '../src'), { recursive: true }) as string[]).filter((f) => f.endsWith('.ts') && !f.endsWith('config.ts'));
 const readers = (key: string) => sources.filter((f) => new RegExp(`\\bconfig\\.${key}\\b`).test(readFileSync(join(import.meta.dirname, '../src', f), 'utf8')));
 
@@ -891,9 +921,7 @@ export function holdLimits(half: 'a letter' | 'files, visits and mail') {
   const cut = keys.indexOf('file_mb');
   for (const key of half === 'a letter' ? keys.slice(0, cut) : keys.slice(cut)) {
     const row = ROWS[key];
-    if (NOTHING_READS[key]) {
-      test(`${key}: something in the program reads it`, { todo: NOTHING_READS[key] }, () => assert.notDeepEqual(readers(key), []));
-    } else if (row.read_by) {
+    if (row.read_by) {
       // No way to see these hold from here without the whole program running for minutes. The least we can say is where they are read.
       test(`${key} (${row.guards}) is read by ${row.read_by}`, () => assert.ok(readers(key).includes(row.read_by!), `read by ${readers(key).join(', ') || 'nothing'}`));
     } else {
@@ -914,8 +942,8 @@ export function everyLimitHasARow() {
   });
 }
 
-export function whatNothingReadsComesTo() {
-  test('a zip inside a zip and a second job are stopped by code that does not look at the list', async () => {
+export function whatIsNeverAllowed() {
+  test('a zip inside a zip and a second job at once are always refused, with no number to change', async () => {
     const reader = await smallReader();
     const inner = makeZip([{ name: 'a.txt', bytes: Buffer.from('a') }]);
     assert.deepEqual(await reader.send('/unzip', makeZip([{ name: 'in.zip', bytes: inner }])), [413, { error: 'a zip inside a zip' }]);

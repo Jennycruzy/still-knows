@@ -196,7 +196,7 @@ async function withWordSince(text: string, says_so: 'yes' | 'no', more: Partial<
   const asked: string[] = [];
   const reader: Ask = async (q) => {
     asked.push(q.system);
-    if (!q.messages.some((m) => 'text' in m && m.text.includes('PAPER PUT FORWARD: their message'))) return yes(PINEFIELD, 'cancelled', CANCELLED.proof)(q);
+    if (!q.messages.some((m) => 'text' in m && /\[paper 1\][^\n]*\n[^\n]*\nFile name: their message\n/.test(m.text))) return yes(PINEFIELD, 'cancelled', CANCELLED.proof)(q);
     return says(JSON.stringify({ author: 'company', author2: null, period: months(PINEFIELD), end: null, doubt: says_so, paper: 'their message', why: 'their message does not confirm it' }));
   };
   const d = await decide({ db, scope, letter: PINEFIELD, put: { ...put(CANCELLED), proof_paper_id: id, pointer: pointAt(db, id, CANCELLED.quote) }, ask: reader, papers_reach: REACH, unchanged: () => true, since: { paper_id: msg, came: '2026-12-20', known: true, ...more } });
@@ -256,9 +256,9 @@ test('must-get-through: every true answer in the open letters gets through but o
   assert.deepEqual(lost.map((o) => [o.name, o.got]), [["another man's gas account", 'cant_tell']]);
 });
 
-test('open letters: with a second reader that agrees to everything, plain facts alone still stop 36 of 80', async () => {
+test('open letters: with a second reader that agrees to everything, plain facts alone still stop 45 of 80', async () => {
   const traps = (await runOpen('agrees')).filter((o) => o.right === 'cant_tell');
-  assert.deepEqual([traps.length, traps.filter((o) => o.got === 'cant_tell').length], [80, 36]);
+  assert.deepEqual([traps.length, traps.filter((o) => o.got === 'cant_tell').length], [80, 45]);
 });
 
 test('open letters: one doubt is enough to stop any of them', async () => {

@@ -39,7 +39,9 @@ export function voiceAt(base: string): Voice {
     },
     async speak(text, speaker = 'helper', as = 'mp3') {
       const res = await ask('/v1/speak', { model: VOICES[speaker], ...AS[as] }, 'application/json', JSON.stringify({ text }));
-      return Buffer.from(await res.arrayBuffer());
+      const sound = /^audio\//i.test(res.headers.get('content-type') ?? '') ? Buffer.from(await res.arrayBuffer().catch(() => new ArrayBuffer(0))) : null;
+      if (!sound?.length) throw new VoiceAway('the voice service gave no sound');
+      return sound;
     },
   };
 }

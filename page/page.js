@@ -21,7 +21,7 @@ function show(name, ...inside) {
   scrollTo(0, 0);
 }
 
-const plainWords = (e) => (e instanceof Refused ? { 404: SAYS.gone, 429: SAYS.busy, 503: SAYS.resting }[e.code] ?? SAYS.notDone : SAYS.notDone);
+const plainWords = (e) => (e instanceof Refused ? { 404: SAYS.gone, 429: SAYS.busy, 503: e.message === 'resting' ? SAYS.resting : SAYS.waking }[e.code] ?? SAYS.notDone : SAYS.notDone);
 
 function failed(words, ...buttons) {
   show('failed', h('section', { class: 'note' }, h('h1', {}, words), h('div', { class: 'acts' }, buttons, h('a', { class: 'link', href: '#' }, BUTTONS.mat))));

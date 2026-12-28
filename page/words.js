@@ -70,6 +70,7 @@ export const STAMPS = { not_owed: 'NOT OWED', owed: 'OWED', cant_tell: "CAN'T TE
 
 export const SAYS = {
   asleep: 'Just waking up. One moment.',
+  waking: 'I was still waking up, so I could not do that. Please try again in a moment.',
   unread: "I couldn't read this one. Nothing was sent.",
   notDone: 'I could not finish. Nothing was sent. Try again.',
   stopped: 'Stopped. Nothing was decided and nothing was sent.',

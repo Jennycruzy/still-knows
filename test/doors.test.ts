@@ -15,6 +15,7 @@ import { startDoor } from '../src/home/door.ts';
 import { stepsSince } from '../src/home/events.ts';
 import { addMonths, holdsName } from '../src/home/facts.ts';
 import { LETTERS_IN, startFamilyCopy } from '../src/home/familycopy.ts';
+import { startForwarded } from '../src/home/forwarded.ts';
 import { readWaiting } from '../src/home/intake.ts';
 import { startMailroom } from '../src/home/mail.ts';
 import { startCompany } from '../src/home/play_company.ts';
@@ -85,11 +86,11 @@ async function browser() {
 }
 
 // What a way in came to, with everything left out that is only a number of ours.
-function cameTo(case_id: number, visit: string) {
-  const row = getCase(db, case_id, visit)!;
-  const view = caseView(db, row) as unknown as { words: string; checks: { name: string; passed: boolean }[]; proof: { name: string; quote?: string } | null; reply: { id: number; body: string; how: string } | null };
-  const letter = db.prepare('SELECT sender, creditor, amount, account, name, period_start, period_end, letter_date FROM letters WHERE case_id = ?').get(case_id);
-  const steps = stepsSince(db, case_id, 0);
+function cameTo(case_id: number, visit: string, from = db) {
+  const row = getCase(from, case_id, visit)!;
+  const view = caseView(from, row) as unknown as { words: string; checks: { name: string; passed: boolean }[]; proof: { name: string; quote?: string } | null; reply: { id: number; body: string; how: string } | null };
+  const letter = from.prepare('SELECT sender, creditor, amount, account, name, period_start, period_end, letter_date FROM letters WHERE case_id = ?').get(case_id);
+  const steps = stepsSince(from, case_id, 0);
   return {
     letter, state: row.state, answer: row.answer, reason: row.reason, company: row.company, account: row.account,
     words: view.words, checks: view.checks, proof: view.proof?.name ?? null,
@@ -97,8 +98,8 @@ function cameTo(case_id: number, visit: string) {
     // The steps in the order they were taken. How many papers were laid out at the start depends on how full the shelf is, so those are counted once.
     steps: steps.map((s) => (s.event === 'check' ? `check ${s.data.check} ${s.data.passed}` : s.event)).filter((e, i, all) => e !== 'paper_opened' || all[i - 1] !== 'paper_opened'),
     reply: view.reply && { body: view.reply.body, how: view.reply.how },
-    approved: (db.prepare('SELECT count(*) AS n FROM approvals a JOIN replies r ON r.id = a.reply_id WHERE r.case_id = ?').get(case_id) as { n: number }).n,
-    sent: (db.prepare("SELECT count(*) AS n FROM messages WHERE case_id = ? AND direction = 'out'").get(case_id) as { n: number }).n,
+    approved: (from.prepare('SELECT count(*) AS n FROM approvals a JOIN replies r ON r.id = a.reply_id WHERE r.case_id = ?').get(case_id) as { n: number }).n,
+    sent: (from.prepare("SELECT count(*) AS n FROM messages WHERE case_id = ? AND direction = 'out'").get(case_id) as { n: number }).n,
   };
 }
 const replyId = (case_id: number) => (db.prepare('SELECT id FROM replies WHERE case_id = ? ORDER BY id DESC').get(case_id) as { id: number }).id;
@@ -222,10 +223,34 @@ test('after her yes the three go the same way on: one reply out, the same answer
   assert.deepEqual([ends(folder).answer, ends(own).answer, ends(folder).words, ends(own).words], [ends(sample).answer, ends(sample).answer, ends(sample).words, ends(sample).words]);
 });
 
-test('a letter forwarded to our address opens a case as a photo of it does', { todo: 'no code takes a new letter in by mail: the mailroom in src/home/mail.ts only reads what reaches a case it already has' }, async () => {
-  const cases = () => (db.prepare('SELECT count(*) AS n FROM cases').get() as { n: number }).n;
-  const before = cases();
-  mail.write(mail.mailer.inbox, `Forwarded: final notice\n\n${letterText('water')}`, { from: 'Carol <carol@family.example>' });
-  await room.poll();
-  assert.equal(cases(), before + 1);
+test('a letter forwarded to our address opens a case as a photo of it does', async () => {
+  // A photo of the same letter first, to hold the other against.
+  const who = await browser();
+  now = { id: 'water', paper: proofId };
+  const { case_id } = (await who.go('POST', '/api/letters', { sample: 'water' })).body;
+  await digs.alone(case_id, who.id);
+  const photo = cameTo(case_id, who.id);
+
+  // The family's own shelf in another house, where this letter has not come in yet.
+  const own = await wholeHouse();
+  let scripted: Ask;
+  const itsAsk: Ask = async (q) => {
+    if (q.job === 'read') scripted = sampleModel(own.db, own.proofId, 'water', (own.db.prepare("SELECT id FROM cases WHERE state = 'digging'").get() as { id: number }).id, 0).ask;
+    return scripted(q);
+  };
+  const itsMail = localMail();
+  const byMail = startDoor({
+    db: own.db, copy: null, read: async () => void (await readWaiting(own.db, own.dataDir, reads)),
+    forwarded: startForwarded({ db: own.db, dataDir: own.dataDir, mailer: itsMail.mailer, from: ['carol@family.example'] }),
+    digs: startDigs({ db: own.db, dataDir: own.dataDir, ask: itsAsk, limits: { steps: 25, spend: 0.2, seconds: 30 }, day: 1000 }),
+  });
+  const cases = () => own.db.prepare('SELECT id FROM cases').all() as { id: number }[];
+  assert.equal(cases().length, 0);
+  itsMail.write(itsMail.mailer.inbox, `Forwarded: final notice\n\n${letterText('water')}`, { from: 'Carol <carol@family.example>' });
+  await byMail.look();
+  assert.equal(cases().length, 1);
+  assert.equal(itsMail.box.length, 0);
+  const mailed = cameTo(cases()[0].id, FAMILY, own.db);
+  for (const part of ['state', 'answer', 'reason', 'company', 'account', 'words', 'checks', 'proof', 'reply', 'approved', 'sent'] as const) assert.deepEqual(mailed[part], photo[part], part);
+  assert.deepEqual([mailed.answer, mailed.approved, mailed.sent], ['owed', 0, 0]);
 });

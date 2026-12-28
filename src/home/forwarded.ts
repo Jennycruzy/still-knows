@@ -17,7 +17,7 @@ const WORDS = 'the words';
 // What was sent on, without what she wrote above it and without her own address. Null when nothing was sent on.
 export function sentOn(body: string): string | null {
   const text = body.replace(/\r\n?/g, '\n').replace(/^>[ \t]?/gm, '');
-  const at = /^[ \t]*(?:-{2,} ?(?:forwarded message|original message) ?-{2,}|begin forwarded message:)[ \t]*\n+|^(?=\*?From:\*? .+\n\*?(?:Sent|Date):)/im.exec(text);
+  const at = /^[ \t]*(?:-{2,} ?(?:forwarded message|original message) ?-{2,}|begin forwarded message:|(?:fwd?|forwarded): .*)[ \t]*\n+|^(?=\*?From:\*? .+\n\*?(?:Sent|Date):)/im.exec(text);
   if (!at) return null;
   const [top, ...rest] = text.slice(at.index + at[0].length).split(/\n[ \t]*\n/);
   return [top.replace(/^\*?(?:To|Cc|Bcc|Reply-To):.*\n?/gim, '').trimEnd(), ...rest].join('\n\n').trim() || null;

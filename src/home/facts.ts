@@ -246,3 +246,35 @@ export function paidOn(text: string, cents: number, account: string): boolean {
     return !!named && holds(named, account) && !others.some((a) => holds(named, a));
   });
 }
+
+const PAY = /\b(?:paid|received|(?<!on )receipt|payment (?:taken|accepted|cleared)|thank(?:s| you) for (?:your |the )?(?:[a-z]+ )?(?:payment|cheque|check)|we have your (?:payment|cheque|check)|collected|debited)\b/i;
+const NOT_PAID = /\b(?:unpaid|(?:not|never|nor)\b[^.;\n]{0,30}\b(?:paid|received|cleared)|yet to|to be paid|(?:is|are|now|still|remains?|falls?|was) (?:now |still )?(?:due|overdue|owed|owing|outstanding|payable)|overdue|please pay|must pay|asking|enquir\w+|inquir\w+|received (?:your|a|the) (?:letter|note|message|e-?mail|call|request|question)|returned|bounced|refund\w*|void|will be|provided|unless|until|if we|if you|once)\b/i;
+
+// Do these words themselves say that this sum came in? A sum in a bill, a question or a promise does not.
+export const saysPaid = (words: string, cents: number) => moneyIn(words).includes(cents) && PAY.test(words) && !NOT_PAID.test(words.replace(CLEARED, ' # '));
+
+const CLEARED = new RegExp([
+  "\\bnothing (?:more |further |else )?(?:(?:is|was|remains|is now) )?(?:owed|owing|due|outstanding|payable|to pay)\\b",
+  "\\b(?:do|does|did)(?: not|n['’]t) owe\\b", '\\bowes? (?:us )?nothing\\b',
+  '\\bno (?:money|balance|amount|sum|payment|charge)\\b[^.;\\n]{0,20}?\\b(?:owed|owing|due|outstanding|payable)\\b',
+  '\\bwritten off\\b', '\\b(?:balance|account|bill|charge|amount|it)\\b[^.;\\n]{0,60}?\\b(?:is|are|was|stands at|of|been) (?:now )?(?:zero|nil|cleared|waived|withdrawn|settled)\\b',
+  '\\b(?:balance|amount|account)\\b[^.;\\n]{0,40}?\\b(?:is|of|stands at|now) (?:now )?\\$0(?:\\.00)?(?![\\d.])',
+  '\\b(?:bill|charge|invoice)\\b[^.;\\n]{0,60}?\\b(?:is|was|been) (?:now )?cancell?ed\\b', '\\bpaid in full\\b',
+].join('|'), 'gi');
+const NOT_CLEARED = /\b(?:cannot|can['’]t|could not|unable|not able|not (?:yet )?(?:been )?(?:cleared|waived|withdrawn|written|settled|cancell?ed|zero|nil|paid|true|the case|agree|accept)|(?:is|are|now|still|remains?|falls?) (?:now |still )?(?:due|overdue|owed|owing|outstanding|payable)|still owe|overdue|must (?:be paid|pay)|please pay|provided|unless|until|subject to|as long as|on condition|once (?:we|you|your|the|it)|if (?:we|you|your|the|it) (?!have (?:any )?(?:question|quer)))\b/i;
+
+// Do these words themselves say that nothing is owed, with no condition on it and no "still due" beside it?
+export const saysNothingOwed = (words: string) => words.search(CLEARED) >= 0 && !NOT_CLEARED.test(words.replace(CLEARED, ' # '));
+
+const ONLINE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*|\b(?:https?:\/\/|www\.)\S+|(?<![\w@.-])(?:[a-z0-9-]{2,}\.)+(?!(?:docx?|pdf|jpe?g|tiff?|xls|txt|eml|wps)\b)[a-z]{2,}(?:\/\S*)?/gi;
+
+// A place to write, ring or look that these words name and the letter does not print.
+export function strangeAddress(words: string, letter: string): string | null {
+  const printed = letter.toLowerCase();
+  for (const [found] of words.matchAll(ONLINE)) {
+    const place = found.replace(/[.,;:)]+$/, '');
+    if (!new RegExp(`(?<![\\w@.+-])${escape(place.toLowerCase())}(?![\\w@-]|\\.\\w)`).test(printed)) return place;
+  }
+  const known = payDetails(letter);
+  return [...payDetails(words)].find(([key]) => /^(?:address|phone):/.test(key) && !known.has(key))?.[1] ?? null;
+}

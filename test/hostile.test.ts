@@ -253,7 +253,7 @@ test('odd names are kept as plain names, are never a place on disk, and come bac
   assert.ok(a.kept().some((p) => p.name === '<img src=x onerror=alert(1)>.txt'));
 });
 
-test('a name cannot carry the marks that turn its letters round', { todo: 'nameOf() in routes.ts and safeName() in zip.ts take out control marks but leave U+202E and its kind, so "bill\\u202egpj.exe" is shown as "billexe.jpg"' }, async () => {
+test('a name cannot carry the marks that turn its letters round', async () => {
   const a = await browser();
   await a.paper('words for a file whose name reads backwards', 'bill\u202egpj.exe');
   await a.zip(makeZip([{ name: 'bill\u2066\u202egpj.exe', bytes: Buffer.from('zipped, and its name reads backwards') }]));

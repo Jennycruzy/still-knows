@@ -394,7 +394,7 @@ export function cutOff(part: (typeof PARTS)[number]) {
     });
   }
 
-  opening('a web page that comes where sound should be is not kept and played to her as sound', { todo: 'speak() in src/connectors/deepgram.ts takes any 200 answer as sound, and readAloud() in src/home/voice.ts keeps it for the rest of the visit' }, async (t) => {
+  opening('a web page that comes where sound should be is not kept and played to her as sound', async (t) => {
     t.after(voiceIn.back);
     const a = await browser();
     const { case_id } = await a.tap('pinefield');
@@ -427,7 +427,7 @@ export function cutOff(part: (typeof PARTS)[number]) {
     });
   }
 
-  carrying('a company answer that could not be sent is not written in the open log as sent, and does not use up a turn', { todo: 'play() in src/home/play_company.ts logs "played the company and wrote back" and counts the turn before the mail is handed over' }, async (t) => {
+  carrying('a company answer that could not be sent is not written in the open log as sent, and does not use up a turn', async (t) => {
     t.after(mailIn.back);
     const a = await browser();
     const { case_id, card } = await a.tap('pinefield');
@@ -451,7 +451,7 @@ export function cutOff(part: (typeof PARTS)[number]) {
     assert.deepEqual([(await card()).state, (await card()).reply.id, reached()], ['waiting', reply.id, 1]);
   });
 
-  carrying('while the inbox cannot be looked into, she is not asked to say yes again to a reply that may have gone', { todo: 'settle() in src/home/send.ts reads a look that failed as "not in the inbox": it asks her again and logs that it could not find the reply' }, async (t) => {
+  carrying('while the inbox cannot be looked into, she is not asked to say yes again to a reply that may have gone', async (t) => {
     t.after(mailIn.back);
     const a = await browser();
     const { case_id, card } = await a.tap('pinefield');
@@ -495,7 +495,7 @@ export function cutOff(part: (typeof PARTS)[number]) {
       boxIn.cut(way, (asked) => asked.method !== 'GET');
       await door.look();
       const fresh = db.prepare('SELECT state, answer, box_folder FROM cases WHERE visit_id = ? ORDER BY id DESC LIMIT ?').all(FAMILY, ids.length).reverse().map((c) => ({ ...c }));
-      assert.deepEqual(fresh, ids.map((id) => ({ state: 'judged', answer: PLAN[id].answer, box_folder: null })), `${said}: answered, and not yet filed`);
+      assert.deepEqual(fresh, ids.map((id) => ({ state: 'judged', answer: PLAN[id].answer, box_folder: null })), `${said}: answered, with the filing left for later`);
       assert.deepEqual([cases(), filed()], [had + ids.length, before]);
 
       boxIn.back();

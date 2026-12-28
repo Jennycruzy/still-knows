@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { WrongState, type CaseState } from './cases.ts';
 import { inOneGo, type Db } from './db.ts';
-import { holds, inWords, periodInWords, squash, asMoney, type Period } from './facts.ts';
+import { holds, inWords, periodInWords, squash, asMoney, strangeAddress, type Period } from './facts.ts';
 import type { Who } from './people.ts';
 
 const NEVER = ['scam', 'fraud', 'illegal', 'lawyer', 'attorney', 'court', 'sue', 'harass', 'power of attorney', 'on behalf of', 'his debt', 'we will pay', 'settle', 'payment plan', 'you received', 'memory', 'forgot', 'confused', 'dementia', 'ill'];
@@ -11,7 +11,10 @@ const SENTENCES_MAX = 6;
 const plain = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // What is wrong with the words of a reply, or null. A company's own name is let through, and so is a person's, who may be called Sue.
-export function replyProblem(body: string, kind: 'first' | 'chase', company: string | null, person: string | null = null): string | null {
+// The only addresses it may name are the ones their letter prints.
+export function replyProblem(body: string, kind: 'first' | 'chase', company: string | null, person: string | null = null, letter = ''): string | null {
+  const place = strangeAddress(body, letter);
+  if (place) return 'it names an address that is not in their letter';
   const known = [...(company ? [company] : []), ...(person?.split(/\s+/).filter((n) => /^\p{Lu}/u.test(n)) ?? [])];
   const names = known.reduce((text, name) => text.replace(new RegExp(`(?<![A-Za-z])${plain(name)}(?![A-Za-z])`, name === company ? 'gi' : 'g'), '#'), body);
   const word = NEVER.find((w) => new RegExp(`(?<![A-Za-z])${w.replace(/ /g, '\\s+')}(?![A-Za-z])`, 'i').test(names));

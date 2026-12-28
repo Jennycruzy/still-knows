@@ -13,14 +13,24 @@ export class NoWords extends Error {}
 
 export function speechFrom(db: Db, dataDir: string, voice: Voice, most = config.spoken_chars_per_day, questions = config.spoken_questions_per_day): Speech {
   const today = (kind: string) => (db.prepare('SELECT coalesce(sum(CAST(text AS INTEGER)), 0) AS n FROM log WHERE kind = ? AND at >= ?').get(kind, new Date().setUTCHours(0, 0, 0, 0)) as { n: number }).n;
+  // What is being said now holds its place, and is counted for the day once the service has answered.
+  const held = { spoken: 0, asked: 0 };
+  async function within<T>(kind: 'spoken' | 'asked', size: number, cap: number, work: () => Promise<T>): Promise<T> {
+    if (today(kind) + held[kind] + size > cap) throw new SaidEnough();
+    held[kind] += size;
+    try {
+      const done = await work();
+      logLine(db, { kind, text: String(size), public: false });
+      return done;
+    } finally {
+      held[kind] -= size;
+    }
+  }
   // Only new words are counted. What was already said once is played again from its file.
   const counted: Voice = {
     ...voice,
-    speak(text, ...how) {
-      if (today('spoken') + text.length > most) throw new SaidEnough();
-      logLine(db, { kind: 'spoken', text: String(text.length), public: false });
-      return voice.speak(text, ...how);
-    },
+    speak: (text, ...how) => within('spoken', text.length, most, () => voice.speak(text, ...how)),
+    listen: (sound) => within('asked', 1, questions, () => voice.listen(sound)),
   };
   return {
     async say(visit_id, text) {
@@ -31,9 +41,7 @@ export function speechFrom(db: Db, dataDir: string, voice: Voice, most = config.
     },
     // The sound itself is never kept.
     async ask(sound) {
-      if (today('asked') >= questions) throw new SaidEnough();
-      logLine(db, { kind: 'asked', text: '1', public: false });
-      const words = await askAloud(voice, sound).catch((e) => { throw e?.constructor?.name === 'NotSound' ? new NoWords() : e; });
+      const words = await askAloud(counted, sound).catch((e) => { throw e?.constructor?.name === 'NotSound' ? new NoWords() : e; });
       if (!words.trim()) throw new NoWords();
       return words;
     },
