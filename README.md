@@ -69,7 +69,7 @@ Telling a family that a real bill is not owed is the worst thing this could do. 
 | The words are real | The quote is in that paper, word for word |
 | Same account | The bill and the paper are about the same one |
 | The dates line up | He cancelled before the months they charge for |
-| The right source | A payment needs the company's or the bank's word. His own note never counts |
+| The right source | For a payment, the quoted line is the company's or the bank's and says how much was paid. For a cleared account, the company's own line says nothing is owed. A mail counts as the company's only when it comes from the address we already knew. His own note never counts |
 | The bill fits | For OWED: same company, account, place to pay and a like amount |
 | His papers reach that far | Papers that stop in 2016 can't settle a new charge |
 | A second look | Another model reads the whole letter and papers, and anything the company has written about it since, looking only for a reason to doubt |

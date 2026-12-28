@@ -422,8 +422,9 @@ test('sound-off-until-tap: nothing is heard before the first tap, and off stays 
     const Real = w.AudioContext;
     w.AudioContext = class extends Real { constructor() { super(); w.opened += 1; } };
     for (const kind of [AudioBufferSourceNode, OscillatorNode]) {
-      const start = kind.prototype.start;
-      kind.prototype.start = function (...at: any[]) { w.heard += 1; return start.apply(this, at as any); };
+      const sound = Object.getPrototypeOf(new kind(new Real()));
+      const start = sound.start;
+      sound.start = function (...at: any[]) { w.heard += 1; return start.apply(this, at as any); };
     }
   });
   const page = await context.newPage();
