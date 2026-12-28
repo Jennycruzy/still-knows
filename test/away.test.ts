@@ -85,8 +85,10 @@ const model = await standIn(async ({ body }) => {
   const messages = wire.messages.filter((m: { role: string }) => m.role !== 'system').map((m: { role: string; content: unknown }) => ({ role: m.role, text: typeof m.content === 'string' ? m.content : (m.content as { text: string }[])?.[0]?.text ?? '' }));
   const about = job === 'small' || (job === 'doubt' && system?.includes(CLAIMS.company_cleared));
   if (job === 'read') {
-    const { id } = db.prepare("SELECT id FROM cases WHERE state = 'digging' ORDER BY id DESC").get() as { id: number };
-    scripted = sampleModel(db, proofId, letterNow, id, 0.001).ask;
+    // A letter from the family folder says by its file name which sample it is. On the page it is the one just tapped.
+    const { id, name } = db.prepare("SELECT c.id, (SELECT p.name FROM letters l JOIN papers p ON p.id = l.paper_id WHERE l.case_id = c.id ORDER BY l.id DESC LIMIT 1) AS name FROM cases c WHERE c.state = 'digging' ORDER BY c.id DESC").get() as { id: number; name: string | null };
+    const which = (Object.keys(PLAN) as Id[]).find((k) => name === `${k}.jpg`) ?? letterNow;
+    scripted = sampleModel(db, proofId, which, id, 0.001).ask;
   }
   const said = await (about ? companyModel : scripted!)({ job, system, messages, max_tokens: wire.max_tokens });
   return { body: { choices: [{ message: { content: said.text, tool_calls: said.calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } })) } }], usage: { cost: 0.001 } } };
@@ -428,10 +430,11 @@ test('the family folder, cut off each of the four ways: a look that fails harms 
   const filed = () => cloud.inside(cloud.named("Dad's post")!.id).flatMap((f) => (f.folder ? cloud.inside(f.id).map((g) => `${f.name}/${g.name}`) : [f.name])).sort();
   assert.equal(cases(), 0);
 
-  const letters: Id[] = ['pinefield', 'water', 'evergreen'];
+  // Two letters at once the first time, so one copy that cannot be made is seen not to hold up the next letter.
+  const letters: Id[][] = [['pinefield', 'water'], ['evergreen'], [], []];
   for (const [said, way] of WAYS) {
-    const id = letters.shift();
-    if (id) cloud.add(lettersIn, `${id}.jpg`, Buffer.from(letterText(id)));
+    const ids = letters.shift()!;
+    for (const id of ids) cloud.add(lettersIn, `${id}.jpg`, Buffer.from(letterText(id)));
     const [had, before, last] = [cases(), filed(), newest()];
 
     // Nothing of the folder answers at all.
@@ -445,20 +448,19 @@ test('the family folder, cut off each of the four ways: a look that fails harms 
     await stillStanding(a);
     assert.equal((await (await a.tap('evergreen')).card()).answer, 'cant_tell', `${said}: the page goes on answering letters`);
 
-    if (id) {
-      // The folder can be read and not written to. The letter is answered all the same; only its copy waits.
-      letterNow = id;
-      boxIn.cut(way, (asked) => asked.method !== 'GET');
-      await door.look();
-      const now = newest()!;
-      assert.deepEqual([cases(), now.state, now.answer, now.box_folder], [had + 1, 'judged', PLAN[id].answer, null], `${said}: answered, and not yet filed`);
-      assert.deepEqual(filed(), before);
-    }
+    // The folder can be read and not written to. Every letter in it is answered all the same; only the copies wait.
+    boxIn.cut(way, (asked) => asked.method !== 'GET');
+    await door.look();
+    const fresh = db.prepare('SELECT state, answer, box_folder FROM cases WHERE visit_id = ? ORDER BY id DESC LIMIT ?').all(FAMILY, ids.length).reverse().map((c) => ({ ...c }));
+    assert.deepEqual(fresh, ids.map((id) => ({ state: 'judged', answer: PLAN[id].answer, box_folder: null })), `${said}: answered, and not yet filed`);
+    assert.deepEqual([cases(), filed()], [had + ids.length, before]);
+
     boxIn.back();
     await door.look();
-    assert.equal(cases(), had + (id ? 1 : 0), `${said}: taken in once, not again`);
-    const folder = newest()!.box_folder;
-    assert.ok(folder && cloud.inside(folder).some((f) => f.name === NOTE), `${said}: filed once the folder could be written to`);
+    assert.equal(cases(), had + ids.length, `${said}: taken in once, not again`);
+    for (const c of db.prepare('SELECT box_folder FROM cases WHERE visit_id = ?').all(FAMILY) as { box_folder: string | null }[]) {
+      assert.ok(c.box_folder && cloud.inside(c.box_folder).some((f) => f.name === NOTE), `${said}: filed once the folder could be written to`);
+    }
   }
   const answers = (db.prepare('SELECT answer FROM cases WHERE visit_id = ? ORDER BY id').all(FAMILY) as { answer: string }[]).map((c) => c.answer);
   assert.deepEqual(answers, ['not_owed', 'owed', 'cant_tell']);

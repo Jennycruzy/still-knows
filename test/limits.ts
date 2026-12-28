@@ -170,9 +170,13 @@ const good = (id: Id, cost = 0) => (case_id: number) => sampleModel(db, proofId,
 // Reads the letter well, and then only ever searches.
 const looksForEver = (id: Id, cost = 0, wait = 0) => (case_id: number): Ask => {
   const well = sampleModel(db, proofId, id, case_id, cost).ask;
+  let looks = 0;
   return async (q) => {
     if (wait) await new Promise((ok) => setTimeout(ok, wait));
-    return q.job === 'propose' ? says('', [{ id: 'look', name: 'search_papers', args: { words: 'water' } }], cost) : well(q);
+    if (q.job !== 'propose') return well(q);
+    // Far past every limit here. If nothing has stopped it by now nothing will, and the test must end to say so.
+    if (++looks > 80) throw new Error('nothing stopped it');
+    return says('', [{ id: 'look', name: 'search_papers', args: { words: 'water' } }], cost);
   };
 };
 // Reads the letter well, and then only ever proposes an answer there is no such thing as.
