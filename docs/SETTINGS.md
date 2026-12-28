@@ -2,7 +2,7 @@
 
 You need Node 24 or newer. There are no packages to install.
 
-`npm test` uses no key and no network. The tests that open real old files need LibreOffice, Tesseract, poppler, ImageMagick and ffmpeg, and are skipped without them.
+`npm test` uses no key and no network. The tests that open real old files need LibreOffice, Tesseract, poppler, ImageMagick and ffmpeg, and are skipped without them. The tests that walk the real page need a browser: set `BROWSER_KIT` to the path of Playwright's `index.mjs`.
 
 To run the whole thing, start the reader in one place and home in another:
 

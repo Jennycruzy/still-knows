@@ -19,7 +19,7 @@ No sign-in. Walter is our sample family. The search, the answer and the reply ru
 | Try this | What you will see | Time |
 |---|---|---|
 | Tap **A letter came** | His old papers open one by one, his 2009 letter slides in beside the bill, and the stamp comes down: **NOT OWED** | about 10 seconds |
-| Tap **See the reply**, then **Yes, send it** | A short letter with his old page clipped to it. It goes out as a real email, and you see it land in the sample company's inbox | 1 minute |
+| Tap **See the reply**, then **Yes, send it** | A short letter with his old page clipped to it. It goes out as real email, and you see it land in the sample company's inbox | 1 minute |
 | Tap **Ignore them**, then **Two weeks later** | It notices the silence, writes a firmer letter, and asks you before that one goes | half a minute |
 | Tap **or try another letter**, then the motor club | His papers stop too early to settle it, and it says so: **CAN'T TELL**, with something worth checking | 12 seconds |
 | Tap **Photograph my own letter** | Your letter gets the same reading and the same stamps, against papers you bring | under a minute |
@@ -148,6 +148,8 @@ With [each service cut off in turn](test/away.test.ts), no wrong stamp appears.
 git clone https://github.com/Jennycruzy/still-knows && cd still-knows
 npm test
 ```
+
+Some tests skip themselves without LibreOffice, Tesseract, ImageMagick or a browser.
 
 [Every setting, and how to start it](docs/SETTINGS.md). [A copy for your own family](docs/FAMILY-COPY.md), on your own Fly account.
 
