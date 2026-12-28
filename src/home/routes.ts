@@ -84,8 +84,10 @@ async function oneCase({ home, visit, res, id }: Call) {
   json(res, 200, { ...caseCard(row), mine: row.visit_id === visit.id, kept: row.archive_id !== FAMILY, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read: toRead(home.db, row), might_belong: mightBelong(home.db, row), look_again: canLookAgain(home.db, row), ...(row.visit_id === visit.id && keepsakeFor(home.db, row)), recorded: recordedAt(home.db, row.id), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
 }
 
-// A file comes as its bytes, with its name beside them. The name is only shown to her, and nothing here looks inside.
 // Marks that turn letters round are taken out, or a name could read as another kind of file.
+const plainName = (name: string) => name.replace(/[\x00-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+
+// A file comes as its bytes, with its name beside them. The name is only shown to her, and nothing here looks inside.
 function nameOf(req: IncomingMessage): { folder: string; name: string } | null {
   const raw = req.headers['x-file-name'];
   if (typeof raw !== 'string') return null;
@@ -95,7 +97,7 @@ function nameOf(req: IncomingMessage): { folder: string; name: string } | null {
   } catch {
     throw new Refused(400);
   }
-  const parts = path.split(/[\\/]/).map((p) => p.replace(/[\x00-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim()).filter((p) => p && p !== '.' && p !== '..');
+  const parts = path.split(/[\\/]/).map((p) => plainName(p)).filter((p) => p && p !== '.' && p !== '..');
   const name = parts.pop()?.slice(0, 120);
   if (!name) throw new Refused(400);
   return { folder: ['brought in', ...parts].join('/').slice(0, 200), name };
@@ -176,7 +178,7 @@ async function zipCame(call: Call) {
     return json(res, 413, { error: 'refused', why: out.refused });
   }
   if (!whoIs(home, req)) throw new Refused(404, 'no visit');
-  const files = out.files.filter((f) => !NOT_PAPERS.test(f.name)).map((f) => {
+  const files = out.files.map((f) => ({ ...f, name: plainName(f.name) || 'file' })).filter((f) => !NOT_PAPERS.test(f.name)).map((f) => {
     try {
       if (!f.bytes.length || f.bytes.length > config.file_mb[whose(call)] * 1e6) throw new Refused(413);
       return { name: f.name, state: putAway(call, { folder: name.folder, name: f.name, bytes: f.bytes, role: 'paper' }).fresh ? 'stored' : 'skipped' };

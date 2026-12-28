@@ -52,6 +52,8 @@ const meaning: Meaning = {
 
 let model: Ask = async () => { throw new Error('nobody asked for this'); };
 const ask: Ask = (q) => (q.job === 'small' ? companyModel(q) : model(q));
+// A zip whose names come back from the other machine just as they were.
+const TURNED = Buffer.from('names left as they were');
 const mail = localMail();
 const post = startPost({ db, dataDir, mailer: mail.mailer });
 const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask });
@@ -61,6 +63,7 @@ const server = serve({
   db, dataDir, post, digs, company, speech: null, blackOut: plainBlackOut, meaning, day: { db, dataDir, ask, post, room }, pageDir: join(import.meta.dirname, '../page'),
   read, cleared: () => void clearSpaces(db, meaning),
   unzip: async (bytes) => {
+    if (bytes.equals(TURNED)) return { files: [{ name: 'bill\u202egpj.exe', bytes: Buffer.from('a name that reads backwards') }] };
     try {
       return { files: unzip(bytes, { files: config.zip_files, bytes: config.zip_unpacked_mb * 1e6 }) };
     } catch (e) {
@@ -318,6 +321,11 @@ test("marker-gone: the reader is wiped after every file a visitor sent", async (
   readerIs = 'there';
   assert.equal(opened.at(-1)?.wipe, true);
   assert.equal((db.prepare('SELECT count(*) AS n FROM papers WHERE visit_id = ?').get(c.id) as { n: number }).n, 0);
+});
+
+test('a name in a zip that would read backwards is put right here too, whatever the other machine sends', async () => {
+  const a = await browser();
+  assert.deepEqual((await a.zip(TURNED)).body, { files: [{ name: 'billgpj.exe', state: 'stored' }] });
 });
 
 test('a zip is taken apart on the other machine, and every way it can say no is a plain no', async () => {
