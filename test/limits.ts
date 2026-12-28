@@ -827,6 +827,9 @@ const ROWS: Record<keyof Limits, Row> = {
     await assert.rejects(withLimits({ small_call_dollars: untouched.small_call_dollars + 0.01 }, small), /resting/);
   } },
   mail_unsure_seconds: { guards: 'time', read_by: 'home/send.ts' },
+  // Both are tried in send.test.ts, with a short wait.
+  mail_again_seconds: { guards: 'time', read_by: 'home/send.ts' },
+  mail_again_tries: { guards: 'count', read_by: 'home/send.ts' },
   mail_seconds_per_call: { guards: 'time', holds: () => withLimits({ mail_seconds_per_call: 0.4 }, () => givesUpAfter(0.4, () => mailerAt(silent.url, 'walter@still-knows.example').came(0))) },
   mail_per_page: { guards: 'count', async holds() {
     // Mail without end: every page says there is another.

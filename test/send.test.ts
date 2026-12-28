@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
 import { giveToken, sayYes } from '../src/approve/approve.ts';
 import { config } from '../src/config.ts';
+import { NotTaken } from '../src/connectors/agentmail.ts';
 import { getCase, WrongState } from '../src/home/cases.ts';
 import { startDigs } from '../src/home/digs.ts';
 import { attachedPicture } from '../src/home/intake.ts';
@@ -145,6 +146,29 @@ test('a mail turned away goes at the next wake, with no new yes', async () => {
   await post.settle();
   await post.settle();
   assert.deepEqual([box.length, state()], [1, 'waiting']);
+});
+
+test('a mail turned away is tried again by itself a few times, and then waits for the next wake', async () => {
+  const mail = localMail();
+  let shut = true, tries = 0;
+  const mailer = { ...mail.mailer, send: async (m: Parameters<typeof mail.mailer.send>[0]) => { tries++; if (shut) throw new NotTaken('paused'); return mail.mailer.send(m); } };
+  const post = startPost({ db, dataDir, mailer, again: 0.01 });
+  const { visit, reply, state, yes } = judged();
+  yes();
+  await post.send(reply, visit);
+  await new Promise((ok) => setTimeout(ok, 500));
+  assert.deepEqual([tries, mail.box.length, state()], [1 + config.mail_again_tries, 0, 'approved_not_sent']);
+  shut = false;
+  await post.settle();
+  assert.deepEqual([mail.box.length, state()], [1, 'waiting']);
+
+  const soon = judged();
+  soon.yes();
+  shut = true;
+  await post.send(soon.reply, soon.visit);
+  shut = false;
+  await new Promise((ok) => setTimeout(ok, 200));
+  assert.deepEqual([mail.box.length, soon.state()], [2, 'waiting'], 'nobody asked for it');
 });
 
 test('print-starts-clock: the wait begins when she has posted it', () => {

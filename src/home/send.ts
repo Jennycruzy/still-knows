@@ -15,11 +15,13 @@ export const TEST_INBOX = 'company@still-knows.example';
 
 export class NotAllowed extends WrongState {}
 
-export type PostOptions = { db: Db; dataDir: string; mailer: Mailer | null; family?: boolean; company?: string };
+export type PostOptions = { db: Db; dataDir: string; mailer: Mailer | null; family?: boolean; company?: string; again?: number };
 export type Post = ReturnType<typeof startPost>;
 
-export function startPost({ db, dataDir, mailer, family = false, company = TEST_INBOX }: PostOptions) {
+export function startPost({ db, dataDir, mailer, family = false, company = TEST_INBOX, again = config.mail_again_seconds }: PostOptions) {
   const going = new Map<number, Promise<void>>();
+  const turnedAway = new Map<number, number>();
+  const lookLater = (seconds: number) => setTimeout(() => post.settle().catch((err) => console.error(err)), seconds * 1000).unref();
 
   function refuse(why: string, case_id: number | null = null): never {
     logLine(db, { case_id, kind: 'refused', text: `refused to send: ${why}`, public: true });
@@ -81,7 +83,11 @@ export function startPost({ db, dataDir, mailer, family = false, company = TEST_
       if (known) db.prepare('DELETE FROM messages WHERE id = ?').run(Number(wrote.lastInsertRowid));
       if (getCase(db, reply.case_id, reply.visit_id)) logLine(db, { case_id: reply.case_id, kind: 'late', text: known ? 'reply not sent yet' : 'not sure the reply went', public: true });
       if (e instanceof NotAllowed) throw e;
-      if (!known) setTimeout(() => post.settle().catch((err) => console.error(err)), config.mail_unsure_seconds * 1000 + 1000).unref();
+      if (!known) return void lookLater(config.mail_unsure_seconds + 1);
+      // Tried a few more times while she may still be looking. After that it goes with the next mail that comes, or in the morning.
+      const tries = (turnedAway.get(reply.id) ?? 0) + 1;
+      turnedAway.set(reply.id, tries);
+      if (tries <= config.mail_again_tries) lookLater(again);
     }
   }
 

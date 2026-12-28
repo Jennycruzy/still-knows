@@ -109,6 +109,8 @@ export const config = {
   company_plays_per_case: 10,
   small_call_dollars: 0.02,
   mail_unsure_seconds: 120,
+  mail_again_seconds: 45, // when the mail was turned away
+  mail_again_tries: 5,
   mail_seconds_per_call: 20,
   mail_per_page: 50,
   mail_pages: 20,
