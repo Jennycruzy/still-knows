@@ -2,13 +2,16 @@
 
 **Dad can't remember. His old computer still knows.**
 
-**When a letter says your parent owes money, Still Knows finds the old paper that settles it, lays it beside the letter, and writes the reply for you to send.**
-
-It is an agent running on Fly.io Sprites.
+**A letter says your dad owes $89. Ten seconds later you have the paper that proves he doesn't, and the reply is written.**
 
 <!-- Live link and film here. -->
 
-> **Start with one tap:** **A letter came.** Runs on Node 24 with no packages to install, and 579 tests that need no key.
+- **It finds the proof.** It digs through more than 440 of his old papers and lays the right one beside the bill, with the words that settle it underlined.
+- **You can trust the stamp.** In 120 answers on letters it had never seen, not one **NOT OWED** was wrong.
+- **It sees the job through.** It sends the reply on your yes, sleeps until they answer, and writes again after two silent weeks.
+- **It works on your own letter.** Photograph one, bring your papers, and get the same search and the same proof.
+
+An agent on two Fly.io Sprites. Start with one tap: **A letter came.**
 
 Walter gets a letter: he owes $89 to a gym he left years ago.
 He isn't sure. But he never threw anything away.
@@ -18,14 +21,14 @@ The letter he wrote to cancel it in 2009 is still on his old computer.
 
 ## Judges start here
 
-No sign-in. Walter is our sample family. Everything runs live.
+Everything runs live, with no sign-in. Walter is our sample family.
 
 | Try this | What you will see | Time |
 |---|---|---|
 | Tap **A letter came** | His old papers open one by one, his 2009 letter slides in beside the bill, and the stamp comes down: **NOT OWED** | about 10 seconds |
 | Tap **See the reply**, then **Yes, send it** | A short letter with his old page clipped to it. It goes out as real email, and the page shows our record of what was sent | 1 minute |
 | Tap **Ignore them**, then **Two weeks later** | It notices the silence, writes again with the first letter's date and the proof, and asks before that goes | half a minute |
-| Tap **or try another letter**, then the motor club | His papers stop too early to settle it, and it says so: **CAN'T TELL**, with something worth checking | 12 seconds |
+| Tap **or try another letter**, then the motor club | It knows when not to guess: **CAN'T TELL**, and exactly what to check | 12 seconds |
 | Tap **Photograph my own letter** | Your letter gets the same reading and stamps, against papers you bring | under a minute |
 
 ## What it does
@@ -115,7 +118,8 @@ One failed check and the stamp is **CAN'T TELL**. Each check has a [test](test/d
 
 | What we measured | Result |
 |---|---|
-| 60 letters by another writer, never used while building, run twice | Right **53 and 54**. With two labels corrected before the runs, **55 and 56**. Every miss was **CAN'T TELL** |
+| Wrong **NOT OWED** stamps in 120 answers: 60 letters by another writer, never used while building, run twice | **0** |
+| Right answers on those 60 | **55 and 56**, with two labels corrected before the runs (53 and 54 as first written). Every miss was a careful **CAN'T TELL** |
 | The gym letter on the live page, ten fresh visitors | Right **10 of 10** |
 | Tap to his paper beside the letter | **5.9 s** in the middle, 7.4 s at the slowest |
 | Tap to the stamp | **9.9 s** in the middle, 11.0 s at the slowest |
@@ -153,6 +157,8 @@ With [each service cut off in turn](test/away.test.ts), no wrong stamp appears.
 git clone https://github.com/Jennycruzy/still-knows && cd still-knows
 npm test
 ```
+
+Node 24, no packages to install, and 579 tests that need no key.
 
 Some tests skip themselves without LibreOffice, Tesseract, ImageMagick or a browser.
 
