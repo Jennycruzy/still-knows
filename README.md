@@ -30,6 +30,7 @@ No sign-in. Walter is our sample family, so you can try it straight away. The se
 3. **It lays the paper beside the letter.** The words that settle it are underlined on both.
 4. **It answers with one of three stamps**, and shows what was checked.
 5. **It writes the reply**, with the one page that proves it. She reads it first and decides.
+6. **It follows it up.** After the reply goes, it sleeps. An answer wakes it, and it reads the answer into the same case. If two weeks pass in silence it wakes by itself, writes again, and asks her before that one goes too.
 
 When a letter is settled, one of his voice notes comes up to play. The soft sounds of the letter and the stamp turn off with one button at the top.
 
@@ -52,7 +53,7 @@ When a letter is settled, one of his voice notes comes up to play. The soft soun
 | Models' price for one of those letters | **a quarter of a cent** | [times.json](measure/times.json) |
 | The right old paper in the first three, from a letter written in other words | **27 of 30** letters with the search by meaning, 11 of 30 with word search alone | [find-result.json](measure/find-result.json) |
 
-The 30 letters of the last row were written by a separate model that saw the papers and neither search. 24 of them never name the old company. [Letters](measure/other-words.json), [script](measure/find.ts).
+The 30 letters of the search row were written by a separate model that saw the papers and neither search. 24 of them never name the old company. [Letters](measure/other-words.json), [script](measure/find.ts).
 
 ## Three answers, and why code decides
 
@@ -75,6 +76,24 @@ Telling a family that a real bill is not owed is the worst thing this could do. 
 | A second look | Another model reads the whole letter and papers, and anything the company has written about it since, looking only for a reason to doubt |
 
 One failed check and the stamp is **CAN'T TELL**. The second look can only say no; it can never turn a no into a yes. Each check has a [test](test/decide.test.ts) where it fails.
+
+## One case, four doors
+
+A letter can come in on the page, by mail or through the family's folder, and it becomes the same case with the same checks. A question she asks out loud goes through the same search. Only her tap on the page can approve a reply.
+
+```mermaid
+flowchart TB
+  A["The page<br/>photo, file or a tap"] --> C
+  M["Mail<br/>a letter sent on, an answer"] --> C
+  B["The family's folder<br/>a letter, a line in the note"] --> C
+  V["Voice<br/>a question asked out loud"] --> C
+  C["One pile of cases, one search,<br/>one set of checks"] --> W["Reply written"] --> Y{"Her yes,<br/>on the page"}
+  Y --> G["Sent, then asleep"]
+  G -- "an answer comes" --> C
+  G -- "two weeks of silence" --> W
+```
+
+The [same letter through three doors](test/doors.test.ts) gets the same answer in a test, and with [each service cut off in turn](test/away.test.ts) no wrong stamp appears.
 
 ## How it is built
 
@@ -144,7 +163,60 @@ Good and bad, each one run on the real machines. [Results](measure/machines.json
 - **Mail can wake a sleeping Sprite.** Twice we let `home` fall asleep and had an answer sent to it. The mail service's knock woke it, and the answer was read 5 and 7 seconds after it arrived. The gateway registers the knock only on the Sprite's own address, and adds a marker after a `?`, so compare the path alone.
 - **An empty file "opens".** The converter turned a zero-byte Word file into a nearly blank page, so we count no words as not opened.
 
-Files that opened in the closed reader: Word 6, 95, 97 and 2003, Works 3, 4, 2000 and 7, Excel, PDF, and clean JPEG and TIFF scans.
+### Files it has opened
+
+43 real files, one of each kind, handed to the closed `reader`. **39 opened** and gave back words we knew were in them (or, for sound, more than a second of sound). 2 gave some words, which may help the search and can never prove anything. 2 had a password and stayed shut. [Results](measure/formats-result.json), [script](measure/formats.ts).
+
+<details>
+<summary>Every kind, with the file it was tried on</summary>
+
+| Kind | File | Who made it | Result |
+|---|---|---|---|
+| Word 6 | `Word6.doc` | saved by that program, from the Apache POI test files | opened |
+| Word 95 | `Word95.doc` | saved by that program, from the Apache POI test files | opened |
+| Word 97 | `simple.doc` | saved by that program, from the Apache POI test files | opened |
+| Word 97 to 2003 | `cancel pinefield.doc` | written by LibreOffice | opened |
+| Word 2007 and later | `testOptionalHyphen.docx` | saved by that program, from the Apache Tika test files | opened |
+| Works 3 | `testWORKSWordProcessor3.0.wps` | saved by that program, from the Apache Tika test files | opened |
+| Works 4 | `testWORKSWordProcessor4.0.wps` | saved by that program, from the Apache Tika test files | opened |
+| Works 2000 | `testWORKS2000.wps` | saved by that program, from the Apache Tika test files | opened |
+| Works 7 | `testWORKS.wps` | saved by that program, from the Apache Tika test files | opened |
+| Works letter | `old budget.wps` | written byte by byte by fixtures/oldformats.ts | opened |
+| Works 7 spreadsheet | `testWORKSSpreadsheet7.0.xlr` | saved by that program, from the Apache Tika test files | opened |
+| WordPerfect 4.2 | `testWordPerfect_42.doc` | saved by that program, from the Apache Tika test files | opened |
+| WordPerfect 5.0 | `testWordPerfect_5_0.wp` | saved by that program, from the Apache Tika test files | opened |
+| WordPerfect 5.1 | `testWordPerfect_5_1.wp` | saved by that program, from the Apache Tika test files | opened |
+| WordPerfect 6 and later | `testWordPerfect.wpd` | saved by that program, from the Apache Tika test files | opened |
+| Windows Write | `testMSWriteFile.wri` | saved by that program, from the Apache Tika test files | opened |
+| Rich text | `testRTF.rtf` | saved by that program, from the Apache Tika test files | opened |
+| OpenDocument letter | `testPhoneNumberExtractor.odt` | saved by that program, from the Apache Tika test files | opened |
+| Excel 4 | `testEXCEL_4.xls` | saved by that program, from the Apache Tika test files | opened |
+| Excel 5 | `testEXCEL_5.xls` | saved by that program, from the Apache Tika test files | opened |
+| Excel 97 to 2003 | `testEXCEL.xls` | saved by that program, from the Apache Tika test files | opened |
+| Excel 2007 and later | `test-columnar.xlsx` | saved by that program, from the Apache Tika test files | opened |
+| OpenDocument spreadsheet | `test-columnar.ods` | saved by that program, from the Apache Tika test files | opened |
+| Lotus 1-2-3, .wks | `testLotus123.wks` | saved by that program, from the Apache Tika test files | opened |
+| Lotus 1-2-3, .wk1 | `testLotus123.wk1` | saved by that program, from the Apache Tika test files | opened |
+| Lotus 1-2-3, .wk3 | `testLotus123.wk3` | saved by that program, from the Apache Tika test files | opened |
+| Lotus 1-2-3, .wk4 | `testLotus123-lotusftp.wk4` | saved by that program, from the Apache Tika test files | opened |
+| Plain text | `garden spring 2000.txt` | typed text, saved as it is | opened |
+| Saved email, .eml | `testRFC822` | saved by that program, from the Apache Tika test files | opened |
+| Saved web page | `testHTML.html` | saved by that program, from the Apache Tika test files | opened |
+| PDF | `cable receipt dec.pdf` | written by LibreOffice | opened |
+| PDF of a scan | `testOCR.pdf` | saved by that program, from the Apache Tika test files | opened |
+| JPEG | `testOCR.jpg` | saved by that program, from the Apache Tika test files | opened |
+| PNG | `testOCR.png` | saved by that program, from the Apache Tika test files | opened |
+| TIFF, two pages | `testTIFF_multipage.tif` | saved by that program, from the Apache Tika test files | opened |
+| iPhone photo, .heic | `letter.heic` | a page of ours saved by the pillow-heif library | opened |
+| WAV sound | `note pinefield.wav` | spoken by a voice service | opened |
+| MP3 sound | `testMP3id3v1.mp3` | saved by that program, from the Apache Tika test files | opened |
+| Old phone recording, .amr | `testAMR.amr` | saved by that program, from the Apache Tika test files | opened |
+| PowerPoint | `testPPT.ppt` | saved by that program, from the Apache Tika test files | some words |
+| dBase | `testDBF.dbf` | saved by that program, from the Apache Tika test files | some words |
+| Word with a password | `PasswordProtected.doc` | saved by that program, from the Apache POI test files | locked |
+| Excel with a password | `xor-encryption-abc.xls` | saved by that program, from the Apache POI test files | locked |
+
+</details>
 
 ## Limits
 
@@ -152,7 +224,9 @@ Files that opened in the closed reader: Word 6, 95, 97 and 2003, Works 3, 4, 200
 - It is made for one kind of letter: somebody says your parent owes them money.
 - Files with a password stay shut. It lists them and never guesses.
 - Its answer comes from his papers. If he joined again and kept no paper, his papers can't show it.
-- It gives no legal advice.
+- It doesn't pay bills, log in to accounts or call companies, and it gives no legal or medical advice.
+- It sees only the mail sent to its own address, never her inbox.
+- One copy is for one family.
 - A visit can bring 2 letters and 20 files, 10 MB each. Please don't add papers with private numbers to the public page.
 - The public page has a daily spending limit. When that is reached, or the models can't be paid, the three sample letters play back a recorded real run, marked "Recorded run, not live", and new letters of your own wait until tomorrow.
 
@@ -206,7 +280,7 @@ On your own copy:
 
 The steps, with the `fly` command:
 
-1. Make the file opener. `fly sprites create reader-base`, install Node 24, LibreOffice, Tesseract, poppler, ImageMagick, ffmpeg, antiword and catdoc on it, and copy this repo there. Register a service called `open` on port 8081 that runs `node src/reader/main.ts`.
+1. Make the file opener. `fly sprites create reader-base`, install Node 24, LibreOffice, Tesseract, poppler, ImageMagick, ffmpeg and libheif-plugin-libde265 (for iPhone photos) on it, and copy this repo there. Register a service called `open` on port 8081 that runs `node src/reader/main.ts`.
 2. Close it. Give `reader-base` a network policy with one rule, `{"rules": [{"domain": "*", "action": "deny"}]}`, and save a checkpoint.
 3. Fork it with `fly sprites fork reader-base --checkpoint v1 --name reader --ephemeral-disk`.
 4. Make home with `fly sprites create home` and copy this repo there. Let it use the opener: `fly sprites grants create home-to-reader --source home --target reader/open`.

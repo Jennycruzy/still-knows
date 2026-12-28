@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import type { Ask } from '../src/connectors/model.ts';
 import { openDb } from '../src/home/db.ts';
 import type { ReadFile } from '../src/home/reader_client.ts';
+import { wrongIn } from '../measure/check.ts';
 import { runSet, totals, type SetLetter } from '../src/home/run_set.ts';
 import { chunksOf, layOut } from '../src/reader/pages.ts';
 import { inWords } from '../src/home/facts.ts';
@@ -93,4 +94,14 @@ test('a company\'s message is dated by the day it arrived', async () => {
   const s = setUp(['company message nothing owed']);
   await runSet(s.set, s.options);
   assert.equal(s.options.db.prepare("SELECT doc_date FROM papers WHERE role = 'company_message'").get()!.doc_date, '2016-06-02');
+});
+
+test('a published run is counted again from its rows, and a changed figure or row shows', async () => {
+  const s = setUp(['company message nothing owed', 'sports club, cancelled in time']);
+  const results = await runSet(s.set, s.options);
+  const run = JSON.parse(JSON.stringify({ ...totals(results), results }));
+  assert.deepEqual(wrongIn(s.set, run), []);
+  assert.equal(wrongIn(s.set, { ...run, right: 9 }).length, 1);
+  assert.match(wrongIn(s.set, { ...run, results: [{ ...run.results[0], right: 'owed' }, run.results[1]] }).join(), /the letter says not_owed/);
+  assert.match(wrongIn(s.set, { ...run, results: run.results.slice(1) }).join(), /no row/);
 });

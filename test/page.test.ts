@@ -48,6 +48,11 @@ async function visit(url = awake, how = {}) {
   return { page, errors, done: () => context.close() };
 }
 
+// Set PICTURES to a folder to look at the rarer screens with your own eyes.
+const look = async (page: any, name: string) => {
+  if (process.env.PICTURES) await page.screenshot({ path: join(process.env.PICTURES, `${name}.png`), fullPage: true });
+};
+
 const buttons = (page: any): Promise<string[]> => page.locator('main button:visible, main a:visible').allInnerTexts();
 
 // Tab forward to something and press Enter on it, the way someone without a mouse does.
@@ -189,6 +194,7 @@ test("five-states: empty, working, failed, can't tell and asleep", { skip }, asy
   await page.click('text=Stop');
   await page.waitForSelector('[data-screen=failed] h1');
   assert.match(await page.innerText('main'), /Nothing was decided and nothing was sent\..*Try again/s);
+  await look(page, 'stopped');
   house!.setPace(0);
 
   await page.click('text=Back to the mat');
@@ -203,6 +209,7 @@ test("five-states: empty, working, failed, can't tell and asleep", { skip }, asy
   await page.click('text=A letter came');
   await page.waitForSelector('#asleep:visible');
   assert.equal(await page.innerText('#asleep'), 'Just waking up. One moment.');
+  await look(page, 'asleep');
   await page.waitForSelector('.stamp');
   assert.equal(await page.isVisible('#asleep'), false);
   await done();
@@ -226,6 +233,7 @@ test("five-states: empty, working, failed, can't tell and asleep", { skip }, asy
   await tired.page.click('.letter-pick:has-text("Tarnbeck")');
   await tired.page.waitForSelector('[data-screen=failed] h1');
   assert.match(await tired.page.innerText('main'), /resting until tomorrow. Nothing was sent\./);
+  await look(tired.page, 'resting');
   await tired.done();
 });
 
@@ -265,13 +273,16 @@ test('nothing runs off the side at double size, and calm motion leaves the stamp
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
   const over = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   assert.equal(await over(), 0);
+  await look(page, 'double-mat');
   await page.click('text=A letter came');
   await page.waitForSelector('.stamp');
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.stamp')!).animationName), 'none');
   assert.ok(await over() <= 0, `side by side runs over by ${await over()}`);
+  await look(page, 'double-stamp');
   await page.click('text=See the reply');
   await page.waitForSelector('.reply');
   assert.ok(await over() <= 0, `the reply runs over by ${await over()}`);
+  await look(page, 'double-reply');
   await done();
 });
 

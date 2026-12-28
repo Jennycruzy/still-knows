@@ -1,0 +1,349 @@
+{
+ "run": "2026-12-28T03:11:15.781Z",
+ "rows": [
+  {
+   "kind": "Word 6",
+   "file": "Word6.doc",
+   "made": "saved by that program, from the Apache POI test files",
+   "sha256": "58ea3347378e85e7c8d19ad64e74ad533b2f51b30f047594b434f380712f8b50",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Word 95",
+   "file": "Word95.doc",
+   "made": "saved by that program, from the Apache POI test files",
+   "sha256": "a7b9557e917daf29cfee6baaa90226fbfa7900ffa05cc35bdc03aafdefef5789",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Word 97",
+   "file": "simple.doc",
+   "made": "saved by that program, from the Apache POI test files",
+   "sha256": "4876e828e62d490fa188c7c4e47013e2e0dfdf02f5903dfd374bc0d2b2049ca1",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Word 97 to 2003",
+   "file": "cancel pinefield.doc",
+   "made": "written by LibreOffice",
+   "sha256": "86462355417fcc246433188a67e13b4138b66ef48c9b658e9f3c3d631f81ea34",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Word 2007 and later",
+   "file": "testOptionalHyphen.docx",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "647cb4fae2d7bf7d209c1b33c98f1d72363798289e9fb37eede118dd3a45e110",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Works 3",
+   "file": "testWORKSWordProcessor3.0.wps",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "e0c2954f7fe0eab1b07b7a67cc0ae85616e44af009b8e8fc4a60585fc0b9f8b5",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Works 4",
+   "file": "testWORKSWordProcessor4.0.wps",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "3b25d51081eadbd03d9763270f016d31db994657dc8b2fc9ff023467d7675bca",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Works 2000",
+   "file": "testWORKS2000.wps",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "d38c05306c6e1765d354a5ab005ffb11066af67abb6b80f72dca946cf2c309ae",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Works 7",
+   "file": "testWORKS.wps",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "d0509430a42b94f0b3bc8c2ab665f9171404ef7f123c076ab49bc7bf5b013309",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Works letter",
+   "file": "old budget.wps",
+   "made": "written byte by byte by fixtures/oldformats.ts",
+   "sha256": "598a58faa68fc47b0c1a8be1699bbd0b728a98c40f78f54f451bb49e77fb29e5",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Works 7 spreadsheet",
+   "file": "testWORKSSpreadsheet7.0.xlr",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "b5a951c1f54716ea5b07cec2e010d248f6474af21cdddbb6ab20fa048ce67184",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "WordPerfect 4.2",
+   "file": "testWordPerfect_42.doc",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "eaf0c297a08d0be2f9aca0a022136f2c3f5a8d4097c9e0d49bfb77b92690bb96",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "WordPerfect 5.0",
+   "file": "testWordPerfect_5_0.wp",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "4cb383585f11af90a2f1c3f8e8f0244020e2008224effce981446577234273c1",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "WordPerfect 5.1",
+   "file": "testWordPerfect_5_1.wp",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "c5b3c18d2c1ba2c99c2fbb1aababcbee15b744f2539605927e589c3c7eeb6bdc",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "WordPerfect 6 and later",
+   "file": "testWordPerfect.wpd",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "45ec5771e60fc55c07f398ddec80e9463f3cd7b80bfadacf93743dcfcef866e7",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Windows Write",
+   "file": "testMSWriteFile.wri",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "dbe3326fb06190255a46e632ed26ca70227d65d58d30dffceab0804c430618a0",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Rich text",
+   "file": "testRTF.rtf",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "c0f8456daa73640c7c9aeda5c7c2c70284ece2bc1df3ff902f8dc07f0f6ab465",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "OpenDocument letter",
+   "file": "testPhoneNumberExtractor.odt",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "4440a929524b14a4f029c008a6d98a2046a66abe36c89b5102b6ab8bdc6710a3",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Excel 4",
+   "file": "testEXCEL_4.xls",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "97bc2987cdca76eabff155566db9c9a1b474b1e8803ef8c4f97faa758310bccf",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Excel 5",
+   "file": "testEXCEL_5.xls",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "5f3f309a41e3998d6e292db59bc566fbf1c46e40db182b92ccbb199a2add391c",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Excel 97 to 2003",
+   "file": "testEXCEL.xls",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "8f279fb44b131070347d82320c5e7900b0e4d77ead38371b1f26ce95092b211b",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Excel 2007 and later",
+   "file": "test-columnar.xlsx",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "6a8b40b4fd15e3b7baf9821d805805a2bda2ef82f76b6a9809886831ada69fd0",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "OpenDocument spreadsheet",
+   "file": "test-columnar.ods",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "12f39e34411b0d760a3e3db962ca669f621309d289cca54c6634cd5b12c1a8b1",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Lotus 1-2-3, .wks",
+   "file": "testLotus123.wks",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "e84776961e4ef26fe8935f99917655a7d8c706c4d1a57796092b70422add5f3f",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Lotus 1-2-3, .wk1",
+   "file": "testLotus123.wk1",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "08280f2d38c48f332a011b59f61c0775c747c6f4175de845c7bde0d3ccec5a6a",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Lotus 1-2-3, .wk3",
+   "file": "testLotus123.wk3",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "9741c1393cf98ff660d7faf50f12143608c5a5d662280163bdd1d82c03b7c6a0",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Lotus 1-2-3, .wk4",
+   "file": "testLotus123-lotusftp.wk4",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "74292e226bc1897865b5098357a216ea12c5c71e06a0b1076f43f7e309d00992",
+   "result": "opened",
+   "how": "converted"
+  },
+  {
+   "kind": "Plain text",
+   "file": "garden spring 2000.txt",
+   "made": "typed text, saved as it is",
+   "sha256": "7879536f63e4e7595bb7e691e11a503c45b7a4a3813b82a72f49243f0cb3e4a2",
+   "result": "opened",
+   "how": "text"
+  },
+  {
+   "kind": "Saved email, .eml",
+   "file": "testRFC822",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "569b156966a6ee60878d37b7a47fb58ee729ff43746e4589b836402adc7c9137",
+   "result": "opened",
+   "how": "text"
+  },
+  {
+   "kind": "Saved web page",
+   "file": "testHTML.html",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "c84561ac87f7339275f9d6619babcff230e2e6fe32e2e4cd3802caf16ffed1fd",
+   "result": "opened",
+   "how": "text"
+  },
+  {
+   "kind": "PDF",
+   "file": "cable receipt dec.pdf",
+   "made": "written by LibreOffice",
+   "sha256": "002ceab5a8bf33d18ff7d60813dd84c556d80f239fb7c7e15af6729d1efa49c2",
+   "result": "opened",
+   "how": "text"
+  },
+  {
+   "kind": "PDF of a scan",
+   "file": "testOCR.pdf",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "ca4e1851095ea410a7c5dbbfa064fef7c4b36da3ef0d49bddf29619e88b301de",
+   "result": "opened",
+   "how": "ocr"
+  },
+  {
+   "kind": "JPEG",
+   "file": "testOCR.jpg",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "4663ae52f0508d4ea47736459672b974493ea494a3cacdc6746ac7278dd5c5d0",
+   "result": "opened",
+   "how": "ocr"
+  },
+  {
+   "kind": "PNG",
+   "file": "testOCR.png",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "e83cdf28f8db7eb3b3f5a59fcef9d7ab89ad0e22bfeae285d52fa5fa4ae22c1e",
+   "result": "opened",
+   "how": "ocr"
+  },
+  {
+   "kind": "TIFF, two pages",
+   "file": "testTIFF_multipage.tif",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "3e425e4682be75c2a0ebb2f4168f9782df3da1580e7e72b00140b228110fdd90",
+   "result": "opened",
+   "how": "ocr"
+  },
+  {
+   "kind": "iPhone photo, .heic",
+   "file": "letter.heic",
+   "made": "a page of ours saved by the pillow-heif library",
+   "sha256": "a96d471701d3f8baee28708933181efe09c4b1f1a39167ea4ff2aa938b3b5bdb",
+   "result": "opened",
+   "how": "ocr"
+  },
+  {
+   "kind": "WAV sound",
+   "file": "note pinefield.wav",
+   "made": "spoken by a voice service",
+   "sha256": "1c3d1149c1fdbe251bb4b2af2dcb3ff6bf19fcbc1263bd6496ec959c3d453ad0",
+   "result": "opened",
+   "how": "sound"
+  },
+  {
+   "kind": "MP3 sound",
+   "file": "testMP3id3v1.mp3",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "5c19eafe0846f5d074a840dc9e4a8800d7062ec87b59ad0efcd00d383328e213",
+   "result": "opened",
+   "how": "sound"
+  },
+  {
+   "kind": "Old phone recording, .amr",
+   "file": "testAMR.amr",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "30539be55e2d95986a08e619da6e7e057ad17cdb0c709420f1353bd9d2c14f2f",
+   "result": "opened",
+   "how": "sound"
+  },
+  {
+   "kind": "PowerPoint",
+   "file": "testPPT.ppt",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "499ccd0de7c0778afa4f6ed08793afd2406b62547373a619a5a78658ae65c4b7",
+   "result": "some words",
+   "how": "salvaged"
+  },
+  {
+   "kind": "dBase",
+   "file": "testDBF.dbf",
+   "made": "saved by that program, from the Apache Tika test files",
+   "sha256": "1107cce1aafd9e46c55bce0527f2c43acc405f788966ee7113dd778a1566d51d",
+   "result": "some words",
+   "how": "salvaged"
+  },
+  {
+   "kind": "Word with a password",
+   "file": "PasswordProtected.doc",
+   "made": "saved by that program, from the Apache POI test files",
+   "sha256": "863d2216a6f5bb4cec0ea4131a05ae0822dbce347e2940155ef638c6d64935fe",
+   "result": "locked",
+   "how": "locked"
+  },
+  {
+   "kind": "Excel with a password",
+   "file": "xor-encryption-abc.xls",
+   "made": "saved by that program, from the Apache POI test files",
+   "sha256": "c61c8714ae9cb77251235606cbfc84e5d289c7ce6bef940da57dd2518f3c90fa",
+   "result": "locked",
+   "how": "locked"
+  }
+ ]
+}
