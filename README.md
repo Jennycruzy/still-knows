@@ -102,18 +102,18 @@ A letter is read, then his nearest papers are laid out with it before the helper
 | A forked Sprite, `reader`, on a throwaway disk | Opens old files, where a bad one can do no harm | [reader/main.ts](src/reader/main.ts) |
 | A cold stop after each visitor's file | Wipes `reader` clean before the next file goes in. It is ready again in 4.4 seconds | [reader_client.ts](src/home/reader_client.ts), [own.test.ts](test/own.test.ts) |
 | A checkpoint of `reader-base` | The clean copy `reader` is made from | [convert.ts](src/reader/convert.ts) lists the openers it needs |
-| Closed network rule | Nothing inside `reader` can reach the outside | [reader.test.ts](test/reader.test.ts) |
+| Closed network rule | Nothing inside `reader` can reach the outside. `home` may fetch from one address, where AgentMail keeps the files sent with a letter, and nowhere else | [reader.test.ts](test/reader.test.ts) |
 | A grant to one service | `home` may call the file opener on `reader`, and nothing else there | [reader_client.ts](src/home/reader_client.ts) |
 | OpenRouter, through the gateway | One small model searches and drafts, another takes the second look | [model.ts](src/connectors/model.ts) |
-| Pinecone, through the gateway | Finds a paper when the letter uses other words, picks extra papers for the second look, and finds what he wrote or said about her own question | [meaning.ts](src/home/meaning.ts), [question.ts](src/home/question.ts) |
+| Pinecone, through the gateway | Finds a paper when the letter uses other words, picks extra papers for the second look, and finds what he wrote or said about her own question. When a letter comes under a new name and a new number, it finds the earlier letter it may belong with, and she is asked | [meaning.ts](src/home/meaning.ts), [question.ts](src/home/question.ts) |
 | Deepgram, through the gateway | Writes down his voice notes so each sentence can be searched, writes down a question she asks out loud, and reads answers to her | [voice.ts](src/home/voice.ts), [sound.ts](src/home/sound.ts) |
 | Box, through the gateway | A letter dropped in the family's folder gets the same dig and the same checks as one on the page. Each case gets its own folder with the letter, the proof and a note. A line the family writes in the note brings a fresh look | [door.ts](src/home/door.ts), [familycopy.ts](src/home/familycopy.ts) |
-| AgentMail, through the gateway | Every case has its own mail address. The approved reply goes out with the proof page attached, and the company's answer comes back to the same case and is read there | [agentmail.ts](src/connectors/agentmail.ts), [mail.ts](src/home/mail.ts) |
+| AgentMail, through the gateway | Every case has its own mail address. The approved reply goes out with the proof page attached, and the company's answer comes back to the same case and is read there. A photo of a letter can be mailed in from the family's own address, and is looked into with nobody at the page | [agentmail.ts](src/connectors/agentmail.ts), [mail.ts](src/home/mail.ts), [forwarded.ts](src/home/forwarded.ts) |
 | One public service beside a private one | Arriving mail knocks on `home`, wakes it if it sleeps, and opens nothing but that one door | [hook.ts](src/home/hook.ts) |
 | An automation, every morning | Wakes `home`, looks for answers, and writes again where nobody answered. What it writes waits for her yes | [daily.ts](src/home/daily.ts), [chase.ts](src/home/chase.ts) |
 | The keep-awake lease | Holds `home` up while it reads a letter or a mail that came with nobody watching, then lets it sleep | [awake.ts](src/home/awake.ts) |
 
-The folder is looked at when somebody opens the page, and every five minutes while `home` is awake. What the family writes there is a hint about where to look. Only words in his papers can prove anything, and a letter from the folder waits for her yes like any other.
+The folder is looked at when somebody opens the page, and every five minutes while `home` is awake. What the family writes there is a hint about where to look. Only words in his papers can prove anything, and a letter from the folder or the mail waits for her yes like any other.
 
 If the search by meaning is down, his words are still searched. If the voice is down, all the words are on the page. If Box is down, the answer stands and the copy is made at the next look. If mail is down, the page says "Not sent yet", the reply goes at a later wake, and it is never sent twice.
 
@@ -182,6 +182,7 @@ DATA_DIR=./data PORT=8080 READER_URL=http://localhost:8081 MODEL_URL=... MODEL_N
 | `VOICE_URL` | The voice. Leave empty for a silent page |
 | `BOX_URL`, `BOX_FOLDER` | The family's folder, and the one name it may use there. Leave empty to go without |
 | `MAIL_URL`, `MAIL_INBOX`, `COMPANY_INBOX` | The mail, our inbox, and the only inbox a reply may go to. Leave empty and replies stay in the inbox on the page |
+| `LETTERS_FROM` | Whose mail may bring in a letter: the family's own addresses, with commas between. Mail from anyone else is left alone |
 | `MAIL_DOOR_PORT`, `MAIL_SECRET_FILE` | Where the knock comes in, and the file with the secret that checks it |
 | `FAMILY_MODE` | Set it on a family's own copy and nowhere else. It unlocks real mail, so it is only ever read at the start |
 | `FAMILY_NAME`, `FAMILY_SIGN_OFF` | On that copy, whose letters they are and how a reply is signed |
