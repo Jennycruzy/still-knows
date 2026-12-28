@@ -14,7 +14,7 @@ import { mailFromStart, startMailroom } from './mail.ts';
 import { boxFromStart, startFamilyCopy } from './familycopy.ts';
 import { readWaiting, shelveFamily } from './intake.ts';
 import { startForwarded } from './forwarded.ts';
-import { clearSpaces, MeaningAway, meaningFromStart, placeNew } from './meaning.ts';
+import { clearSpaces, MeaningAway, meaningFromStart, placeLetters, placeNew } from './meaning.ts';
 import { startCompany } from './play_company.ts';
 import { blackOutAt, readerAt, unzipAt } from './reader_client.ts';
 import { serve, type Home } from './routes.ts';
@@ -47,6 +47,7 @@ if (import.meta.main) {
     try {
       const count = await placeNew(db, meaning);
       if (count) console.log(`placed ${count} papers by meaning`);
+      await placeLetters(db, meaning);
       await clearSpaces(db, meaning);
     } catch (e) {
       if (!(e instanceof MeaningAway)) throw e;

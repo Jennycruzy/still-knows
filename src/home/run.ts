@@ -8,7 +8,7 @@ import { centsOf, decide, papersReach, quoteAt, saysCleared, type Decision, type
 import { shortAccount, shortNumbers, tell } from './events.ts';
 import { herWords } from './familycopy.ts';
 import { addMonths, daySaid, holds, inWords, isDate, squash, type Period } from './facts.ts';
-import { searchBoth } from './meaning.ts';
+import { likenLetter, searchBoth } from './meaning.ts';
 import { fromFile, READ_LETTER, TRY_AGAIN } from './prompts.ts';
 import { whoFor } from './people.ts';
 import { cancelledReply, detailsReply, replyProblem, saveDraft, withSignOff, type Facts, type Proof } from './replies.ts';
@@ -121,6 +121,8 @@ export async function runLetter(run: Run): Promise<Outcome> {
     const text = textOf(db, letter.paper_id);
     const find = finder(run, scope);
     const nearest = find(text); // while the letter is being read
+    // A question for her at most, so the answer never fails for it.
+    const likened = run.meaning && letter.paper_id ? likenLetter(db, run.meaning, case_id, letter.paper_id).catch(() => {}) : null;
     if (letter.sender === null) {
       Object.assign(letter, await readLetter(meter.ask, text, run.picture));
       if (letter.printed_email && !text.toLowerCase().includes(letter.printed_email.toLowerCase())) letter.printed_email = null;
@@ -132,6 +134,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
     tell(db, case_id, 'letter_read', { sender, creditor, amount, account, period_start, period_end });
 
     const { hits: near, meaning_used } = await nearest;
+    await likened;
     tell(db, case_id, 'search', { hits: near.length });
 
     const reach = papersReach(db, scope, letter, row.opened, today);

@@ -233,6 +233,12 @@ const MIGRATIONS = [
     PRIMARY KEY (mail_id, part)
   ) STRICT;
   `,
+  `
+  CREATE TABLE alike (
+    case_id INTEGER PRIMARY KEY REFERENCES cases(id) ON DELETE CASCADE,
+    other_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE
+  ) STRICT;
+  `,
 ];
 
 export function openDb(dataDir: string): Db {

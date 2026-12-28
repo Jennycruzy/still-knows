@@ -78,8 +78,10 @@ test("one visit never sees another's papers, and all of it goes when the visit g
   assert.deepEqual(asked, [spaceOf(a), spaceOf(b)]);
   for (const s of spaces.keys()) assert.ok(!s.includes(a), 'the name that lets a browser in stays here');
   assert.equal(await clearSpaces(db, meaning), 0);
+  await meaning.put(`${spaceOf(a)}-letters`, [{ sha256: 'x', page: 1, char_start: 0, char_end: 3, text: 'gym' }]);
+  assert.equal(await clearSpaces(db, meaning), 0, 'her letters stay as long as her papers do');
   db.prepare('DELETE FROM archives WHERE id = ?').run(a);
-  assert.equal(await clearSpaces(db, meaning), 1);
+  assert.equal(await clearSpaces(db, meaning), 2);
   assert.deepEqual([...spaces.keys()], [FAMILY]);
 });
 
@@ -109,4 +111,16 @@ test('the meaning search: what we send, and what its answers mean', async () => 
   await assert.rejects(m.near('family', ['a']), MeaningAway);
   server.close();
   await assert.rejects(m.spaces(), MeaningAway);
+});
+
+test('a call that goes out on a dead line after a sleep is made again, once', async (t) => {
+  let calls = 0;
+  let cut = 1;
+  const server = createServer((req, res) => (calls++ < cut ? void req.socket.destroy() : void res.end(JSON.stringify({ namespaces: { family: {} } })))).listen(0);
+  t.after(() => server.close());
+  const m = meaningAt(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, 'papers');
+  assert.deepEqual([await m.spaces(), calls], [['family'], 2]);
+  [calls, cut] = [0, 9];
+  await assert.rejects(m.spaces(), MeaningAway);
+  assert.equal(calls, 2);
 });

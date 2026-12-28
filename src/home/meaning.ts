@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { config } from '../config.ts';
 import { MeaningAway, meaningAt, type Meaning, type Near, type Place } from '../connectors/pinecone.ts';
 import { FAMILY, type Db } from './db.ts';
-import { openPaper, searchPapers, type Hit, type PaperRow, type Scope } from './search.ts';
+import { openPaper, searchPapers, textOf, type Hit, type PaperRow, type Scope } from './search.ts';
 
 // Finds a paper by what it means, for letters that do not use his words. It only points: every paper it names is looked up again here.
 
@@ -12,6 +12,9 @@ export { MeaningAway };
 
 // A visit's own name is what lets a browser in, so it never leaves this machine.
 export const spaceOf = (visit_id: string) => (visit_id === FAMILY ? FAMILY : `visit-${createHash('sha256').update(visit_id).digest('hex').slice(0, 32)}`);
+
+// Letters that ask for money are kept apart from his papers, so a demand can never turn up as proof.
+const lettersOf = (visit_id: string) => `${spaceOf(visit_id)}-letters`;
 
 function piecesOf(db: Db, paper: PaperRow): (Place & { text: string })[] {
   const out: (Place & { text: string })[] = [];
@@ -43,9 +46,35 @@ export async function placeNew(db: Db, meaning: Meaning): Promise<number> {
   }
 }
 
+const LETTERS = `SELECT p.* FROM papers p WHERE p.state = 'done' AND EXISTS (SELECT 1 FROM letters l WHERE l.paper_id = p.id) AND NOT EXISTS (SELECT 1 FROM placed WHERE paper_id = p.id) ORDER BY p.id LIMIT ?`;
+
+async function placeLetter(db: Db, meaning: Meaning, p: PaperRow) {
+  const text = textOf(db, p.id);
+  if (text) await meaning.put(lettersOf(p.visit_id), [{ sha256: p.sha256, page: 1, char_start: 0, char_end: text.length, text }]);
+  db.prepare('INSERT INTO placed(paper_id, at) SELECT id, ? FROM papers WHERE id = ? ON CONFLICT DO NOTHING').run(Date.now(), p.id);
+}
+
+export async function placeLetters(db: Db, meaning: Meaning) {
+  for (const p of db.prepare(LETTERS).all(config.meaning_pieces_at_once) as PaperRow[]) await placeLetter(db, meaning, p);
+}
+
+// Which earlier letter reads most like this one, whatever name is on it. It is only ever a question for her.
+export async function likenLetter(db: Db, meaning: Meaning, case_id: number, paper_id: number): Promise<void> {
+  const paper = db.prepare('SELECT * FROM papers WHERE id = ?').get(paper_id) as PaperRow;
+  const caseOf = db.prepare('SELECT l.case_id FROM letters l JOIN papers p ON p.id = l.paper_id WHERE p.visit_id = ? AND p.archive_id = ? AND p.sha256 = ? AND l.case_id < ? ORDER BY l.id DESC');
+  const [near] = await meaning.near(lettersOf(paper.visit_id), [textOf(db, paper_id)], 'passage');
+  for (const n of near.filter((x) => x.score >= config.meaning_letters_alike)) {
+    const other = caseOf.get(paper.visit_id, paper.archive_id, n.sha256, case_id) as { case_id: number } | undefined;
+    if (!other) continue;
+    db.prepare('INSERT OR REPLACE INTO alike(case_id, other_id) SELECT id, ? FROM cases WHERE id = ?').run(other.case_id, case_id);
+    break;
+  }
+  await placeLetter(db, meaning, paper);
+}
+
 // Asks what is there rather than trusting a list, so nothing of a visit is left behind even if we were asleep when it ended.
 export async function clearSpaces(db: Db, meaning: Meaning): Promise<number> {
-  const live = new Set((db.prepare('SELECT id FROM archives').all() as { id: string }[]).map((a) => spaceOf(a.id)));
+  const live = new Set((db.prepare('SELECT id FROM archives').all() as { id: string }[]).flatMap((a) => [spaceOf(a.id), lettersOf(a.id)]));
   const old = (await meaning.spaces()).filter((s) => s.startsWith('visit-') && !live.has(s));
   for (const s of old) await meaning.empty(s);
   return old.length;

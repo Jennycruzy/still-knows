@@ -25,6 +25,7 @@ export const config = {
   meaning_pieces_at_once: 90,
   meaning_piece_chars: 700,
   meaning_hits: 40,
+  meaning_letters_alike: 0.5, // two letters about one matter scored 0.51 to 0.63, two about different matters at most 0.54
 
   // the checks
   quote_min_words: 6,

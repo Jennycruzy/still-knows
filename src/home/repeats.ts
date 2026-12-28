@@ -45,8 +45,22 @@ export function mightBelong(db: Db, row: CaseRow): { case_id: number; company: s
   const same = (a: string | null, b: string | null) => !!a && !!b && squash(a) === squash(b);
   const near = others(db, row.visit_id, row.archive_id).filter((c) => c.id < row.id && c.state !== 'digging')
     .filter((c) => same(c.account, row.account) || (same(c.company, row.company) && !(c.account && row.account)));
-  const one = near.at(-1);
+  const one = near.at(-1) ?? readsLike(db, row, others(db, row.visit_id, row.archive_id));
   return one ? { case_id: one.id, company: one.company, opened: one.opened } : null;
+}
+
+type Asked = { amount: string | null; period_start: string | null; period_end: string | null };
+const asked = (db: Db, id: number) => db.prepare('SELECT amount, period_start, period_end FROM letters WHERE case_id = ?').all(id) as Asked[];
+// The same money, or the same months.
+const alike = (a: Asked, b: Asked) => (!!a.amount && a.amount === b.amount) || (!!a.period_start && !!a.period_end && !!b.period_start && !!b.period_end && a.period_start <= b.period_end && b.period_start <= a.period_end);
+
+// They wrote again under a new name and a new number. Reading alike is not enough: something they ask for has to be the same too.
+function readsLike(db: Db, row: CaseRow, known: Known[]): Known | undefined {
+  const { other_id } = (db.prepare('SELECT other_id FROM alike WHERE case_id = ?').get(row.id) as { other_id: number } | undefined) ?? {};
+  const old = known.find((c) => c.id === other_id && c.id < row.id && c.state !== 'digging');
+  if (!old || (old.company && row.company && squash(old.company) === squash(row.company))) return;
+  const before = asked(db, old.id);
+  return asked(db, row.id).some((l) => before.some((b) => alike(l, b))) ? old : undefined;
 }
 
 const JOINS: CaseRow['state'][] = ['new', 'stuck', 'judged'];

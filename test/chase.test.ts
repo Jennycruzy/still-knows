@@ -15,6 +15,8 @@ import { inWords } from '../src/home/facts.ts';
 import { handSample } from '../src/home/intake.ts';
 import { startMailroom } from '../src/home/mail.ts';
 import { startCompany } from '../src/home/play_company.ts';
+import type { Meaning } from '../src/connectors/pinecone.ts';
+import { likenLetter, placeLetters } from '../src/home/meaning.ts';
 import { joinCases, mightBelong, openLetter, toRead } from '../src/home/repeats.ts';
 import { replyOf } from '../src/home/replies.ts';
 import { startPost } from '../src/home/send.ts';
@@ -233,6 +235,43 @@ test('two letters she says belong together become one case, looked into again, a
   const sent = await walk();
   const older = openLetter(db, another(db, sent.visit, 'nothing much'), sent.visit).case_id;
   assert.throws(() => joinCases(db, sent.case_id, older, sent.visit), /cannot be put together/);
+});
+
+test('they write again under a new name and a new number, and she is asked whether it is the same matter', async () => {
+  const w = await walk({ go: false });
+  const spaces = new Map<string, { sha256: string; text: string }[]>();
+  let score = 0.6;
+  const meaning = {
+    put: async (space: string, some: { sha256: string; text: string }[]) => void spaces.set(space, [...(spaces.get(space) ?? []), ...some]),
+    near: async (space: string) => [(spaces.get(space) ?? []).map(({ sha256 }) => ({ sha256, page: 1, char_start: 0, char_end: 1, score }))],
+  } as unknown as Meaning;
+  await placeLetters(db, meaning);
+  const paper = another(db, w.visit, 'Ashcombe Recovery Partners. Your old gym owes us $112.00.');
+  const { case_id } = openLetter(db, paper, w.visit);
+  const says = (more: object) => {
+    const l = { company: 'Ashcombe Recovery Partners', account: 'ARP-55102', amount: '112.00', from: '2010-01-01', to: '2010-03-31', ...more };
+    db.prepare('UPDATE cases SET company = ?, account = ? WHERE id = ?').run(l.company, l.account, case_id);
+    db.prepare('UPDATE letters SET amount = ?, period_start = ?, period_end = ? WHERE case_id = ?').run(l.amount, l.from, l.to, case_id);
+    return mightBelong(db, getCase(db, case_id, w.visit)!)?.case_id;
+  };
+  score = 0.4;
+  await likenLetter(db, meaning, case_id, paper);
+  assert.equal(says({}), undefined);
+  score = 0.6;
+  await likenLetter(db, meaning, case_id, paper);
+  assert.equal(says({}), w.case_id);
+  assert.equal(says({ from: null, to: null }), undefined, 'reading alike is not enough');
+  assert.equal(says({ from: null, to: null, amount: '89.00' }), w.case_id);
+  assert.equal(says({ from: '2015-01-01', to: '2015-03-31' }), undefined);
+  assert.equal(says({ company: 'Pinefield Health Club', account: 'PF-99999' }), undefined, 'one company, two numbers, two matters');
+  // It is kept apart from his papers, and nobody else's letters are looked at.
+  assert.ok([...spaces.keys()].every((s) => s.endsWith('-letters')));
+  const v = startVisit();
+  const theirs = another(db, v, 'Ashcombe Recovery Partners. Your old gym owes us $112.00. Again.');
+  await likenLetter(db, meaning, openLetter(db, theirs, v).case_id, theirs);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM alike').get()!.n, 1);
+  assert.equal(joinCases(db, case_id, w.case_id, w.visit), w.case_id);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM alike').get()!.n, 0);
 });
 
 test('a case is never closed or sent by the daily job', () => {

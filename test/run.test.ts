@@ -66,7 +66,7 @@ test('when the meaning search is away, his words are searched, the log says so o
   const meaning = { near: async () => { asked++; throw new MeaningAway('away'); } } as unknown as Meaning;
   assert.equal((await s.go({ meaning })).state, 'judged');
   assert.equal(s.state().answer, 'not_owed');
-  assert.equal(asked, 2, 'his papers and the visit, for the first look only');
+  assert.equal(asked, 3, 'his papers, the visit and the earlier letters, for the first look only');
   assert.equal((s.db.prepare("SELECT count(*) AS n FROM log WHERE kind = 'away' AND public = 1").get() as { n: number }).n, 1);
 });
 

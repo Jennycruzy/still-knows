@@ -6,7 +6,7 @@ export type Place = { sha256: string; page: number; char_start: number; char_end
 export type Near = Place & { score: number };
 export type Meaning = {
   put(space: string, pieces: (Place & { text: string })[]): Promise<void>;
-  near(space: string, texts: string[]): Promise<Near[][]>;
+  near(space: string, texts: string[], as?: 'query' | 'passage'): Promise<Near[][]>; // 'passage' to compare like with like
   spaces(): Promise<string[]>;
   empty(space: string): Promise<void>;
 };
@@ -17,10 +17,12 @@ const MODEL = 'llama-text-embed-v2';
 
 export function meaningAt(base: string, index: string): Meaning {
   const ask = async (path: string, body: unknown, seconds = config.meaning_seconds_per_call): Promise<any> => {
-    const res = await fetch(`${base.replace(/\/$/, '')}${path}`, {
+    const once = () => fetch(`${base.replace(/\/$/, '')}${path}`, {
       method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(seconds * 1000),
       headers: { 'content-type': 'application/json', 'x-pinecone-api-version': '2025-10' },
-    }).catch(() => null);
+    });
+    // After a sleep the first call may go out on a line that is long dead. Every call here can be made twice.
+    const res = await once().catch((e) => (e.name === 'TimeoutError' ? null : once().catch(() => null)));
     if (!res?.ok) throw new MeaningAway(res ? `the meaning search answered ${res.status}` : 'the meaning search cannot be reached');
     return res.json().catch(() => { throw new MeaningAway('the meaning search gave no answer'); });
   };
@@ -39,8 +41,8 @@ export function meaningAt(base: string, index: string): Meaning {
         await ask(at('vectors/upsert'), { namespace: space, vectors: some.map(({ sha256, page, char_start, char_end }, n) => ({ id: `${sha256}:${page}:${char_start}`, values: values[n], metadata: { sha256, page, char_start, char_end } })) });
       }
     },
-    async near(space, texts) {
-      const values = await vectors(texts, 'query', config.meaning_seconds_to_look);
+    async near(space, texts, as = 'query') {
+      const values = await vectors(texts, as, config.meaning_seconds_to_look);
       return Promise.all(values.map(async (vector) => {
         const { matches } = await ask(at('query'), { namespace: space, vector, topK: config.meaning_hits, includeMetadata: true }, config.meaning_seconds_to_look);
         return (matches ?? []).map((m: any) => ({ ...m.metadata, score: m.score }));
