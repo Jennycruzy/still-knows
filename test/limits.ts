@@ -813,6 +813,12 @@ const ROWS: Record<keyof Limits, Row> = {
   } },
   knock_first_seconds: { guards: 'time', read_by: 'home/main.ts' },
   tick_seconds: { guards: 'time', read_by: 'home/nap.ts' },
+  meaning_letters_alike: { guards: 'count', read_by: 'home/meaning.ts' },
+  keepsake_after_seconds: { guards: 'time', read_by: 'home/keepsake.ts' },
+  keepsake_max_chars: { guards: 'size', read_by: 'home/keepsake.ts' },
+  mail_looks_back_days: { guards: 'time', read_by: 'home/forwarded.ts' },
+  mail_letters_each: { guards: 'count', read_by: 'home/forwarded.ts' },
+  mail_logo_kb: { guards: 'size', read_by: 'home/forwarded.ts' },
   nap_seconds: { guards: 'time', holds() {
     let now = 1_000_000;
     const nap = startNap(() => now, 3_600_000);
