@@ -101,6 +101,8 @@ export const config = {
 
   log_account_digits_shown: 2,
   keepsakes_per_closed_case: 1,
+  keepsake_after_seconds: 60,
+  keepsake_max_chars: 300,
   mail_poll_seconds_open_page: 60,
   mail_poll_seconds_expecting: 3,
   mail_expecting_seconds: 60,

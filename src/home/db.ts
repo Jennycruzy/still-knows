@@ -248,6 +248,12 @@ const MIGRATIONS = [
     PRIMARY KEY (case_id, other_id)
   ) STRICT;
   `,
+  `
+  CREATE TABLE keepsakes (
+    case_id INTEGER PRIMARY KEY REFERENCES cases(id) ON DELETE CASCADE,
+    paper_id INTEGER NOT NULL REFERENCES papers(id) ON DELETE CASCADE
+  ) STRICT;
+  `,
 ];
 
 export function openDb(dataDir: string): Db {

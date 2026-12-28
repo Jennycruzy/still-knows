@@ -324,3 +324,81 @@ test('the pile holds every letter, and a second one from the same company goes w
   assert.deepEqual(errors, []);
   await done();
 });
+
+// A voice note among his papers, about anything at all.
+function heSays(words: string, date: string) {
+  const { db } = house!;
+  const id = Number(db.prepare("INSERT INTO papers(archive_id, visit_id, sha256, name, bytes, state, how, role, pages, added, doc_date) VALUES ('family', 'family', ?, 'Garden/tomatoes.wav', 1, 'done', 'speech', 'paper', 1, 0, ?)").run(words, date).lastInsertRowid);
+  db.prepare('INSERT INTO chunks(paper_id, page, char_start, char_end, text) VALUES (?, 1, 0, ?, ?)').run(id, words.length, words);
+  return id;
+}
+
+test('keepsake-closed-only, keepsake-label: one voice note, when it is over and never in the first minute', { skip }, async () => {
+  const { page, errors, done } = await visit();
+  const { db } = house!;
+  const paper = heSays('The tomatoes by the fence are winning.', '2013-08-17');
+  heSays('Remind me to cancel the Evergreen.', '2014-01-02');
+  await sendIt(page);
+  const id = Number(page.url().match(/letter\/(\d+)/)![1]);
+  const card = () => page.evaluate((n: number) => fetch(`/api/cases/${n}`).then((r) => r.json()), id);
+  const longAgo = () => db.prepare('UPDATE cases SET opened = opened - 61000 WHERE id = ?').run(id);
+  longAgo();
+  assert.ok(!('keepsake' in await card()) && !('keepsake_in' in await card()), 'nothing while the letter is open');
+  db.prepare('UPDATE cases SET opened = ? WHERE id = ?').run(Date.now(), id);
+  await page.click('text=Sorry, our mistake');
+  await page.waitForSelector('[data-screen=ending] h1');
+  assert.equal(await page.locator('.keepsake').count(), 0);
+  const early = await card();
+  assert.ok(early.keepsake_in > 30 && !early.keepsake, 'nothing in the first minute');
+
+  longAgo();
+  await page.reload();
+  await page.waitForSelector('.keepsake');
+  assert.equal(await page.locator('.keepsake').count(), 1);
+  assert.match(await page.innerText('.keepsake'), /^Sample family\. Voice by Deepgram\..*17 August 2013.*The tomatoes by the fence are winning\..*Play\s+Not now/s);
+  assert.equal((await card()).keepsake.paper_id, paper);
+  await page.click('.keepsake >> text=Not now');
+  await page.waitForSelector('.keepsake', { state: 'detached' });
+  await page.waitForFunction((n: number) => fetch(`/api/cases/${n}`).then((r) => r.json()).then((c) => !c.keepsake), id);
+  await page.reload();
+  await page.waitForSelector('[data-screen=ending] h1');
+  assert.equal(await page.locator('.keepsake').count(), 0);
+  db.prepare("DELETE FROM papers WHERE how = 'speech'").run();
+  assert.deepEqual(errors, []);
+  await done();
+});
+
+test('sound-off-until-tap: nothing is heard before the first tap, and off stays off', { skip }, async () => {
+  const context = await browser!.newContext({ viewport: { width: 390, height: 700 }, reducedMotion: 'reduce' });
+  await context.addInitScript(() => {
+    const w = window as any;
+    w.heard = 0;
+    w.opened = 0;
+    const Real = w.AudioContext;
+    w.AudioContext = class extends Real { constructor() { super(); w.opened += 1; } };
+    for (const kind of [AudioBufferSourceNode, OscillatorNode]) {
+      const start = kind.prototype.start;
+      kind.prototype.start = function (...at: any[]) { w.heard += 1; return start.apply(this, at as any); };
+    }
+  });
+  const page = await context.newPage();
+  const count = () => page.evaluate(() => [(window as any).opened, (window as any).heard]);
+  await page.goto(awake);
+  await page.waitForSelector('main button');
+  assert.equal(await page.innerText('#sound'), 'Sound off');
+  assert.deepEqual(await count(), [0, 0]);
+  await page.click('text=A letter came');
+  await page.waitForSelector('.stamp');
+  assert.equal(await page.innerText('#sound'), 'Sound on');
+  const [opened, heard] = await count();
+  assert.ok(opened === 1 && heard > 0);
+  await page.click('#sound');
+  assert.equal(await page.innerText('#sound'), 'Sound off');
+  await page.reload();
+  await page.click('text=See the reply');
+  await page.click('text=Yes, send it');
+  await page.waitForSelector('.play');
+  assert.equal(await page.innerText('#sound'), 'Sound off');
+  assert.deepEqual(await count(), [0, 0]);
+  await context.close();
+});

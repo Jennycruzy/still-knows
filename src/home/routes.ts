@@ -15,6 +15,7 @@ import { PLAYS, type Company, type PlayId } from './play_company.ts';
 import type { BlackOut, Unzip } from './reader_client.ts';
 import { askPapers } from './question.ts';
 import { changeReply, isOpen, replyOf, type Page, type ReplyRow } from './replies.ts';
+import { keepsakeFor, putKeepsakeAway } from './keepsake.ts';
 import { pagesOf, textOf, type PaperRow } from './search.ts';
 import type { Post } from './send.ts';
 import { NoWords, SaidEnough, type Speech } from './sound.ts';
@@ -80,7 +81,7 @@ async function oneCase({ home, visit, res, id }: Call) {
   const row = seeCase(home.db, id, visit.id);
   if (!row) throw new Refused(404);
   const view = caseView(home.db, row);
-  json(res, 200, { ...caseCard(row), mine: row.visit_id === visit.id, kept: row.archive_id !== FAMILY, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read: toRead(home.db, row), might_belong: mightBelong(home.db, row), look_again: canLookAgain(home.db, row), recorded: recordedAt(home.db, row.id), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
+  json(res, 200, { ...caseCard(row), mine: row.visit_id === visit.id, kept: row.archive_id !== FAMILY, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read: toRead(home.db, row), might_belong: mightBelong(home.db, row), look_again: canLookAgain(home.db, row), ...(row.visit_id === visit.id && keepsakeFor(home.db, row)), recorded: recordedAt(home.db, row.id), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
 }
 
 // A file comes as its bytes, with its name beside them. The name is only shown to her, and nothing here looks inside.
@@ -415,6 +416,11 @@ function papers({ home, visit, res }: Call) {
   });
 }
 
+function notNow(call: Call) {
+  putKeepsakeAway(call.home.db, ownCase(call));
+  json(call.res, 200, {});
+}
+
 function publicLog({ home, res, url }: Call) {
   const only = url.searchParams.get('checks') === '1' ? "AND l.kind = 'check'" : '';
   json(res, 200, { lines: home.db.prepare(`SELECT l.id, l.at, l.case_id, l.kind, l.text, CASE WHEN c.archive_id = '${FAMILY}' THEN c.company END AS company
@@ -441,6 +447,7 @@ const ROUTES: [method: string, path: RegExp, run: (call: Call) => void | Promise
   ['POST', /^\/api\/cases\/(\d{1,12})\/stop$/, stopDig],
   ['POST', /^\/api\/cases\/(\d{1,12})\/dealt$/, dealtWith],
   ['POST', /^\/api\/cases\/(\d{1,12})\/join$/, putTogether],
+  ['POST', /^\/api\/cases\/(\d{1,12})\/not-now$/, notNow],
   ['POST', /^\/api\/cases\/(\d{1,12})\/again$/, lookOnceMore],
   ['POST', /^\/api\/cases\/(\d{1,12})\/company$/, playCompany],
   ['POST', /^\/api\/cases\/(\d{1,12})\/later$/, twoWeeksLater],
