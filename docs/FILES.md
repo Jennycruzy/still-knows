@@ -52,3 +52,20 @@
 | Excel with a password | `xor-encryption-abc.xls` | saved by that program, from the Apache POI test files | locked |
 
 </details>
+
+## Letters photographed on a phone
+
+We took 125 letters, each turned into six kinds of phone photo by a script. The reader's own programs read all 750, and the words they got back went through the same plain checks as a live letter. **No photo led to a different stamp from its clean copy.** When a photo was too poor, the answer became CAN'T TELL.
+
+79 of the 125 letters get NOT OWED or OWED from their clean copy. This many kept it:
+
+| The photo is | Kept its stamp, of 79 | Became CAN'T TELL |
+|---|---|---|
+| Flat | 79 | 0 |
+| Tilted | 79 | 0 |
+| In shadow | 79 | 0 |
+| Folded | 79 | 0 |
+| Blurred | 76 | 3 |
+| Tilted, shadowed, folded and blurred at once | 50 | 29 |
+
+No model was called. This tries the reading and the plain checks alone: what a model would put forward was written in beforehand, and the second look was set to always say yes. [The words read back](../measure/photo-words.json), [the script](../measure/photos.ts), [the test](../test/decide.test.ts).

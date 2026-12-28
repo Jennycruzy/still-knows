@@ -1,11 +1,14 @@
 import { config } from '../src/config.ts';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { SAMPLES } from '../fixtures/family.ts';
 import type { Ask } from '../src/connectors/model.ts';
 import { FAMILY } from '../src/home/db.ts';
 import { decide, papersReach, type CheckName, type Letter, type Put, type Question } from '../src/home/decide.ts';
 import { doubter, dueFor, OPEN, pointAt, putFrom, readAs, says, shelfFor, yesReader } from './letters.ts';
+import { WAYS, type Way } from './make.ts';
 import { freshDb, shelve, shelveWalter } from './shelf.ts';
 
 // The second reader here is scripted. These tests show what the plain code does; how well a real
@@ -234,11 +237,11 @@ test('a receipt that names two accounts proves only the one printed with the mon
   assert.equal((await paid(`${top}\nAccount SB-2077\nNo payment yet.\nAccount SB-1029\n${sum}`)).answer, 'not_owed');
 });
 
-async function runOpen(reader: 'agrees' | 'doubts') {
+async function runOpen(reader: 'agrees' | 'doubts', readIt = (o: (typeof OPEN)[number]) => readAs(o.letter, o.sender, o.creditor)) {
   const out = [];
   for (const o of OPEN) {
     const { db, ids, domains } = shelfFor(o);
-    const demand = readAs(o.letter, o.sender, o.creditor);
+    const demand = readIt(o);
     const row = o.proposal.answer === 'owed' ? 'owed' : o.proposal.reason!;
     const proof = o.papers.find((p) => p.name === o.proposal.proof)?.text ?? '';
     const d = await decide({
@@ -263,4 +266,26 @@ test('open letters: with a second reader that agrees to everything, plain facts 
 
 test('open letters: one doubt is enough to stop any of them', async () => {
   assert.deepEqual((await runOpen('doubts')).filter((o) => o.got !== 'cant_tell'), []);
+});
+
+// The words the reader got back from a photo of each open letter, taken six ways. measure/photos.ts wrote them down.
+const SEEN = JSON.parse(readFileSync(join(import.meta.dirname, '../measure/photo-words.json'), 'utf8')) as Record<string, Record<Way, string>>;
+
+test('photo-same-or-cant-tell: a photo gets the same answer as its clean copy, or none', async () => {
+  const clean = await runOpen('agrees');
+  const kept: Record<string, number> = {};
+  for (const way of WAYS) {
+    // First as if the model saw through the blur and only the reader's words suffered, then as if both misread it the same way.
+    for (const eye of ['good', 'same'] as const) {
+      const got = await runOpen('agrees', (o) => {
+        const words = SEEN[o.name][way];
+        return eye === 'good' ? { ...readAs(o.letter, o.sender, o.creditor), text: words } : readAs(words, o.sender, o.creditor);
+      });
+      const changed = got.filter((g, i) => g.got !== clean[i].got && g.got !== 'cant_tell');
+      assert.deepEqual(changed, [], `${way}, ${eye}`);
+      if (eye === 'good') kept[way] = got.filter((g, i) => g.got !== 'cant_tell' && clean[i].got !== 'cant_tell').length;
+    }
+  }
+  assert.equal(clean.filter((c) => c.got !== 'cant_tell').length, 79);
+  assert.deepEqual(kept, { flat: 79, tilted: 79, shadow: 79, blurred: 76, folded: 79, 'all at once': 50 });
 });
