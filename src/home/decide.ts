@@ -84,15 +84,20 @@ function inFull(name: string | null, papers: Whole[]): string | null {
   return share === 1 || (share >= 0.8 && /mr$|dr/i.test(title)) ? `${top[0]} ${surname}` : name;
 }
 
-// How far his papers go. The walk stops at the first long gap, so one new bill never stretches it.
-export function papersReach(db: DatabaseSync, scope: Scope, letter: { name: string | null; creditor: string | null }, opened: number, today: string): { last: string | null; paper_id: number | null } {
+// The dated papers of the person the letter names, oldest first.
+function datedPapers(db: DatabaseSync, scope: Scope, letter: { name: string | null; creditor: string | null }, today: string, opened = Infinity): Whole[] {
   const kept = new Map((db.prepare(`SELECT l.paper_id, l.creditor FROM letters l JOIN papers p ON p.id = l.paper_id WHERE p.archive_id = ?`).all(scope.archive_id) as { paper_id: number; creditor: string | null }[]).map((k) => [k.paper_id, k.creditor]));
   const papers = allPapers(db, scope).filter((p) => p.role === 'paper' && p.how !== 'speech' && p.added <= opened);
   const name = inFull(letter.name, papers);
-  const dated = papers
+  return papers
     .filter((p) => p.doc_date && p.doc_date <= today && name && holdsName(p.text, name))
     .filter((p) => !kept.has(p.id) || squash(kept.get(p.id) ?? '') === squash(letter.creditor ?? ''))
     .sort((a, b) => a.doc_date!.localeCompare(b.doc_date!));
+}
+
+// How far his papers go. The walk stops at the first long gap, so one new bill never stretches it.
+export function papersReach(db: DatabaseSync, scope: Scope, letter: { name: string | null; creditor: string | null }, opened: number, today: string): { last: string | null; paper_id: number | null } {
+  const dated = datedPapers(db, scope, letter, today, opened);
   let last: Whole | null = null;
   for (const paper of dated) {
     if (last && paper.doc_date! >= addMonths(last.doc_date!, config.coverage_gap_years * 12)) break;
@@ -136,6 +141,9 @@ function fromCompany(q: Pick<Question, 'told' | 'approved_domain'>, paper: Paper
   const domain = q.told?.(paper);
   return paper.role === 'company_message' && !!domain && !!q.approved_domain && domain.toLowerCase() === q.approved_domain.toLowerCase();
 }
+
+// Words for something that ended and then went on. An offer to come back counts too: it is better to ask once too often.
+const WENT_ON = /\b(?:re-?(?:join|open|instat|activat|start|enrol|subscri|new(?!s))[a-z]*|resum(?:e[ds]?|ing|ption)|welcome back|(?:new|another|second|fresh) (?:\w+ )?(?:contract|agreement|member(?:ship)?|subscription|account|policy|plan|lease|term)|(?:join|open|start|sign|tak|took|subscri|enrol|connect|deliver)[a-z]*\b[^.!?\n]{0,40}\bagain|back (?:with us|as a member|on (?:our|the) (?:books|list)))\b/i;
 
 // What he typed himself, a note or a list, is not a company's or a bank's paper.
 const TYPED_BY_HIM = /\.(?:txt|text|md|csv|json|log|xlsx?|wks|ods)$/i;
@@ -248,15 +256,17 @@ export async function decide(q: Question): Promise<Decision> {
 
   add('same_account', accountFits() ? null : 'The paper may be about a different account.');
   add('dates_fit', datesWrong());
-  add('no_doubt', second?.doubt === 'no' && !against ? null : doubtWords());
+  const later = row === 'cancelled' && proof ? wentOn(proof) : null;
+  add('no_doubt', second?.doubt === 'no' && !against && !later ? null : doubtWords(later));
   if (MUST_PASS[row].includes('right_source')) add('right_source', rightSource() ? null : "I need the company's own word for this.");
   if (MUST_PASS[row].includes('bill_fits')) {
     add('bill_fits', billChanged());
   }
   if (MUST_PASS[row].includes('papers_reach')) {
     const reach = q.papers_reach;
+    const bare = row === 'cancelled' && period ? silence(period) : null;
     const stop = reach ? `His papers stop in ${reach.slice(0, 4)}, so I can't see what came later.` : "I have no dated papers of his yet, so I can't see what came later.";
-    add('papers_reach', !period ? NO_MONTHS : reach && period[1] <= reach ? null : stop);
+    add('papers_reach', !period ? NO_MONTHS : !reach || period[1] > reach ? stop : bare ? `He ended it long before, and after ${bare} there are months with no paper of his.` : null);
   }
   return finish();
 
@@ -316,10 +326,26 @@ export async function decide(q: Question): Promise<Decision> {
     return null;
   }
 
-  function doubtWords(): string {
+  // A paper about this account or company, from the ending onwards or with no date, that speaks of it going on. No reader has a say in this.
+  function wentOn(ended: Whole): Whole | null {
+    return allPapers(db, scope).find((p) => p.id !== ended.id && (!p.doc_date || !ended.doc_date || p.doc_date >= ended.doc_date)
+      && (holds(p.text, letter.account) || holds(p.text, letter.creditor)) && WENT_ON.test(p.text)) ?? null;
+  }
+
+  // Long after he left, his papers have to go on through the months charged without a long silence in which he may have come back.
+  function silence([, to]: Period): string | null {
+    const ended = second?.end ?? proof?.doc_date;
+    if (!ended || to <= addMonths(ended, config.cancel_quiet_after_months)) return null;
+    const days = [ended, ...datedPapers(db, scope, letter, q.papers_reach ?? to).map((p) => p.doc_date!).filter((d) => d > ended)];
+    const at = days.findIndex((d, i) => i > 0 && days[i - 1] <= to && d > addMonths(days[i - 1], config.cancel_quiet_max_months));
+    return at < 0 ? null : inWords(days[at - 1]).replace(/^\d+ /, '');
+  }
+
+  function doubtWords(later: Whole | null): string {
     if (typeof read === 'string') return read;
     if (!second) return "I'm not sure: I could not take a second look at this.";
     if (typeof against === 'string' && second.doubt === 'no') return against;
+    if (later && second.doubt === 'no' && !against) return `I'm not sure: a later paper may say it went on after that (${later.name}).`;
     const from = second.doubt === 'no' && against && typeof against !== 'string' ? against : second;
     const why = from.why.replace(/[.\s]+$/, '') || 'something here does not settle it';
     return `I'm not sure: ${why}${from.paper && !why.includes(from.paper) ? ` (${from.paper})` : ''}.`;

@@ -468,6 +468,8 @@ const ROWS: Record<keyof Limits, Row> = {
     const late = await answer({ cancel_max_gap_months: 0 });
     assert.deepEqual([(await answer({}))?.answer, late?.answer, late?.failed_check], ['not_owed', 'cant_tell', 'dates_fit']);
   } },
+  cancel_quiet_after_months: { guards: 'time', read_by: 'home/decide.ts' },
+  cancel_quiet_max_months: { guards: 'time', read_by: 'home/decide.ts' },
   cancel_no_end_min_days: { guards: 'time', read_by: 'home/decide.ts' },
   coverage_gap_years: { guards: 'time', read_by: 'home/decide.ts' },
   second_reader_papers_max: { guards: 'count', async holds() {

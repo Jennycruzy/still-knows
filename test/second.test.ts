@@ -34,10 +34,7 @@ export async function run(o: Sent) {
   });
 }
 
-// His papers end these more than a year before the last month charged, and that is as far as an ending is trusted.
-const TOO_LONG_AFTER = ['letter 05', 'letter 09', 'letter 16', 'letter 40', 'letter 43'];
-
-test('sixty letters, with a second reader that agrees: every true answer gets through but those too long after he left', async () => {
+test('sixty letters, with a second reader that agrees: every true answer gets through', async () => {
   const held: string[] = [];
   const wrong: string[] = [];
   assert.equal(SENT.length, 60);
@@ -46,5 +43,5 @@ test('sixty letters, with a second reader that agrees: every true answer gets th
     const failed = d.checks.filter((c) => !c.passed).map((c) => c.check);
     if (d.answer !== o.right_answer) (d.answer === 'cant_tell' ? held : wrong).push(`${o.name}: ${failed.join(', ')}`);
   }
-  assert.deepEqual({ held, wrong }, { held: TOO_LONG_AFTER.map((name) => `${name}: dates_fit`), wrong: [] });
+  assert.deepEqual({ held, wrong }, { held: [], wrong: [] });
 });
