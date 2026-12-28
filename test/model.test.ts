@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, test } from 'node:test';
 import { config } from '../src/config.ts';
-import { modelAt, ModelFailed } from '../src/connectors/model.ts';
+import { modelAt, ModelFailed, NoCredit } from '../src/connectors/model.ts';
 
 const asked: any[] = [];
 let answer: { code: number; body: unknown } = { code: 200, body: {} };
@@ -38,6 +38,10 @@ test('tools and pictures go out and come back in the right form, and a call that
 test('no answer is a failure, never an empty answer', async () => {
   answer = { code: 200, body: {} };
   await assert.rejects(ask({ job: 'small', messages: [], max_tokens: 10 }), ModelFailed);
-  answer = { code: 402, body: {} };
-  await assert.rejects(ask({ job: 'small', messages: [], max_tokens: 10 }), /402/);
+  for (const code of [401, 402, 403]) {
+    answer = { code, body: {} };
+    await assert.rejects(ask({ job: 'small', messages: [], max_tokens: 10 }), NoCredit);
+  }
+  answer = { code: 502, body: {} };
+  await assert.rejects(ask({ job: 'small', messages: [], max_tokens: 10 }), (e) => e instanceof ModelFailed && !(e instanceof NoCredit));
 });

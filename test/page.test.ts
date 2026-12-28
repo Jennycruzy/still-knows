@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { NoCredit } from '../src/connectors/model.ts';
 import { startDigs } from '../src/home/digs.ts';
 import { startMailroom } from '../src/home/mail.ts';
 import { startCompany } from '../src/home/play_company.ts';
 import { openLetter } from '../src/home/repeats.ts';
 import { serve } from '../src/home/routes.ts';
 import { startPost } from '../src/home/send.ts';
+import { SaidEnough } from '../src/home/sound.ts';
 import { letterText, plainBlackOut, localMail, wholeHouse } from './desk.ts';
 
 // These walk the real page in a real browser. BROWSER_KIT is the path to Playwright's index.mjs; without it they are skipped.
@@ -225,6 +227,37 @@ test("five-states: empty, working, failed, can't tell and asleep", { skip }, asy
   await tired.page.waitForSelector('[data-screen=failed] h1');
   assert.match(await tired.page.innerText('main'), /resting until tomorrow. Nothing was sent\./);
   await tired.done();
+});
+
+test('credit-out-rows: models, mail and voice run out one by one, and the page always has plain words', { skip }, async () => {
+  const seed = await visit();
+  await seed.page.click('text=A letter came');
+  await seed.page.waitForSelector('.stamp');
+  await seed.done();
+
+  const enough = async () => { throw new SaidEnough(); };
+  const { page, errors, done } = await visit(await site(async () => { throw new NoCredit('the model answered 402'); }, { say: enough, ask: enough }));
+  await page.click('text=A letter came');
+  await page.waitForSelector('.stamp');
+  assert.equal(await page.innerText('.stamp'), 'NOT OWED');
+  assert.match(await page.innerText('#sample'), /Recorded run, not live/);
+  await page.click('text=Read it to me');
+  await page.waitForSelector('text=My voice is paused. All the words are here on the page.');
+  await page.click('text=See the reply');
+  mail.how.next = 'turned away';
+  await page.click('text=Yes, send it');
+  await page.waitForSelector('.gone h1');
+  assert.match(await page.innerText('.gone'), /Not sent yet\.\s+The mail is paused just now\. I'll try again by myself\./);
+  assert.ok(await page.locator('main a:visible').count() > 0, 'the rest of the page still works');
+  await page.goto(`${page.url().split('#')[0]}#ask`);
+  await page.fill('textarea', 'Please cancel my membership Pinefield');
+  await page.click('text=Look in his papers');
+  await page.waitForSelector('.answers .sheet');
+  await page.goto(`${page.url().split('#')[0]}#own`);
+  await page.waitForSelector("text=I can't read a new letter until tomorrow");
+  assert.doesNotMatch(await page.innerText('body'), /\b(4\d\d|5\d\d|error|undefined)\b/i);
+  assert.deepEqual(errors, []);
+  await done();
 });
 
 test('nothing runs off the side at double size, and calm motion leaves the stamp simply there', { skip }, async () => {

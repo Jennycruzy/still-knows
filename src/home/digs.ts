@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http';
 import { config } from '../config.ts';
-import { modelAt, ModelFailed, type Ask, type Question, type Said } from '../connectors/model.ts';
+import { modelAt, ModelFailed, NoCredit, type Ask, type Question, type Said } from '../connectors/model.ts';
 import { getCase, moveCase, WrongState } from './cases.ts';
 import type { Db } from './db.ts';
 import { LAST, latestTry, startSteps, stepsSince, tell } from './events.ts';
@@ -51,6 +51,7 @@ export function startDigs(o: DigsOptions) {
   const day = o.day ?? config.spend_per_day_public;
   const atOnce = o.at_once ?? config.digs_at_once;
   const digs = new Map<number, Dig>();
+  let dryUntil = 0;
   const running = () => [...digs.values()].filter((d) => d.running);
   const queue = () => [...digs.values()].filter((d) => !d.running);
 
@@ -67,7 +68,7 @@ export function startDigs(o: DigsOptions) {
   // Letters being worked on count as if they will cost the most they may.
   function resting(own: boolean, but?: Dig): boolean {
     const most = limits().spend;
-    if (!ask || most <= 0) return true;
+    if (!ask || most <= 0 || Date.now() < dryUntil) return true;
     const held = running().filter((d) => d !== but && !d.recorded && (!own || !sampleOf(d.case_id))).length * most;
     const over = (spent: number, cap: number) => spent + held + most > cap + 1e-9;
     return over(spentToday(db), day) || (own && over(spentToday(db, true), day * (1 - config.sample_share_of_day)));
@@ -123,9 +124,17 @@ export function startDigs(o: DigsOptions) {
       tell(db, case_id, 'recorded', { run_at: dig.recorded.run_at });
     }
     const said: Turn[] = [];
-    const real = dig.recorded ? playBack(dig.recorded, case_id) : ask!;
+    let real = dig.recorded ? playBack(dig.recorded, case_id) : ask!;
     const kept: Ask = async (q) => {
-      const one = await real(q);
+      const one = await real(q).catch((e) => {
+        if (!(e instanceof NoCredit)) throw e;
+        dryUntil = Date.now() + config.no_credit_minutes * 60_000;
+        dig.recorded = said.length ? undefined : recordingOf(sample);
+        if (!dig.recorded) throw e;
+        tell(db, case_id, 'recorded', { run_at: dig.recorded.run_at });
+        real = playBack(dig.recorded, case_id);
+        return real(q);
+      });
       said.push({ ...one, job: q.job });
       return one;
     };

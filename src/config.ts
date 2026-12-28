@@ -4,6 +4,7 @@ export const config = {
   steps_per_letter: 25,
   spend_per_letter: 0.03, // dollars
   spend_per_day_public: 0.25,
+  no_credit_minutes: 10, // how long nothing new is started after the models' account has said it is empty
   sample_share_of_day: 0.5,
   seconds_per_letter: 180,
   model_seconds_per_call: 60,

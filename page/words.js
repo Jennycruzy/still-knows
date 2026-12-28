@@ -98,7 +98,7 @@ export const SAYS = {
   cover: "Tap any line they don't need to see. It is blacked out for good before anything goes.",
   notCovered: "I couldn't black that out just now. The page is as it was.",
   sent: ['Sent.', "If nobody answers, I'll wake up and write again. I'll ask you first."],
-  late: ['Not sent yet.', "The post is slow today. I'll try again by myself. You don't need to say yes twice."],
+  late: ['Not sent yet.', "The mail is paused just now. I'll try again by myself. You don't need to say yes twice."],
   kept: ['Kept here.', 'Nothing was mailed, because your letters stay with this visit. On a copy of your own it goes out, and if nobody answers I write again. I ask you first.'],
   posted: ['Sent.', 'On a copy of your own I wake up if nobody answers, and write again. I ask you first.'],
   unsure: ['I am not sure this went.', "I'm looking in the inbox. I won't send it twice."],

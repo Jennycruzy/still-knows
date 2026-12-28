@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { config } from '../src/config.ts';
 import { startDigs, type Digs } from '../src/home/digs.ts';
+import { NoCredit } from '../src/connectors/model.ts';
 import { FAMILY } from '../src/home/db.ts';
 import { pictureOf, shelveFamily, unchanged } from '../src/home/intake.ts';
 import { readerAt, ReaderAway } from '../src/home/reader_client.ts';
@@ -248,6 +249,26 @@ test('out of money for today: the samples play back a real run, and say so', asy
   const c = await browser();
   const none = await c.ask('POST', '/api/letters', { sample: 'pinefield' });
   assert.deepEqual([none.code, none.body.error], [503, 'resting']);
+  fresh();
+});
+
+test("the models' account is empty: a sample letter plays back at once, and nothing more is asked", async () => {
+  fresh();
+  const a = await browser();
+  await a.watch(await a.letter('pinefield')).ended;
+  let asked = 0;
+  fresh({ ask: async () => { asked++; throw new NoCredit('the model answered 402'); } });
+  for (let i = 0; i < 2; i++) {
+    const b = await browser();
+    const id = await b.letter('pinefield');
+    const s = b.watch(id);
+    await s.ended;
+    assert.ok(s.steps.some((x) => x.event === 'recorded'));
+    assert.equal(s.steps.at(-1)!.event, 'reply_ready');
+    assert.equal((await b.ask('GET', `/api/cases/${id}`)).body.answer, 'not_owed');
+  }
+  assert.equal(asked, 1);
+  assert.equal(digs.canStart(null), false, 'her own letters wait');
   fresh();
 });
 

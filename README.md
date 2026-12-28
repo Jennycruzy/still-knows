@@ -15,6 +15,7 @@ No sign-in. Walter is our sample family, so you can try it straight away. The se
 | Tap **A letter came** | A bill for $89 lands. His old papers open one by one, his 2009 letter slides in beside it, and the stamp comes down: **NOT OWED** | about 10 seconds |
 | Tap **See the reply** | A short, polite letter with his old page clipped to it. Change the words, or tap **See the page that goes with it** and black out any line they don't need to see | 1 minute |
 | Tap **Yes, send it** | A real email goes out with his page attached, and you see it land in the sample company's inbox | a few seconds |
+| Tap **Ignore them**, then **Two weeks later** | You choose what the company does. It notices the silence, writes a second, firmer letter, and asks you before it goes | half a minute |
 | Tap **Read it to me** | The answer, read out loud | 6 seconds |
 | Tap **or try another letter**, then the water bill | A bill he really does owe: **OWED** | 12 seconds |
 | Then the motor club | His papers don't settle it, and it says so: **CAN'T TELL**, with something worth checking | 12 seconds |
@@ -29,6 +30,8 @@ No sign-in. Walter is our sample family, so you can try it straight away. The se
 3. **It lays the paper beside the letter.** The words that settle it are underlined on both.
 4. **It answers with one of three stamps**, and shows what was checked.
 5. **It writes the reply**, with the one page that proves it. She reads it first and decides.
+
+When a letter is settled, one of his voice notes comes up to play. The soft sounds of the letter and the stamp turn off with one button at the top.
 
 **Your own letters and papers.** They are looked through on their own, never mixed with Walter's. With no papers yet, the answer is CAN'T TELL. Bring some in, tap **Look again**, and the same letter gets a fresh look. **Remove my files now** stays on the page the whole time and takes everything away at once. Replies to your own letters stay on the page and are not mailed.
 
@@ -115,7 +118,7 @@ A letter is read, then his nearest papers are laid out with it before the helper
 
 The folder is looked at when somebody opens the page, and every five minutes while `home` is awake. What the family writes there is a hint about where to look. Only words in his papers can prove anything, and a letter from the folder or the mail waits for her yes like any other.
 
-If the search by meaning is down, his words are still searched. If the voice is down, all the words are on the page. If Box is down, the answer stands and the copy is made at the next look. If mail is down, the page says "Not sent yet", the reply goes at a later wake, and it is never sent twice.
+If the search by meaning is down, his words are still searched. If the voice is down, all the words are on the page. If Box is down, the answer stands and the copy is made at the next look. If mail is down, the page says the mail is paused, the reply goes at a later wake, and it is never sent twice.
 
 ## Safe by design
 
@@ -151,7 +154,7 @@ Files that opened in the closed reader: Word 6, 95, 97 and 2003, Works 3, 4, 200
 - Its answer comes from his papers. If he joined again and kept no paper, his papers can't show it.
 - It gives no legal advice.
 - A visit can bring 2 letters and 20 files, 10 MB each. Please don't add papers with private numbers to the public page.
-- The public page has a daily spending limit. When that is reached it says it is resting.
+- The public page has a daily spending limit. When that is reached, or the models can't be paid, the three sample letters play back a recorded real run, marked "Recorded run, not live", and new letters of your own wait until tomorrow.
 
 ## Run it yourself
 

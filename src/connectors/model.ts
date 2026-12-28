@@ -13,6 +13,8 @@ export type Said = { text: string; calls: ToolCall[]; cost: number; seconds: num
 export type Ask = (question: Question) => Promise<Said>;
 
 export class ModelFailed extends Error {}
+// The account behind the connector has run dry or was closed. Asking again soon will not help.
+export class NoCredit extends ModelFailed {}
 
 function wire(m: Message) {
   if (m.role === 'tool') return { role: 'tool', tool_call_id: m.id, content: m.text };
@@ -54,7 +56,7 @@ export function modelAt(base: string, models: Record<Question['job'], string>): 
         ...(tools ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input } })) } : {}),
       }),
     });
-    if (!res.ok) throw new ModelFailed(`the model answered ${res.status}`);
+    if (!res.ok) throw new ([401, 402, 403].includes(res.status) ? NoCredit : ModelFailed)(`the model answered ${res.status}`);
     const body = (await res.json()) as any;
     const said = body?.choices?.[0]?.message;
     if (!said) throw new ModelFailed('the model gave no answer');
