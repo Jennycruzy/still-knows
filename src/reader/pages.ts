@@ -17,7 +17,7 @@ export function pagesFromTable(tsv: string, how: { rows: boolean; minSure: numbe
   let lineNumber = 0;
   let before: Word | undefined;
   const finish = () => {
-    if (size.page) pages.push(buildPage(size.page, words, size, how.rows));
+    if (size.page) pages.push(buildPage(size.page, words, size, how.rows, how.minSure > 0));
     words = [];
   };
   for (const row of tsv.split('\n').slice(1)) {
@@ -73,7 +73,23 @@ export function leanOf(tsv: string): number {
   return leans.find((l) => (half -= l.long) <= 0)?.lean ?? 0;
 }
 
-function buildPage(page: number, words: Word[], size: { width: number; height: number }, rows: boolean): PageText {
+// The picture reader takes a slanted line for two and may read its end first. Pieces that touch end to end are one line again.
+function joinPieces(groups: Word[][]) {
+  const follows = (a: Word, b: Word) => {
+    const tall = Math.max(a.bottom - a.top, b.bottom - b.top);
+    const gap = b.left - a.right;
+    return gap > -tall / 2 && gap < tall * 1.5 && Math.abs(a.top + a.bottom - b.top - b.bottom) < tall;
+  };
+  for (let i = 0; i < groups.length; i++) {
+    const next = groups.findIndex((g, j) => j !== i && follows(groups[i].at(-1)!, g[0]));
+    if (next < 0) continue;
+    groups[Math.min(i, next)] = [...groups[i], ...groups[next]];
+    groups.splice(Math.max(i, next), 1);
+    i--;
+  }
+}
+
+function buildPage(page: number, words: Word[], size: { width: number; height: number }, rows: boolean, mend: boolean): PageText {
   const groups: Word[][] = [];
   if (rows) {
     for (const w of [...words].sort((a, b) => a.top - b.top)) {
@@ -88,6 +104,7 @@ function buildPage(page: number, words: Word[], size: { width: number; height: n
       if (last && last[0].line === w.line) last.push(w);
       else groups.push([w]);
     }
+    if (mend) joinPieces(groups);
   }
   let text = '';
   const lines: Line[] = [];

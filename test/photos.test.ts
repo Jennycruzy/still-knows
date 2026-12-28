@@ -29,3 +29,12 @@ test('a slanted photo is measured by its longer lines, so it can be turned level
 test('of two readings the letters it is sure of are counted, and marks and guesses are not', () => {
   assert.equal(sureLetters(table([['Dear', 100, 96], ['$89.00', 195, 91], ['guess', 300, 40], ['--', 400, 95]])), 8);
 });
+
+test('a slanted line that was read in two pieces is one line again, and columns stay apart', () => {
+  const word = (line: number, left: number, top: number, text: string) => `5\t1\t${line}\t1\t1\t1\t${left}\t${top}\t90\t30\t95\t${text}`;
+  const page = (words: string[]) => pagesFromTable([HEAD, '1\t1\t0\t0\t0\t0\t0\t0\t1000\t1000\t-1\t', ...words.flatMap((w) => [w.replace(/^5/, '4').replace(/\S+$/, ''), w])].join('\n'), { rows: false, minSure: 20 })[0];
+  const slanted = page([word(1, 300, 92, 'account'), word(2, 400, 88, 'LL-7731'), word(3, 100, 100, 'Your'), word(4, 200, 96, 'membership'), word(5, 100, 145, 'April')]);
+  assert.equal(slanted.text.replace(/\n+/g, '\n'), 'Your membership account LL-7731\nApril');
+  assert.deepEqual(slanted.lines.map((l) => slanted.text.slice(l.start, l.end)), ['Your membership account LL-7731', 'April']);
+  assert.equal(page([word(1, 100, 100, 'Paid'), word(2, 400, 100, 'Owing')]).lines.length, 2);
+});
