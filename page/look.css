@@ -133,6 +133,8 @@ summary { min-height: 3rem; display: flex; align-items: center; cursor: pointer;
 .why { font-size: 1.15rem; max-width: 40em; }
 [data-screen=side] main > .acts { position: sticky; bottom: 0; margin: .6rem -1rem 0; padding: .7rem 1rem .9rem; background: linear-gradient(#2f6f6c00, var(--table) 30%); color: var(--paper); z-index: 2; flex-wrap: nowrap; }
 [data-screen=side] main > .acts .main { padding-inline: 1.1rem; }
+/* On a very low screen, or one made twice as big, the buttons stay in their place and cover nothing. */
+@media (max-height: 28rem) { [data-screen=side] main > .acts { position: static; flex-wrap: wrap; } }
 .pencil { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 2; }
 .pencil path { fill: none; stroke: var(--pencil); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 1; }
 
