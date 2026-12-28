@@ -8,7 +8,7 @@ import { FAMILY, openDb, type Db } from './db.ts';
 import { modelFromStart } from './digs.ts';
 import { accountsIn, dayOnTop } from './facts.ts';
 import { keepFile, letterPicture, readWaiting, shaOf, shelveFamily, unchanged } from './intake.ts';
-import { clearSpacesOf, meaningFromStart, placeNew } from './meaning.ts';
+import { clearSpacesOf, MeaningAway, meaningFromStart, placeNew } from './meaning.ts';
 import { readerAt, type ReadFile } from './reader_client.ts';
 import { runLetter, usualLimits, type Limits, type Run } from './run.ts';
 import { textOf, type PaperRow } from './search.ts';
@@ -77,6 +77,8 @@ function dayOf(o: SetRun, letter: PaperRow): string {
   return printed && printed < today ? printed : today;
 }
 
+const TRIES_TO_PLACE = 3;
+
 export async function runSet(set: SetLetter[], o: SetRun): Promise<Result[]> {
   const { db, dataDir } = o;
   const laid: { one: SetLetter; case_id: number; visit: string }[] = [];
@@ -84,6 +86,7 @@ export async function runSet(set: SetLetter[], o: SetRun): Promise<Result[]> {
     const visit = `set-${Date.now()}-${i}`;
     laid.push({ one, visit, case_id: layDown(o, one, visit) });
   }
+  const visits = laid.map((l) => l.visit);
   // These letters are all our own, so the reader is wiped once behind them and not after each.
   try {
     await readWaiting(db, dataDir, openedOnce(o.read));
@@ -95,11 +98,25 @@ export async function runSet(set: SetLetter[], o: SetRun): Promise<Result[]> {
     db.prepare('INSERT OR IGNORE INTO placed(paper_id, at) SELECT id, ? FROM papers WHERE visit_id = ?').run(Date.now(), FAMILY);
     const waiting = [...laid];
     const place = async () => {
-      for (let one = waiting.shift(); one; one = waiting.shift()) await placeNew(db, o.meaning!, one.visit);
+      for (let one = waiting.shift(); one; one = waiting.shift()) {
+        // What was placed is written down, so another try goes on from there.
+        for (let tries = 1; ; tries++) {
+          try {
+            await placeNew(db, o.meaning!, one.visit);
+            break;
+          } catch (e) {
+            if (!(e instanceof MeaningAway) || tries >= TRIES_TO_PLACE) throw e;
+          }
+        }
+      }
     };
-    await Promise.all(Array.from({ length: config.meaning_at_once }, place));
+    try {
+      await Promise.all(Array.from({ length: config.meaning_at_once }, place));
+    } catch (e) {
+      await clearSpacesOf(o.meaning, visits).catch(() => {});
+      throw e;
+    }
   }
-  const visits = laid.map((l) => l.visit);
 
   const results: Result[] = [];
   let spent = 0;

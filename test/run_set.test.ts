@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Ask } from '../src/connectors/model.ts';
-import type { Meaning } from '../src/connectors/pinecone.ts';
+import { MeaningAway, type Meaning } from '../src/connectors/pinecone.ts';
 import { openDb } from '../src/home/db.ts';
 import type { ReadFile } from '../src/home/reader_client.ts';
 import { wrongIn } from '../measure/check.ts';
@@ -99,6 +99,23 @@ test('the reader is wiped once behind a set, and the meaning search keeps nothin
   assert.deepEqual([wiped.filter(Boolean).length, wiped.at(-1)], [1, true]);
   assert.equal(most, 6, 'the papers of two visits and their letters');
   assert.deepEqual([...spaces], ['family', 'visit-of-somebody-else']);
+});
+
+test('a silence of the meaning search does not end a set, and one that lasts leaves nothing behind', async () => {
+  const away = (silent: number) => {
+    const spaces = new Set<string>();
+    const meaning: Meaning = {
+      put: async (space) => { spaces.add(space); if (silent-- > 0) throw new MeaningAway('no answer'); }, near: async (_, texts) => texts.map(() => []),
+      spaces: async () => [...spaces], empty: async (space) => void spaces.delete(space),
+    };
+    return { meaning, spaces };
+  };
+  const s = setUp([A]);
+  const [once, ever] = [away(2), away(1000)];
+  assert.equal((await runSet(s.set, { ...s.options, meaning: once.meaning }))[0].got, 'not_owed');
+  const t = setUp([A]);
+  await assert.rejects(runSet(t.set, { ...t.options, meaning: ever.meaning }), MeaningAway);
+  assert.deepEqual([t.calls(), once.spaces.size, ever.spaces.size], [0, 0, 0]);
 });
 
 test('a set never goes past its money, and says which letters it left', async () => {
