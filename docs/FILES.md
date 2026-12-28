@@ -1,4 +1,24 @@
-# Files it has opened
+# Letters it has answered, and files it has opened
+
+## 60 letters never used while building
+
+Another writer wrote 60 letters with their old papers, and the right answer for each. They went through the finished code twice, with the live models.
+
+| | First run | Second run |
+|---|---|---|
+| Right, by the answers as first written | 53 of 60 | 54 of 60 |
+| Right, with two of those answers corrected | 55 of 60 | 56 of 60 |
+| Real bills called NOT OWED | 0 | 0 |
+| Unsure letters called NOT OWED | 0 | 0 |
+| Letters wrongly called OWED | 0 | 0 |
+| NOT OWED with another proof than expected | 0 | 0 |
+| Right answers held back as CAN'T TELL | 7 as first written, 5 corrected | 6 as first written, 4 corrected |
+
+**Every miss was a CAN'T TELL.** It asked the family to check a letter that his papers could have settled. It never gave a wrong stamp.
+
+The two answers were corrected before the runs. They leaned on a damaged file, and here a damaged file never counts as proof.
+
+## Files of every kind
 
 43 real files, one of each kind, handed to the closed `reader`. **39 opened** and gave back words we knew were in them (or, for sound, more than a second of sound). 2 gave some words, which may help the search and can never prove anything. 2 had a password and stayed shut. [Results](../measure/formats-result.json), [script](../measure/formats.ts).
 
