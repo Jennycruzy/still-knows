@@ -1,8 +1,8 @@
-import { ask as call, follow, Refused, wokenFor } from './live.js';
+import { ask as call, at, follow, Refused, wokenFor } from './live.js';
 import { dropped, hisPapers, lookWhatIsHeld, nextPaper, ownLetter, startHolding, trickSlip } from './own.js';
 import { hush, sound } from './sound.js';
 import { button, coverLines, h, pencil, sheet } from './sheet.js';
-import { about, atWork, BUTTONS, closedRoom, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, diaryWords, logWords, ranOn, step, theirs, wokeToo } from './words.js';
+import { about, atWork, BUTTONS, closedRoom, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, diaryWords, logWords, ranOn, recorded, step, theirs, wokeToo } from './words.js';
 
 const screen = document.getElementById('screen');
 const said = document.getElementById('said');
@@ -55,16 +55,17 @@ function ownMat() {
 }
 
 function mat() {
-  const others = h('ul', { class: 'others', id: 'others', hidden: true }, Object.entries(LETTERS).filter(([id]) => id !== 'pinefield').map(([id, l]) =>
+  const others = h('ul', { class: 'others', id: 'others', hidden: true }, Object.entries(LETTERS).filter(([id]) => id !== 'pinefield' && (!recorded || recorded.includes(id))).map(([id, l]) =>
     h('li', {}, h('button', { type: 'button', class: 'letter-pick', onclick: () => letterCame(id) }, h('strong', {}, l.from), h('span', {}, l.about)))));
   const other = h('button', { type: 'button', class: 'link', 'aria-expanded': 'false', 'aria-controls': 'others', onclick: () => {
     others.hidden = !others.hidden;
     other.setAttribute('aria-expanded', String(!others.hidden));
   } }, START.other);
-  const acts = h('div', { class: 'acts' }, button(START.button, () => letterCame('pinefield'), 'main'), other, h('a', { class: 'link', href: '#own' }, BUTTONS.own));
+  const acts = h('div', { class: 'acts' }, button(START.button, () => letterCame('pinefield'), 'main'), other, !recorded && h('a', { class: 'link', href: '#own' }, BUTTONS.own));
   show('mat',
     h('section', { class: 'table' }, h('h1', {}, START.heading), h('p', { class: 'line' }, START.line), acts, others),
     onTheMat(h('p', { class: 'from' }, 'Brindlemoth Accounts', h('br'), 'PO Box 40, Carroway'), h('p', { class: 'window' }, 'Walter Pruett', h('br'), '118 Tamarack Road')));
+  if (recorded) return;
   // Someone who has opened letters before can find them again.
   call('GET', '/api/cases', '').then((r) => r.json()).then(({ cases }) => cases.length && acts.append(toPile()), () => {});
 }
@@ -143,7 +144,7 @@ async function readToHer(what, stopped) {
 function heSaid(note, kept) {
   const tell = h('p', { role: 'status' });
   const hear = soundButton(BUTTONS.hear, () => {
-    player.src = `/api/papers/${note.paper_id}/sound#t=${note.ms_start / 1000}`;
+    player.src = `${at(`/api/papers/${note.paper_id}/sound`)}#t=${note.ms_start / 1000}`;
     return player.play();
   }, () => { tell.textContent = about(kept).noSound; });
   return h('div', { class: 'heard' }, saying(about(kept).heSaid(day(note.date)), note.says), h('div', { class: 'acts' }, hear), note.sample ? h('p', { class: 'hint' }, SAYS.voiceBy) : null, tell);
@@ -256,10 +257,10 @@ function doing(words, kind, sorry, work) {
 }
 const lines = (words) => words.split('\n').filter(Boolean).map((p) => h('p', {}, p));
 const toMat = () => h('a', { class: 'link', href: '#' }, BUTTONS.mat);
-const toAsk = () => h('a', { class: 'link', href: '#ask' }, BUTTONS.aloud);
-const toLog = () => h('a', { class: 'link', href: '#log' }, BUTTONS.log);
-const toDiary = () => h('a', { class: 'link', href: '#diary' }, BUTTONS.diary);
-const toPile = () => h('a', { class: 'link', href: '#pile' }, BUTTONS.pile);
+const toAsk = () => !recorded && h('a', { class: 'link', href: '#ask' }, BUTTONS.aloud);
+const toLog = () => !recorded && h('a', { class: 'link', href: '#log' }, BUTTONS.log);
+const toDiary = () => !recorded && h('a', { class: 'link', href: '#diary' }, BUTTONS.diary);
+const toPile = () => !recorded && h('a', { class: 'link', href: '#pile' }, BUTTONS.pile);
 
 // Putting it away. What it says then takes the place of the buttons.
 function dealtButton(id, kind, acts, more = []) {
@@ -363,7 +364,7 @@ async function reply(id, card, signal, tell = '') {
   const byPost = r.how === 'print';
   const toPost = card.state === 'to_print';
   const [goes] = r.attached_pages;
-  const src = goes && `/api/replies/${r.id}/picture?${goes.covered ?? ''}`;
+  const src = goes && at(`/api/replies/${r.id}/picture?${goes.covered ?? ''}`);
   const seeAttached = () => coverLines(ask, { ...card.proof, page: goes.page }, {
     name: HEADS.attached, hint: SAYS.cover, sorry: SAYS.notCovered, covered: goes.boxes ?? [],
     keep: (boxes) => ask('PUT', `/api/replies/${r.id}`, { boxes, token: card.token }).then(() => { open(id); return true; }, (e) => e.code === 409 && (open(id, { tell: SAYS.changed }), true)),
@@ -406,7 +407,7 @@ async function reply(id, card, signal, tell = '') {
 
 function inTheInbox(mail) {
   return h('li', {}, h('h3', {}, mail.subject), h('p', { class: 'to' }, onDay(mail.at)), h('div', { class: 'typed' }, lines(mail.body)),
-    mail.page ? h('img', { src: `/api/replies/${mail.reply_id}/picture`, alt: HEADS.attached }) : null);
+    mail.page ? h('img', { src: at(`/api/replies/${mail.reply_id}/picture`), alt: HEADS.attached }) : null);
 }
 
 // What the company wrote, with the words that settle it underlined.
@@ -500,7 +501,7 @@ function sent(id, card, justNow, signal) {
 // Once it is over, one thing he left behind that is not about money. It says what it is, and it is easy to leave.
 function keepsake(id, { paper_id, date, says }, kept) {
   const tell = h('p', { role: 'status' });
-  const play = soundButton(BUTTONS.playIt, () => { player.src = `/api/papers/${paper_id}/sound`; return player.play(); }, () => { tell.textContent = SAYS.noSound; });
+  const play = soundButton(BUTTONS.playIt, () => { player.src = at(`/api/papers/${paper_id}/sound`); return player.play(); }, () => { tell.textContent = SAYS.noSound; });
   const slip = h('section', { class: 'keepsake' }, h('p', { class: 'small' }, kept ? SAYS.hisVoice : SAYS.voiceBy), h('p', {}, about(kept).keepsake(day(date))), h('p', { class: 'typed' }, `“${says}”`),
     h('div', { class: 'acts' }, play, button(BUTTONS.notNow, () => { quiet(); slip.remove(); screen.focus({ preventScroll: true }); ask('POST', `/api/cases/${id}/not-now`).catch(() => {}); }, 'link')), tell);
   return slip;
@@ -711,6 +712,7 @@ function route() {
   onMagnet(null);
   const id = /^#letter\/(\d{1,12})(?:\/reply)?$/.exec(location.hash)?.[1];
   if (id) open(Number(id));
+  else if (recorded) mat();
   else if (location.hash === '#pile') pile();
   else if (location.hash === '#ask') question();
   else if (location.hash === '#log') log();

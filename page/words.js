@@ -233,6 +233,8 @@ export const SAYS = {
 
 // On a family's own copy nothing is Walter's, nothing is cleared away and the replies really go.
 export const theirs = 'own' in document.documentElement.dataset;
+// The backup copy plays back runs that were recorded, so nothing is offered there that would need the live page.
+export const recorded = document.documentElement.dataset.recorded?.split(' ') ?? null;
 if (theirs) {
   Object.assign(START, {
     heading: 'What came in the post?',

@@ -101,3 +101,6 @@ export async function follow(path, words, signal, onStep) {
     await wait(500);
   }
 }
+
+// Where a picture or a sound is.
+export const at = (path) => path;

@@ -29,3 +29,11 @@ DATA_DIR=./data PORT=8080 READER_URL=http://localhost:8081 MODEL_URL=... MODEL_N
 | `PAGE_OPEN_FILE` | While a file is there, the same door shows the page to anyone. Take the file away and only the knock is left |
 
 On Sprites the service addresses are gateway addresses, so no setting is a key. The same list is in [start.example](../start.example), and every limit is in [config.ts](../src/config.ts).
+
+## The backup copy
+
+`copy/build.ts` walks a home that was started without `MODEL_URL`, on data that holds recorded runs. Such a home plays its recordings back and runs every check on them again. The script keeps what the page shows: the search at the pace it had, the papers, the answer, the reply and the read-aloud sound. It stops if a letter was not played back from a recording.
+
+```sh
+node copy/build.ts --from http://localhost:8080 --live https://the.live.page --out ../still-knows-copy
+```

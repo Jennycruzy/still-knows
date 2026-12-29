@@ -1,3 +1,4 @@
+import { at } from './live.js';
 import { BUTTONS, HEADS, day } from './words.js';
 
 // Makes parts of the page. Words are only ever set as text, so nothing in a letter can become part of the page.
@@ -34,7 +35,7 @@ function cropOf(boxes, marks, reach) {
 
 function picture(paper, page, marks, crop, alt) {
   const [l, t, r, b] = crop;
-  const img = h('img', { src: paper.src ?? `/api/papers/${paper.paper_id}/pages/${page}?picture=1`, alt, decoding: 'async' });
+  const img = h('img', { src: paper.src ?? at(`/api/papers/${paper.paper_id}/pages/${page}?picture=1`), alt, decoding: 'async' });
   const photo = h('div', { class: 'photo' }, img);
   const pencilled = () => marks.map((m, i) => {
     const line = h('i', { class: i >= paper.claims ? 'mark order' : 'mark' });
@@ -93,7 +94,7 @@ export async function coverLines(ask, paper, { name, hint, sorry, covered, keep 
   const pad = ([l, t, r, b]) => [Math.max(0, l - 0.006), Math.max(0, t - 0.003), Math.min(1, r + 0.006), Math.min(1, b + 0.003)];
   const lines = page.lines.map((b, i) => b && { box: pad(b), says: page.says[i] }).filter(Boolean);
   const on = new Set(lines.filter((l) => covered.some((c) => String(c) === String(l.box))));
-  const photo = h('div', { class: 'photo coverable' }, h('img', { src: `/api/papers/${paper.paper_id}/pages/${paper.page}?picture=1`, alt: `${paper.name}, page ${paper.page}` }));
+  const photo = h('div', { class: 'photo coverable' }, h('img', { src: at(`/api/papers/${paper.paper_id}/pages/${paper.page}?picture=1`), alt: `${paper.name}, page ${paper.page}` }));
   const note = h('p', { role: 'status', class: 'sorry' });
   const save = button(BUTTONS.keepPage, async () => {
     save.disabled = true;

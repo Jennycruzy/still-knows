@@ -1,6 +1,6 @@
 import { ask as call } from './live.js';
 import { button, h } from './sheet.js';
-import { BUTTONS, HEADS, SAYS, theirs } from './words.js';
+import { BUTTONS, HEADS, recorded, SAYS, theirs } from './words.js';
 
 // Her own letter, and his papers from the old computer. Nothing here is kept after the visit.
 
@@ -86,7 +86,7 @@ export function trickSlip(trick, stamp, plainWords, signal) {
   }, 'main');
   const own = h('div', { class: 'question', hidden: true }, h('label', { for: 'trick' }, HEADS.trick), box, h('p', { class: 'small' }, SAYS.trickHint, ' ', h('strong', {}, SAYS.please)), h('div', { class: 'acts' }, go), tell);
   const change = button(BUTTONS.trick, () => { own.hidden = false; change.hidden = true; box.focus(); box.select(); box.scrollTop = 0; });
-  return h('section', { class: 'slip trick' }, h('p', {}, SAYS.trick(trick, stamp)), change, own);
+  return h('section', { class: 'slip trick' }, h('p', {}, SAYS.trick(trick, stamp)), recorded ? null : [change, own]);
 }
 
 // One old paper beside her letter is enough to start. It is opened first, so the letter is read with it there.
