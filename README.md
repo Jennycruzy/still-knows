@@ -11,7 +11,7 @@
 - **It finds the proof.** It digs through more than 440 of his old papers and lays the right one beside the bill, with the words that settle it underlined.
 - **You can trust the stamp.** 60 letters it had never seen, asked twice: not one **NOT OWED** was wrong.
 - **It sees the job through.** It sends the reply on your yes, sleeps until they answer, and writes again after two silent weeks.
-- **It works on your own letter.** Photograph one, bring your papers, and get the same search and the same proof.
+- **It works on your own letter.** Photograph it, add one old paper, and get the same search and the same proof. If one paper does not settle it, the page says what to look for next.
 
 An agent on two Fly.io Sprites. Start with one tap: **A letter came.**
 
@@ -32,7 +32,7 @@ Everything runs live, with no sign-in. Walter is our sample family.
 | Tap **See the reply**, then **Yes, send it** | A short letter with his old page clipped to it. It goes out as real email, and the page shows our record of what was sent | 1 minute |
 | Tap **Ignore them**, then **Two weeks later** | It notices the silence, writes again with the first letter's date and the proof, and asks before that goes | half a minute |
 | Tap **or try another letter**, then the motor club | It knows when not to guess: **CAN'T TELL**, and exactly what to check | 12 seconds |
-| Tap **Photograph my own letter** | Your letter gets the same reading and stamps, against papers you bring | under a minute |
+| Tap **Photograph my own letter** | Your letter gets the same reading and stamps, against one old paper, or a whole folder | under a minute |
 
 ## What it does
 
@@ -161,7 +161,7 @@ git clone https://github.com/Jennycruzy/still-knows && cd still-knows
 npm test
 ```
 
-Node 24, no packages to install, and 609 tests that need no key. A few wait for LibreOffice, Tesseract, ImageMagick or a browser.
+Node 24, no packages to install, and 611 tests that need no key. A few wait for LibreOffice, Tesseract, ImageMagick or a browser.
 
 [Settings, and how to start it](docs/SETTINGS.md). [A copy for your own family](docs/FAMILY-COPY.md), on your own Fly account.
 

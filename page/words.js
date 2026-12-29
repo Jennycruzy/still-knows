@@ -54,6 +54,10 @@ export const BUTTONS = {
   other: 'Choose another photo',
   readIt: 'Read this letter',
   photoAgain: 'Photograph it again',
+  oneOld: 'Choose one old paper',
+  without: 'Read it without one',
+  oneMore: 'Add one more old paper',
+  folderToo: 'Bring in a whole folder',
   papers: 'Bring in old papers',
   more: 'Bring in more old papers',
   keepIt: 'Yes, keep it here',
@@ -178,7 +182,21 @@ export const SAYS = {
   drop: 'You can also drop the file here.',
   before: 'Your files are read by a model service, kept for this visit only, and then deleted.',
   please: "Please don't add papers with private numbers to this public page.",
-  papersFirst: "I can only show that something is not owed from the family's own papers. If you have some, bring them in first.",
+  thenOne: 'Then one old paper about it. A cancellation, a receipt or an old bill will do.',
+  oneOld: 'Now one old paper about it: a cancellation, a receipt or an old bill. A photo or a file. I start as soon as you choose it.',
+  openingOne: 'Opening your old paper.',
+  sameAsLetter: 'That is the letter itself. I need an older paper to lay beside it.',
+  hadThat: 'You gave me that one already. Another paper may help.',
+  lockedOne: "That one is locked, and we don't break passwords. Another paper may help.",
+  unreadOne: "I couldn't read that paper. Try a clearer photo, or another paper.",
+  tooBigOne: (mb) => `That file is over ${mb} MB. A smaller photo will do.`,
+  helps: { // what would help most, by the first check that did not pass
+    papers_reach: (months) => `Any dated paper with the same name on it, from after ${months ?? 'the months they charge for'}. It shows nothing started again.`,
+    same_account: (_, account) => `A paper with the same account number on it${account ? `: ${account}` : ''}.`,
+    dates_fit: (months) => `A dated paper from before ${months ?? 'the months they charge for'}: a cancellation, or a receipt.`,
+    bill_fits: () => 'The last bill you kept from them.',
+    other: (_, account) => `A cancellation, a receipt or an old bill from this company${account ? `, with ${account} on it` : ''}.`,
+  },
   haveMine: (n) => `I have ${papers(n)} from you to look in.`,
   sending: 'Sending your letter.',
   sendingTrick: 'Typing your words on a letter, and sending it to the closed computer.',
@@ -227,7 +245,6 @@ if (theirs) {
     gone: "That letter isn't here.",
     before: 'Your files stay on this copy. The words of a letter, and of papers that may answer it, are read by a model service.',
     please: 'I never delete any of them.',
-    papersFirst: 'I can only show that something is not owed from the old papers. Bring those in first.',
     haveMine: (n) => `I have ${papers(n)} to look in.`,
     mine: (n) => `${papers(n)} here.`.replace(/^./, (c) => c.toUpperCase()),
     limits: (mb) => `A folder can have as many files as it likes, up to ${mb} MB each. A zip can have 20.`,
@@ -237,7 +254,7 @@ if (theirs) {
   });
 }
 
-export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'What does the company do?', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'What they wrote before', newer: 'The new letter', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: 'The old papers', log: 'Everything I did', trick: 'Your order to the computer', work: 'Two small computers at work', closed: 'What the closed computer did with your trick', diary: 'What it did while nobody was here' };
+export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'What does the company do?', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'What they wrote before', newer: 'The new letter', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: 'The old papers', lookFor: 'What to look for next', log: 'Everything I did', trick: 'Your order to the computer', work: 'Two small computers at work', closed: 'What the closed computer did with your trick', diary: 'What it did while nobody was here' };
 if (theirs) Object.assign(HEADS, { inbox: 'The mail, out and in', own: 'A letter that came' });
 
 // Papers that somebody brings in may be a woman's. About those the page says "their", and leaves Walter's words to Walter.

@@ -12,7 +12,7 @@
 
 ## Your own letters and papers
 
-They are looked through on their own, never mixed with Walter's. With no papers yet, the answer is CAN'T TELL. Bring some in, tap **Look again**, and the same letter gets a fresh look.
+They are looked through on their own, never mixed with Walter's. One old paper is enough to start. When it settles nothing, the answer is CAN'T TELL, the page says what to look for next, and the same letter gets a fresh look with each paper you add, twice at most.
 
 A visit can bring 2 letters and 20 files, 10 MB each. Please don't add papers with private numbers to the public page. Replies to your own letters stay on the page and are not mailed. **Remove my files now** stays on the page the whole time and takes everything away at once.
 

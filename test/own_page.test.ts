@@ -35,7 +35,8 @@ if (house) {
     const row = db.prepare("SELECT id, visit_id, archive_id FROM cases WHERE state = 'digging' ORDER BY id DESC").get() as { id: number; visit_id: string; archive_id: string } | undefined;
     if (!row || row.archive_id === FAMILY) return house.ask(q);
     const mine = (name: string) => (db.prepare('SELECT id FROM papers WHERE visit_id = ? AND name = ?').get(row.visit_id, name) as { id: number } | undefined)?.id;
-    const key = `${row.id} ${mine('cancel pinefield.doc') ? 'with' : 'without'}`;
+    const { n } = db.prepare('SELECT count(*) AS n FROM papers WHERE visit_id = ?').get(row.visit_id) as { n: number };
+    const key = `${row.id} ${n}`;
     if (!models.has(key)) models.set(key, mine('cancel pinefield.doc') ? sampleModel(db, (n) => mine(n)!, 'pinefield', row.id).ask : emptyHanded(letterText('pinefield'), row.id));
     return models.get(key)!(q);
   };
@@ -101,7 +102,7 @@ test('her own letter: told what happens to it first, then his papers settle it, 
   assert.equal(await page.locator('button:has-text("Read this letter")').count(), 0);
   await choose(page, 'Choose the photo', letter);
   await page.waitForSelector('text=IMG_0001.jpg');
-  await page.click('text=Read this letter');
+  await page.click('text=Read it without one');
   await page.waitForSelector('.stamp');
   assert.equal(await page.innerText('.stamp'), "CAN'T TELL");
   assert.match(await page.innerText('main'), /This is the first letter I have for this family/);
@@ -163,15 +164,71 @@ test('her own letter: told what happens to it first, then his papers settle it, 
   await done();
 });
 
+test('her letter and one old paper are enough: three taps, the answer, and what would settle it', { skip }, async () => {
+  const { page, errors, done } = await visit();
+  await page.click('text=Photograph my own letter');
+  await page.waitForSelector('text=Then one old paper about it. A cancellation, a receipt or an old bill will do.');
+  await choose(page, 'Choose the photo', letter);
+  await page.waitForSelector('text=Now one old paper about it');
+  assert.equal(await over(page), 0);
+  if (process.env.PICTURES) await page.screenshot({ path: join(process.env.PICTURES, 'one-paper.png'), fullPage: true });
+  await choose(page, 'Choose one old paper', put('cancel pinefield.doc', CANCEL));
+  await page.waitForSelector('.stamp');
+  // His cancellation alone does not show that nothing started again, so the page asks for that.
+  assert.equal(await page.innerText('.stamp'), "CAN'T TELL");
+  const at = page.url();
+  assert.match(await page.innerText('.next'), /Any dated paper with the same name on it, from after .+\. It shows nothing started again\./);
+  await choose(page, 'Add one more old paper', put('garden.txt', 'Walter Pruett\n12 May 2011\nThe gate is mended.'));
+  await page.waitForSelector('.stamp:has-text("NOT OWED")');
+  assert.equal(page.url(), at);
+  assert.equal(await page.locator('.next').count(), 0);
+  assert.deepEqual(errors, []);
+  await done();
+});
+
+test('a paper that settles nothing: the page says what to look for, and one more is added to the same letter', { skip }, async () => {
+  const { page, errors, done } = await visit();
+  await page.goto(`${url}#own`);
+  await choose(page, 'Choose the photo', letter);
+  await page.waitForSelector('button:has-text("Choose one old paper")');
+  await choose(page, 'Choose one old paper', letter);
+  await page.waitForSelector('text=That is the letter itself.');
+  await choose(page, 'Choose one old paper', put('broken card.doc', 'bits'));
+  await page.waitForSelector("text=I couldn't read that paper.");
+  await choose(page, 'Choose one old paper', put('taxes locked.doc', 'secret'));
+  await page.waitForSelector("text=That one is locked, and we don't break passwords.");
+  const garden = put('garden.txt', 'Walter Pruett\n12 May 2011\nThe gate is mended.');
+  await choose(page, 'Choose one old paper', garden);
+  await page.waitForSelector('.stamp:has-text("CAN\'T TELL")');
+  const at = page.url();
+  assert.match(at, /#letter\/\d+$/);
+  const next = await page.innerText('.next');
+  assert.match(next, /What to look for next\s+\S.+\s+Add one more old paper\s+Bring in a whole folder/);
+  assert.equal(await over(page), 0);
+  if (process.env.PICTURES) await page.screenshot({ path: join(process.env.PICTURES, 'one-more.png'), fullPage: true });
+  await choose(page, 'Add one more old paper', garden);
+  await page.waitForSelector('text=You gave me that one already.');
+  await choose(page, 'Add one more old paper', put('cancel pinefield.doc', CANCEL));
+  await page.waitForSelector('.stamp:has-text("NOT OWED")');
+  assert.equal(page.url(), at);
+  assert.equal(await page.locator('.next').count(), 0);
+  const held = await page.evaluate(() => fetch('/api/papers').then((r) => r.json()));
+  assert.deepEqual([held.letters, held.ready], [1, 2]);
+  await page.click('text=Remove my files now');
+  await page.waitForFunction(() => fetch('/api/papers').then((r) => r.json()).then((h) => h.letters + h.mine === 0));
+  assert.deepEqual(errors, []);
+  await done();
+});
+
 test('a letter that cannot be read says so, a file too big stays here, and a zip says why it was left alone', { skip }, async () => {
   const { page, errors, done } = await visit();
   await page.click('text=Photograph my own letter');
   await choose(page, 'Choose the photo', put('huge.jpg', Buffer.alloc(10_100_000)));
-  await page.click('text=Read this letter');
+  await page.click('text=Read it without one');
   await page.waitForSelector('text=That file is over 10 MB.');
   await choose(page, 'Choose another photo', put('broken.jpg', 'nothing'));
   await page.waitForSelector('text=broken.jpg');
-  await page.click('text=Read this letter');
+  await page.click('text=Read it without one');
   await page.waitForSelector("text=I couldn't read this one. Nothing was sent.");
   assert.deepEqual((await page.locator('main button:visible').allInnerTexts()).slice(0, 2), ['Try again', 'Photograph it again']);
   await page.click('text=Photograph it again');

@@ -281,6 +281,7 @@ main > .trick { margin-top: 1.4rem; }
 /* Her own letter and his papers */
 .question p:not(.small) + p { margin-top: .5rem; }
 .question > .link { margin-top: .5rem; }
+.ask-one { font-size: 1.15rem; }
 .chosen { font: 700 1.1rem/1.4 var(--type); margin-top: 1rem; overflow-wrap: anywhere; }
 .count { font: 700 1.2rem/1.35 var(--slab); }
 .names h2 { font: 700 1.05rem/1.3 var(--slab); margin-top: 1rem; }

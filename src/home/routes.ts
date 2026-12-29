@@ -12,7 +12,7 @@ import type { Digs } from './digs.ts';
 import { recordedAt } from './events.ts';
 import { daySaid, inWords } from './facts.ts';
 import { attachedPicture, handSample, keepCovered, keepFile, pictureOf, SAMPLES, shaOf, soundOf, type NewFile, type SampleId } from './intake.ts';
-import { canLookAgain, joinCases, lookAgain, mightBelong, openLetter, toRead } from './repeats.ts';
+import { canBringMore, canLookAgain, joinCases, lookAgain, mightBelong, openLetter, toRead } from './repeats.ts';
 import { PLAYS, type Company, type PlayId } from './play_company.ts';
 import type { BlackOut, Unzip } from './reader_client.ts';
 import { askPapers } from './question.ts';
@@ -88,7 +88,7 @@ async function oneCase({ home, visit, res, id }: Call) {
   if (!row) throw new Refused(404);
   const view = caseView(home.db, row);
   const to_read = toRead(home.db, row);
-  json(res, 200, { ...caseCard(row), answer: to_read ? null : row.answer, mine: row.visit_id === visit.id, kept: row.archive_id !== FAMILY, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read, might_belong: mightBelong(home.db, row), look_again: canLookAgain(home.db, row), ...(row.visit_id === visit.id && keepsakeFor(home.db, row)), recorded: recordedAt(home.db, row.id), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
+  json(res, 200, { ...caseCard(row), answer: to_read ? null : row.answer, mine: row.visit_id === visit.id, kept: row.archive_id !== FAMILY, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read, might_belong: mightBelong(home.db, row), look_again: canLookAgain(home.db, row), bring_more: canBringMore(home.db, row), ...(row.visit_id === visit.id && keepsakeFor(home.db, row)), recorded: recordedAt(home.db, row.id), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
 }
 
 // Marks that turn letters round are taken out, or a name could read as another kind of file.

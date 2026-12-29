@@ -89,9 +89,53 @@ export function trickSlip(trick, stamp, plainWords, signal) {
   return h('section', { class: 'slip trick' }, h('p', {}, SAYS.trick(trick, stamp)), change, own);
 }
 
+// One old paper beside her letter is enough to start. It is opened first, so the letter is read with it there.
+
+const NEEDED = `${PICTURES},.pdf,.doc,.docx,.rtf,.odt,.txt,.xls,.xlsx,.csv,.eml,.htm,.html`;
+
+// Gives back what went wrong, or nothing when the paper is there to look in.
+async function bringOne(file, signal, tell) {
+  if (!file.size) return SAYS.unreadOne;
+  if (file.size > FILE_MB * 1e6) return SAYS.tooBigOne(FILE_MB);
+  const before = await have();
+  tell(SAYS.openingOne);
+  const { state } = await (await send('PUT', `/api/papers/${await hashOf(file)}`, file, file.name)).json();
+  lookWhatIsHeld();
+  while (!signal.aborted) {
+    const now = await have();
+    if (now.waiting) await wait(500, signal);
+    else if (now.ready > before.ready) return null;
+    else if (now.locked.includes(file.name)) return SAYS.lockedOne;
+    else return state === 'skipped' && !now.unopened.includes(file.name) ? SAYS.hadThat : SAYS.unreadOne;
+  }
+  return null;
+}
+
+// Under an answer that can't tell: what would help, and one more paper without starting again.
+export function nextPaper(card, plainWords, signal, lookAgain) {
+  const tell = h('p', { class: 'tell', role: 'status' });
+  const [pick, input] = chooser(BUTTONS.oneMore, 'plain', async ([file]) => {
+    pick.disabled = true;
+    try {
+      const wrong = await bringOne(file, signal, (words) => { tell.textContent = words; });
+      if (signal.aborted) return;
+      if (!wrong) return await lookAgain();
+      tell.textContent = wrong;
+    } catch (e) {
+      if (signal.aborted) return;
+      tell.textContent = e.code === 429 ? SAYS.visitLimit : e.code === 413 ? SAYS.noRoom : plainWords(e);
+    }
+    pick.disabled = false;
+  }, { accept: NEEDED });
+  const { months, account } = card.letter;
+  return h('section', { class: 'slip next' }, h('h2', {}, HEADS.lookFor), h('p', {}, (SAYS.helps[card.failed_check] ?? SAYS.helps.other)(months, account)), h('div', { class: 'acts' }, pick, input, h('a', { class: 'link', href: '#papers' }, BUTTONS.folderToo)), tell);
+}
+
 // The letter she photographs, or drops anywhere on the mat
 
 let chosen = null;
+let beside = null; // takes the one old paper, while the page waits for it
+export const dropped = (file) => (beside && location.hash === '#own' ? beside(file) : choose(file));
 export function choose(file) {
   chosen = file;
   if (location.hash === '#own') dispatchEvent(new HashChangeEvent('hashchange'));
@@ -101,26 +145,48 @@ export function choose(file) {
 export async function ownLetter({ show, failed, plainWords, signal, toMat }) {
   const tell = h('p', { class: 'tell', role: 'status' });
   const about = h('p', { class: 'small', hidden: true });
-  const [pick, input] = chooser(chosen ? BUTTONS.other : BUTTONS.choose, chosen ? 'plain' : 'main', ([file]) => choose(file), { accept: PICTURES });
-  const read = chosen && button(BUTTONS.readIt, () => bring(chosen), 'main');
-  const slip = h('section', { class: 'slip question' }, h('h1', {}, HEADS.own), h('p', {}, SAYS.own), h('p', { class: 'small wide' }, SAYS.drop), privacy(),
-    chosen && h('p', { class: 'chosen' }, chosen.name), h('div', { class: 'acts' }, read, pick, input), about, h('a', { class: 'link', href: '#papers' }, BUTTONS.papers));
+  beside = null;
+  // With the letter chosen, what comes next depends on whether there are papers of hers to look in.
+  const has = chosen && await have().catch(() => null);
+  if (signal.aborted) return;
+  const needsOne = chosen && !has?.ready;
+  const [pick, input] = chooser(chosen ? BUTTONS.other : BUTTONS.choose, chosen ? 'link' : 'main', ([file]) => choose(file), { accept: PICTURES });
+  const [one, oneInput] = chosen ? chooser(needsOne ? BUTTONS.oneOld : BUTTONS.oneMore, needsOne ? 'main' : 'plain', ([file]) => bring(chosen, file), { accept: NEEDED }) : [];
+  const read = chosen && button(needsOne ? BUTTONS.without : BUTTONS.readIt, () => bring(chosen), needsOne ? 'plain' : 'main');
+  const folder = h('a', { class: 'link', href: '#papers' }, chosen ? BUTTONS.folderToo : BUTTONS.papers);
+  const slip = h('section', { class: 'slip question' }, h('h1', {}, HEADS.own),
+    chosen ? [h('p', { class: 'chosen' }, chosen.name, ' ', pick, input), needsOne && h('p', { class: 'ask-one' }, SAYS.oneOld)] : [h('p', {}, SAYS.own), h('p', {}, SAYS.thenOne), h('p', { class: 'small wide' }, SAYS.drop)], privacy(),
+    h('div', { class: 'acts' }, chosen ? (needsOne ? [one, oneInput, read] : [read, one, oneInput]) : [pick, input]), about, folder);
   show('own', slip, tell, h('div', { class: 'acts' }, toMat()));
-  have().then((has) => {
-    if (signal.aborted) return;
-    about.hidden = false;
-    if (has.resting) tell.textContent = SAYS.restingNow;
-    if (has.resting && read) read.disabled = true;
-    about.textContent = has.ready ? SAYS.haveMine(has.ready) : SAYS.papersFirst;
-    if (has.ready) slip.lastChild.textContent = BUTTONS.more;
-  }, () => {});
+  const buttons = [pick, one, read].filter(Boolean);
+  const known = (now) => {
+    if (signal.aborted || !now) return;
+    about.hidden = !now.ready;
+    about.textContent = now.ready ? SAYS.haveMine(now.ready) : '';
+    if (now.ready && !chosen) folder.textContent = BUTTONS.more;
+    if (!now.resting) return;
+    tell.textContent = SAYS.restingNow;
+    if (chosen) read.disabled = one.disabled = true;
+  };
+  if (chosen) known(has);
+  else have().then(known, () => {});
+  if (needsOne && !has?.resting) beside = (file) => bring(chosen, file);
 
-  async function bring(file) {
+  async function bring(file, paper) {
+    if (buttons.some((b) => b.disabled)) return;
     if (file.size > LETTER_MB * 1e6) return void (tell.textContent = SAYS.letterTooBig(LETTER_MB));
-    read.disabled = pick.disabled = true;
-    tell.textContent = SAYS.sending;
+    const wait = (yes) => { for (const b of buttons) b.disabled = yes; };
+    const stay = (words) => { tell.textContent = words; wait(false); };
+    wait(true);
     const again = [button(BUTTONS.again, () => choose(file), 'main'), button(BUTTONS.photoAgain, () => choose(null))];
     try {
+      if (paper) {
+        if (await hashOf(paper) === await hashOf(file)) return stay(SAYS.sameAsLetter);
+        const wrong = await bringOne(paper, signal, (words) => { tell.textContent = words; });
+        if (signal.aborted) return;
+        if (wrong) return stay(wrong);
+      }
+      tell.textContent = SAYS.sending;
       const { paper_id } = await (await send('POST', '/api/letters', file, file.name)).json();
       lookWhatIsHeld();
       if (signal.aborted) return;
@@ -132,10 +198,8 @@ export async function ownLetter({ show, failed, plainWords, signal, toMat }) {
       location.hash = `#letter/${said.case_id}`;
     } catch (e) {
       if (signal.aborted) return;
-      if (e.code === 413 || e.code === 429) {
-        tell.textContent = e.code === 429 ? SAYS.visitLimit : SAYS.noRoom;
-        read.disabled = pick.disabled = false;
-      } else failed(plainWords(e), ...again);
+      if (e.code === 413 || e.code === 429) stay(e.code === 429 ? SAYS.visitLimit : SAYS.noRoom);
+      else failed(plainWords(e), ...again);
     }
   }
 }

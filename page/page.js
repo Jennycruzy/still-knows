@@ -1,5 +1,5 @@
 import { ask as call, follow, Refused, wokenFor } from './live.js';
-import { choose, hisPapers, lookWhatIsHeld, ownLetter, startHolding, trickSlip } from './own.js';
+import { dropped, hisPapers, lookWhatIsHeld, nextPaper, ownLetter, startHolding, trickSlip } from './own.js';
 import { hush, sound } from './sound.js';
 import { button, coverLines, h, pencil, sheet } from './sheet.js';
 import { about, atWork, BUTTONS, closedRoom, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, diaryWords, logWords, ranOn, step, theirs, wokeToo } from './words.js';
@@ -75,7 +75,7 @@ addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => {
   e.preventDefault();
   const [file] = e.dataTransfer.files;
-  if (file && canDrop()) choose(file);
+  if (file && canDrop()) dropped(file);
 });
 
 let opening = false;
@@ -288,6 +288,15 @@ function newPapers(id) {
   }), tell);
 }
 
+// Her own letter, and her papers do not settle it. One more paper, and the same letter is looked into again.
+function lookFor(id, card, signal) {
+  if (!card.kept || !card.mine || card.answer !== 'cant_tell' || card.trick || !card.bring_more || card.failed_check === 'letter_read') return null;
+  return nextPaper(card, plainWords, signal, async () => {
+    await ask('POST', `/api/cases/${id}/again`);
+    await open(id);
+  });
+}
+
 // Which letter it is, in one line: the day it came, who it is from, the sum and the months.
 const whichLetter = (l) => [SAYS.came(onDay(l.received)), l.sender, l.amount && `$${l.amount}`, l.months && SAYS.forMonths(l.months)].filter(Boolean).join(', ');
 const waitsAt = (state) => (/^(waiting|chase_ready|needs_you|to_print|approved_not_sent)$/.test(state) ? '/reply' : '');
@@ -333,7 +342,7 @@ async function sideBySide(id, card, justNow, signal) {
   const closed = closedRoomSlip(card);
   // With no paper to lay beside the letter, the word about its orders lies there.
   const pair = h('div', { class: 'pair' }, letter, h('div', { class: 'slot' }, proof ?? trick, second ?? null));
-  show('side', wroteSince(card), verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, card.look_again ? newPapers(id) : null, closed, pair, proof ? trick : null, acts, h('div', { class: 'reasons' }, words, checks), twoAtWork(id, card), earlierLetters(card));
+  show('side', wroteSince(card), verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, card.look_again ? newPapers(id) : lookFor(id, card, signal), closed, pair, proof ? trick : null, acts, h('div', { class: 'reasons' }, words, checks), twoAtWork(id, card), earlierLetters(card));
   if (closed && card.work.reader.wiping) untilClean(id, card, closed, signal);
   if (justNow) {
     screen.classList.add('fresh');
