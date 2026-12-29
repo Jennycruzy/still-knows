@@ -146,7 +146,7 @@ async function readToHer(what, stopped) {
 function heSaid(note, kept) {
   const tell = h('p', { role: 'status' });
   const hear = soundButton(BUTTONS.hear, () => {
-    player.src = `${at(`/api/papers/${note.paper_id}/sound`)}#t=${note.ms_start / 1000}`;
+    player.src = at(`/api/papers/${note.paper_id}/sound`) + `#t=${note.ms_start / 1000}`;
     return player.play();
   }, () => { tell.textContent = about(kept).noSound; });
   return h('div', { class: 'heard' }, saying(about(kept).heSaid(day(note.date)), note.says), h('div', { class: 'acts' }, hear), note.sample ? h('p', { class: 'hint' }, SAYS.voiceBy) : null, tell);
