@@ -4,6 +4,7 @@ import { diary } from '../src/home/diary.ts';
 import { openCase } from '../src/home/cases.ts';
 import { FAMILY, openDb } from '../src/home/db.ts';
 import { deleteVisit } from '../src/home/visits.ts';
+import { shelve } from './shelf.ts';
 import { tempDir } from './tmp.ts';
 
 Object.assign(globalThis, { document: { documentElement: { dataset: {} } } });
@@ -57,7 +58,7 @@ test('every waking is there with its hour, its reason and what was done, newest 
 
 test('it is told in plain words', () => {
   const [quiet, failed, visitor, mail, job] = diary(db).map(diaryWords);
-  assert.deepEqual(quiet, { head: 'Its morning job started, by its own clock.', did: ['Looked for answers to the letters it sent. Nothing had to be done.'] });
+  assert.deepEqual(quiet, { head: 'Its daily job started.', did: ['Looked for answers to the letters it sent. Nothing had to be done.'] });
   assert.deepEqual(failed.did, ['One part of the job did not finish.']);
   assert.deepEqual(visitor, { head: 'Woke after 55 minutes asleep. Someone opened the page.', did: ["Wiped the reader after it opened a visitor's file, 2 times.", 'Looked into a letter for a visitor.'] });
   assert.deepEqual(mail, { head: 'Woke after 9 minutes asleep. Mail came.', did: ['Found a letter sent on by mail.', 'Looked into the letter from Quillfeather Books: not owed.', 'Kept the case note on Quillfeather Books up to date in the family folder.'] });
@@ -69,4 +70,16 @@ test("nothing of a visitor is in it, no account and no private line, and a visit
   assert.doesNotMatch(JSON.stringify(diary(db)), /Private Clinic|…|account|secret|@/);
   deleteVisit(db, dataDir, visit);
   assert.deepEqual(diary(db)[2].did.map((d) => d.what), ['wiped']);
+});
+
+test('a letter whose case holds no company is told by who sent it, without the address', () => {
+  const nameless = openCase(db, FAMILY, FAMILY);
+  const at = 3 * 86_400;
+  write(at, 'wake', 'woke after 5 minutes asleep');
+  write(at + 1, 'verdict', 'cant_tell, account …21', nameless);
+  write(at + 2, 'note', 'I wrote the case note, account …21', nameless);
+  assert.match(diaryWords(diary(db)[0]).did.join(' '), /^Looked into the letter from a company that gave no name: can't tell\. Kept the case note on a company that gave no name/);
+  const paper = shelve(db, { name: 'came.jpg', text: 'A letter', role: 'demand' });
+  db.prepare("INSERT INTO letters(case_id, visit_id, paper_id, sender, received) VALUES (?, ?, ?, 'Dunmarrow Legal Services, 9 Quay Street', 0)").run(nameless, FAMILY, paper);
+  assert.equal(diary(db)[0].did[0].company, 'Dunmarrow Legal Services');
 });

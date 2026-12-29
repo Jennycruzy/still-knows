@@ -207,7 +207,7 @@ export const SAYS = {
   newPapers: 'You brought in more papers after I looked at this letter.',
   log: 'Every time I woke, every paper I opened, every check and every letter that went out. Newest first.',
   noLog: 'Nothing here yet.',
-  diary: 'It sleeps when there is nothing to do. These are the times it woke, what woke it, and what it did. Newest first.',
+  diary: 'It sleeps when there is nothing to do. An alarm wakes it every morning, and mail or a visitor wakes it at any hour. These are the times it woke and what it did, newest first.',
   visitor: (id) => `Visitor letter ${id}`,
 };
 
@@ -311,9 +311,9 @@ export function logWords({ kind, text }) {
 }
 
 // The diary: what woke it, and what it did before it slept again.
-const WOKE_BY = { mail: 'Mail came.', job: 'Its morning job started, by its own clock.', visitor: 'Someone opened the page.' };
+const WOKE_BY = { mail: 'Mail came.', job: 'Its daily job started.', visitor: 'Someone opened the page.' };
 const DID = {
-  verdict: (d) => `Looked into the letter from ${d.company ?? 'a company'}: ${STAMPS[d.answer].toLowerCase()}`,
+  verdict: (d) => `Looked into the letter from ${d.company}: ${STAMPS[d.answer].toLowerCase()}`,
   sent: (d) => `Sent the reply to ${d.company}`, settled: (d) => `${d.company} wrote that nothing is owed`, still_due: (d) => `${d.company} wrote that it is still due`,
   stalled: (d) => `${d.company} wrote back, and did not answer`, wrote_again: (d) => `Wrote to ${d.company} again. It waits for a yes`, no_answer: (d) => `${d.company} never answered`,
   note: (d) => `Kept the case note on ${d.company} up to date in the family folder`,
@@ -322,9 +322,10 @@ const DID = {
   visitor_letter: ({ times }) => (times > 1 ? `Looked into ${times} letters for visitors` : 'Looked into a letter for a visitor'),
   wiped: ({ times }) => `Wiped the reader after it opened a visitor's file${times > 1 ? `, ${times} times` : ''}`,
 };
+const named = (did) => did.map((d) => `${DID[d.what]({ ...d, company: d.company ?? 'a company that gave no name' })}.`);
 export const diaryWords = ({ why, slept, failed, did }) => ({
   head: [slept ? `Woke after ${slept} asleep.` : why === 'job' ? null : 'Woke.', WOKE_BY[why]].filter(Boolean).join(' '),
-  did: failed ? [...did.map((d) => `${DID[d.what](d)}.`), 'One part of the job did not finish.']
-    : did.length || why !== 'job' ? did.map((d) => `${DID[d.what](d)}.`) : ['Looked for answers to the letters it sent. Nothing had to be done.'],
+  did: failed ? [...named(did), 'One part of the job did not finish.']
+    : did.length || why !== 'job' ? named(did) : ['Looked for answers to the letters it sent. Nothing had to be done.'],
 });
 export const wokeToo = (times) => `It woke ${times === 1 ? 'one' : times} other time${times === 1 ? '' : 's'} that day.`;

@@ -172,7 +172,8 @@ export function caseView(db: Db, row: CaseRow) {
     late,
     inbox: gone.filter((g) => g.remote_id).map((g) => ({ id: g.message_id, reply_id: g.id, at: g.posted_at, subject: subjectOf(row.account), body: g.body, page: JSON.parse(g.attached_pages).length > 0 })),
     said_no_before: history.some((l) => l.case_id <= row.id && l.back?.class === 'refused') || from_company.some((m) => m.class === 'refused'),
-    first_ever: (db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id IN (?, ?) AND role IN ('paper','company_message')").get(row.archive_id, row.archive_id, row.visit_id) as { n: number }).n === 0,
+    first_ever: (db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id IN (?, ?) AND role IN ('paper','company_message')").get(row.archive_id, row.archive_id, row.visit_id) as { n: number }).n === 0
+      && !db.prepare('SELECT 1 FROM cases WHERE archive_id = ? AND visit_id = ? AND id < ?').get(row.archive_id, row.visit_id, row.id),
     earlier: history.filter((l) => l.case_id < row.id),
     // They have written again since. Whatever is shown of this letter, she is told that first.
     newer: history[0].case_id > row.id ? history[0] : null,

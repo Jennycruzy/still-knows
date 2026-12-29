@@ -28,7 +28,8 @@ function told({ case_id, kind, text, company, visit_id }: Row): Omit<Did, 'times
 const NEAR = 10_000;
 
 export function diary(db: Db): Woke[] {
-  const rows = (db.prepare(`SELECT l.at, l.case_id, l.kind, l.text, c.company, c.visit_id FROM log l LEFT JOIN cases c ON c.id = l.case_id
+  const rows = (db.prepare(`SELECT l.at, l.case_id, l.kind, l.text, c.visit_id,
+    coalesce(c.company, (SELECT trim(substr(t.sender, 1, instr(t.sender || ',', ',') - 1)) FROM letters t WHERE t.case_id = c.id AND t.sender IS NOT NULL ORDER BY t.id LIMIT 1)) AS company FROM log l LEFT JOIN cases c ON c.id = l.case_id
     WHERE l.public = 1 AND l.kind IN ('wake', 'mail', 'box', 'wipe', 'verdict', 'chase', 'note') ORDER BY l.id DESC LIMIT 3000`).all() as Row[]).sort((a, b) => a.at - b.at);
   if (!rows.length) return [];
   const jobs = db.prepare("SELECT started, ended, exit_code FROM jobs WHERE trigger = 'cron' AND ended IS NOT NULL AND started >= ? ORDER BY id").all(rows[0].at - NEAR) as { started: number; ended: number; exit_code: number }[];

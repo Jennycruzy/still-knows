@@ -8,6 +8,7 @@ import { after, test } from 'node:test';
 import { config } from '../src/config.ts';
 import type { Ask } from '../src/connectors/model.ts';
 import type { Meaning, Near } from '../src/connectors/pinecone.ts';
+import { openCase } from '../src/home/cases.ts';
 import { FAMILY, openDb } from '../src/home/db.ts';
 import { startDigs } from '../src/home/digs.ts';
 import { readWaiting, shelveFamily } from '../src/home/intake.ts';
@@ -188,6 +189,9 @@ test('empty-first-letter-cant-tell, and company-cleared-second-letter: what they
   await digs.alone(case_id, a.id);
   let card = (await a.ask('GET', `/api/cases/${case_id}`)).body;
   assert.deepEqual([card.answer, card.first_ever, card.proof], ['cant_tell', true, null]);
+  const next = openCase(db, a.id, a.id);
+  assert.equal((await a.ask('GET', `/api/cases/${next}`)).body.first_ever, false, 'the second letter is not called the first');
+  db.prepare('DELETE FROM cases WHERE id = ?').run(next);
   const put = await a.ask('PUT', `/api/replies/${card.reply.id}`, {});
   await a.ask('POST', `/api/replies/${card.reply.id}/approve`, { token: put.body.token });
   model = companyModel;

@@ -431,7 +431,7 @@ test('the pile holds every letter, and a second one from the same company is kep
   await page.click('text=What it did while nobody was here');
   await page.waitForSelector('[data-screen=diary] h1');
   await page.waitForTimeout(800);
-  assert.match(await page.innerText('main'), /Its morning job started, by its own clock\..*Woke after 57 minutes asleep\. Mail came\.\s+Found a letter sent on by mail\..*It woke one other time that day\./s);
+  assert.match(await page.innerText('main'), /Its daily job started\..*Woke after 57 minutes asleep\. Mail came\.\s+Found a letter sent on by mail\..*It woke one other time that day\./s);
   await look(page, 'diary');
   await page.goto(`${awake}#pile`);
   await page.click('text=Back to the mat');

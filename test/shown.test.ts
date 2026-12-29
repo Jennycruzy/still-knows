@@ -67,5 +67,6 @@ test('when he ended it long before the charge, the check says so, and any other 
   };
   assert.equal(judged(FAMILY), "He ended it long before, in 2011. That alone can't settle a charge for 2026.");
   assert.equal(judged(visitArchive(db)), "Walter Pruett ended it long before, in 2011. That alone can't settle a charge for 2026.");
-  for (const other of [{ reason: 'paid' }, { ended: null }, { ended: '2011-04-01' }, { charged: '2011-05-01' }, { charged: '2010-01-01' }, { doubt: 'yes' }, { missing: 'same_account' }, { missing: 'quote_real' }, { text: 'Please cancel. 03/04/2011' }]) assert.equal(judged(FAMILY, other), APART, JSON.stringify(other));
+  assert.match(judged(FAMILY, { ended: '2011-03-31', text: 'Please cancel membership EM-5530. Do not renew it in April.\n14 March 2011' }) as string, /in 2011\. That alone/);
+  for (const other of [{ reason: 'paid' }, { ended: null }, { ended: '2012-04-01' }, { charged: '2011-05-01' }, { charged: '2010-01-01' }, { doubt: 'yes' }, { missing: 'same_account' }, { missing: 'quote_real' }, { text: 'Please cancel. 03/04/2011' }]) assert.equal(judged(FAMILY, other), APART, JSON.stringify(other));
 });

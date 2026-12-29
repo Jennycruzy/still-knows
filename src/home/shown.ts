@@ -36,8 +36,10 @@ function longBefore(db: Db, row: CaseRow): string | null {
     .get(row.id) as { charged: string; ended: string; doc_date: string | null; text: string } | undefined;
   if (!a || a.charged <= addMonths(a.ended, config.cancel_max_gap_months)) return null;
   const inIt = datesIn(a.text);
-  if (inIt.some((d) => d.unsure) || (a.ended !== a.doc_date && !inIt.some((d) => d.iso === a.ended))) return null;
-  return `He ended it long before, in ${a.ended.slice(0, 4)}. That alone can't settle a charge for ${a.charged.slice(0, 4)}.`;
+  // The day it ended is worked out ("do not renew it in April"). Only the year is told, so the year has to stand in the paper.
+  const year = a.ended.slice(0, 4);
+  if (inIt.some((d) => d.unsure) || (a.doc_date?.slice(0, 4) !== year && !inIt.some((d) => d.iso.startsWith(year)))) return null;
+  return `He ended it long before, in ${year}. That alone can't settle a charge for ${a.charged.slice(0, 4)}.`;
 }
 
 // The papers a visitor or a family brings in may be a woman's. The name on the letter is used, or "their".
