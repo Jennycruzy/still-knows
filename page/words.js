@@ -2,7 +2,7 @@
 
 export const START = {
   heading: "Dad can't remember. His old computer still knows.",
-  line: "A letter says Walter owes $89. He's not sure. He never threw anything away.",
+  line: "A letter says Walter owes $89. He's not sure. He never threw anything away. His papers were copied here from his old computer.",
   button: 'A letter came',
   other: 'or try another letter',
 };

@@ -51,3 +51,21 @@ test('a visitor\'s own family is spoken of by name, or as "their"', () => {
   ]) assert.equal(shown(was), is);
   assert.equal(shown(null), null);
 });
+
+test('when he ended it long before the charge, the check says so, and any other wrong date keeps its own words', () => {
+  const APART = 'The dates do not line up.';
+  const db = freshDb();
+  const judged = (who: string, change: { reason?: string; ended?: string | null; charged?: string; doubt?: string; missing?: string; text?: string } = {}) => {
+    const row = caseOf(db, who, 'Walter Pruett');
+    const proof = shelve(db, { name: `${row.id} cancel.doc`, text: change.text ?? 'Please cancel membership EM-5530.\n14 March 2011', date: '2011-03-14', archive: who });
+    db.prepare("UPDATE letters SET period_start = ?, period_end = '2026-12-31' WHERE case_id = ?").run(change.charged ?? '2026-01-01', row.id);
+    const letter = (db.prepare('SELECT id FROM letters WHERE case_id = ?').get(row.id) as { id: number }).id;
+    const put = Number(db.prepare("INSERT INTO proposals(letter_id, answer, ruled_out, proof_paper_id) VALUES (?, 'cant_tell', ?, ?)").run(letter, change.reason ?? 'cancelled', proof).lastInsertRowid);
+    db.prepare('INSERT INTO doubts(proposal_id, doubt, end_date) VALUES (?, ?, ?)').run(put, change.doubt ?? 'no', change.ended === undefined ? '2011-03-14' : change.ended);
+    for (const id of ['proof_exists', 'quote_real', 'same_account']) db.prepare("INSERT INTO checks(proposal_id, check_id, passed, detail, at) VALUES (?, ?, ?, '', 0)").run(put, id, id === change.missing ? 0 : 1);
+    return asShown(db, row, NOW)(APART);
+  };
+  assert.equal(judged(FAMILY), "He ended it long before, in 2011. That alone can't settle a charge for 2026.");
+  assert.equal(judged(visitArchive(db)), "Walter Pruett ended it long before, in 2011. That alone can't settle a charge for 2026.");
+  for (const other of [{ reason: 'paid' }, { ended: null }, { ended: '2011-04-01' }, { charged: '2011-05-01' }, { charged: '2010-01-01' }, { doubt: 'yes' }, { missing: 'same_account' }, { missing: 'quote_real' }, { text: 'Please cancel. 03/04/2011' }]) assert.equal(judged(FAMILY, other), APART, JSON.stringify(other));
+});

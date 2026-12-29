@@ -1,6 +1,7 @@
+import { config } from '../config.ts';
 import type { CaseRow } from './cases.ts';
 import { FAMILY, type Db } from './db.ts';
-import { holdsName, moneyIn } from './facts.ts';
+import { addMonths, datesIn, holdsName, moneyIn } from './facts.ts';
 
 // The checks and the answer speak in one short way about his papers. Here those words are made to fit this family,
 // on their way to the page and to her ears. What was decided stays as it was.
@@ -23,6 +24,22 @@ function sinceThen(db: Db, row: CaseRow, year: string, now: Date): string | null
   return `${howMany(papers.length)} ${what}${papers.length === 1 ? '' : 's'} from ${from}`;
 }
 
+const APART = 'The dates do not line up.';
+
+// He did end it before the charge, only so long ago that it settles nothing by itself. Then that is what is said.
+function longBefore(db: Db, row: CaseRow): string | null {
+  const a = db.prepare(`SELECT p.id, l.period_start AS charged, d.end_date AS ended, w.doc_date, (SELECT group_concat(c.text, ' ') FROM chunks c WHERE c.paper_id = w.id) AS text
+    FROM proposals p JOIN letters l ON l.id = p.letter_id JOIN doubts d ON d.proposal_id = p.id JOIN papers w ON w.id = p.proof_paper_id
+    WHERE l.case_id = ? AND 'cancelled' IN (p.reason, p.ruled_out) AND d.doubt = 'no' AND d.end_date IS NOT NULL AND l.period_start IS NOT NULL
+    AND p.id = (SELECT max(q.id) FROM proposals q JOIN letters m ON m.id = q.letter_id WHERE m.case_id = l.case_id)
+    AND (SELECT count(*) FROM checks k WHERE k.proposal_id = p.id AND k.passed = 1 AND k.check_id IN ('proof_exists', 'quote_real', 'same_account')) = 3`)
+    .get(row.id) as { charged: string; ended: string; doc_date: string | null; text: string } | undefined;
+  if (!a || a.charged <= addMonths(a.ended, config.cancel_max_gap_months)) return null;
+  const inIt = datesIn(a.text);
+  if (inIt.some((d) => d.unsure) || (a.ended !== a.doc_date && !inIt.some((d) => d.iso === a.ended))) return null;
+  return `He ended it long before, in ${a.ended.slice(0, 4)}. That alone can't settle a charge for ${a.charged.slice(0, 4)}.`;
+}
+
 // The papers a visitor or a family brings in may be a woman's. The name on the letter is used, or "their".
 const theirOwn = (words: string, name: string | null) => (/^I found /.test(words) ? words : words
   .replace(/\bHe (?=cancelled|ended)/, `${name ?? 'They'} `)
@@ -37,6 +54,8 @@ export function asShown(db: Db, row: CaseRow, now = new Date()): <T>(words: T) =
   const name = isWalters(row) ? null : (db.prepare('SELECT name FROM letters WHERE case_id = ? AND name IS NOT NULL ORDER BY id DESC LIMIT 1').get(row.id) as { name: string } | undefined)?.name ?? null;
   return (words) => {
     if (typeof words !== 'string') return words;
+    const before = words === APART ? longBefore(db, row) : null;
+    if (before) return isWalters(row) ? before : theirOwn(before, name);
     const stop = STOP.exec(words);
     const later = stop && sinceThen(db, row, stop[2], now);
     const whole = later ? words.replace(STOP, (all, _his, _year, at: number) => `${at ? 'apart' : 'Apart'} from ${later}, h${all.slice(1)}`) : words;
