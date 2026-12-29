@@ -311,7 +311,7 @@ export function cutOff(part: (typeof PARTS)[number]) {
       assert.ok(readerIn.is.failed >= 2);
       const list = (await a.go('GET', '/api/papers')).body;
       assert.deepEqual([list.mine, list.letters, list.waiting, list.ready, list.unopened.length], [1, 1, 1, 0, 0], 'waiting, and not written off as files that cannot be opened');
-      assert.deepEqual((await a.go('GET', `/api/letters/${sent.body.paper_id}`)).body, { waiting: true });
+      assert.deepEqual((await a.go('GET', `/api/letters/${sent.body.paper_id}`)).body, { waiting: true, opening: false });
       assert.equal(readdirSync(join(dataDir, 'papers', a.id)).length, 2, 'both files are safe on disk');
 
       const zip = await a.go('POST', '/api/zips', makeZip([{ name: 'a.txt', bytes: Buffer.from('one') }]), 'old.zip');

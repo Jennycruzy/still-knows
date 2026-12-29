@@ -31,6 +31,14 @@ function cap(url: URL, name: string, most: number): number {
   return Math.min(n, most);
 }
 
+// While a stranger's file is open here we try to get out ourselves, by name and by number. Only a plain refusal counts:
+// no name is found, the connection is turned down, or the gate answers in the other side's place. Silence proves nothing.
+const TURNED_DOWN = ['EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH'];
+const OUTSIDE = ['https://example.com/', 'http://1.1.1.1/'];
+const refused = (at: string) => fetch(at, { redirect: 'manual', signal: AbortSignal.timeout(config.reader_way_out_ms) })
+  .then((res) => res.headers.has('x-sprite-egress-error'), (e: { cause?: { code?: string } }) => TURNED_DOWN.includes(e.cause?.code ?? ''));
+const noWayOut = async () => (await Promise.all(OUTSIDE.map(refused))).every(Boolean);
+
 const MB = 1024 * 1024;
 let busy = false;
 
@@ -42,7 +50,9 @@ const jobs: Record<string, (req: IncomingMessage, res: ServerResponse, url: URL)
       seconds: cap(url, 'seconds', config.reader_seconds_per_file),
       soundSeconds: cap(url, 'sound_seconds', config.sound_minutes.family * 60),
     };
-    answer(res, 200, await openFile(bytes, url.searchParams.get('name') ?? '', caps));
+    const tried = url.searchParams.get('wipe') === '1' ? noWayOut() : null;
+    const words = await openFile(bytes, url.searchParams.get('name') ?? '', caps);
+    answer(res, 200, tried ? { ...words, closed: await tried } : words);
   },
   async '/redact'(req, res) {
     const { png, boxes } = JSON.parse((await body(req, 40 * MB)).toString('utf8'));

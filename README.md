@@ -28,7 +28,7 @@ Everything runs live, with no sign-in. Walter is our sample family.
 | Try this | What you will see | Time |
 |---|---|---|
 | Tap **A letter came** | His old papers open one by one, his 2009 letter slides in beside the bill, and the stamp comes down: **NOT OWED** | about 10 seconds |
-| Tap **or try another letter**, then **Try to trick it** | A letter with orders to the computer hidden in it, and what it did about them. Then send your own trick | about 10 seconds |
+| Tap **or try another letter**, then **Try to trick it** | A letter with orders to the computer hidden in it, and what it did about them. Then write your own: it becomes a real letter, opened on a computer with no way out, and that computer is wiped after | about 10 seconds |
 | Tap **See the reply**, then **Yes, send it** | A short letter with his old page clipped to it. It goes out as real email, and the page shows our record of what was sent | 1 minute |
 | Tap **Ignore them**, then **Two weeks later** | It notices the silence, writes again with the first letter's date and the proof, and asks before that goes | half a minute |
 | Tap **or try another letter**, then the motor club | It knows when not to guess: **CAN'T TELL**, and exactly what to check | 12 seconds |
@@ -161,7 +161,7 @@ git clone https://github.com/Jennycruzy/still-knows && cd still-knows
 npm test
 ```
 
-Node 24, no packages to install, and 605 tests that need no key. A few wait for LibreOffice, Tesseract, ImageMagick or a browser.
+Node 24, no packages to install, and 609 tests that need no key. A few wait for LibreOffice, Tesseract, ImageMagick or a browser.
 
 [Settings, and how to start it](docs/SETTINGS.md). [A copy for your own family](docs/FAMILY-COPY.md), on your own Fly account.
 

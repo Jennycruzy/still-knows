@@ -705,6 +705,7 @@ const ROWS: Record<keyof Limits, Row> = {
     await withLimits({ reader_wake_seconds: 0.5 }, () => givesUpAfter(0.5, async () => { if ((await readerAt(busy.url).clean!()) === null) throw new Error('it was never clean'); }));
   } },
   reader_was_asleep_ms: { guards: 'time', read_by: 'home/reader_client.ts' },
+  reader_way_out_ms: { guards: 'time', read_by: 'reader/main.ts' },
   reader_text_max_chars: { guards: 'size', read_by: 'reader/convert.ts' },
   salvage_min_words: { guards: 'count', read_by: 'reader/convert.ts' },
   chunk_chars: { guards: 'size', holds() {

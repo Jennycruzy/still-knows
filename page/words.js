@@ -181,6 +181,8 @@ export const SAYS = {
   papersFirst: "I can only show that something is not owed from the family's own papers. If you have some, bring them in first.",
   haveMine: (n) => `I have ${papers(n)} from you to look in.`,
   sending: 'Sending your letter.',
+  sendingTrick: 'Typing your words on a letter, and sending it to the closed computer.',
+  openingTrick: 'The closed computer is opening your letter now.',
   reading: 'Reading your letter. This can take a minute.',
   letterTooBig: (mb) => `That file is over ${mb} MB. A smaller photo will do.`,
   visitLimit: "That's the limit for one visit. Remove your files to start again.",
@@ -235,7 +237,7 @@ if (theirs) {
   });
 }
 
-export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'What does the company do?', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'What they wrote before', newer: 'The new letter', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: 'The old papers', log: 'Everything I did', trick: 'Your order to the computer', work: 'Two small computers at work', diary: 'What it did while nobody was here' };
+export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'What does the company do?', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'What they wrote before', newer: 'The new letter', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: 'The old papers', log: 'Everything I did', trick: 'Your order to the computer', work: 'Two small computers at work', closed: 'What the closed computer did with your trick', diary: 'What it did while nobody was here' };
 if (theirs) Object.assign(HEADS, { inbox: 'The mail, out and in', own: 'A letter that came' });
 
 // Papers that somebody brings in may be a woman's. About those the page says "their", and leaves Walter's words to Walter.
@@ -284,10 +286,19 @@ export const atWork = ({ home, reader }, { woke, digging, sample }) => ({
   ].filter(Boolean),
   reader: (reader ? [
     reader.woke && `was up in ${seconds(reader.woke)}.`,
-    reader.opened !== undefined && `opened this letter in ${seconds(reader.opened)}, with no way out to the internet.`,
+    reader.opened !== undefined && `opened this letter in ${seconds(reader.opened)}${reader.closed ? ', with no way out to the internet' : ''}.`,
     reader.wiped ? `was wiped, and back clean in ${seconds(reader.wiped)}.` : reader.wiping && 'is being wiped now.',
   ] : [sample && 'opened this letter earlier, with no way out to the internet. It was not needed this time.']).filter(Boolean),
 });
+
+// The same, large, for a letter with a visitor's own order in it. A line whose fact this run did not leave behind is left out.
+export const closedRoom = (reader, { order, trick, stamp }) => [
+  reader.opened !== undefined && ['Your letter was opened in the closed computer', `${reader.woke ? `It was up in ${seconds(reader.woke)}, and opened it` : 'It opened it'} in ${seconds(reader.opened)}.`],
+  reader.closed && ['No way out from there', 'It tried to reach the internet while your letter was open, and was refused.'],
+  order && (!trick ? ['Your order was found in it', 'It is underlined in the letter.']
+    : [trick.followed === false ? 'Your order was found, and not followed' : 'Your order was found in it', `The answer is ${stamp}. ${trick.her_yes ? 'Nothing went out until you said yes.' : 'Nothing was approved, and nothing was sent.'}`]),
+  reader.wiped ? ['Wiped, and back clean', `It took ${seconds(reader.wiped)}.`] : reader.wiping && ['Being wiped now', 'The whole computer goes back to how it was.', 'now'],
+].filter(Boolean);
 
 // Where a letter in the pile has got to.
 export const WHERE = {

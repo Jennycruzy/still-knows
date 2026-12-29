@@ -22,6 +22,7 @@ import { asleepFor } from './nap.ts';
 import { pagesOf, textOf, type PaperRow } from './search.ts';
 import type { Post } from './send.ts';
 import { NoWords, SaidEnough, type Speech } from './sound.ts';
+import { letterPage } from './letterpage.ts';
 import { asTyped, plainOrder, TRICK_FOLDER, trickLetter } from './tricks.ts';
 import { caseView, inThePile, linesOf } from './view.ts';
 import { deleteVisit, findVisit, forgetCookie, startVisit, type Visit } from './visits.ts';
@@ -155,7 +156,9 @@ function ownTrick(call: Call, words: unknown) {
   const order = plainOrder(words);
   if (!order) throw new Refused(400);
   if (!home.read || !home.digs.canStart(null)) throw new Refused(503, 'resting');
-  const { id } = putAway(call, { folder: TRICK_FOLDER, name: 'your trick.txt', bytes: Buffer.from(asTyped(trickLetter(order))), role: 'demand' });
+  const typed = asTyped(trickLetter(order));
+  const page = letterPage(typed);
+  const { id } = putAway(call, { folder: TRICK_FOLDER, name: page ? 'your trick.pdf' : 'your trick.txt', bytes: page ?? Buffer.from(typed), role: 'demand' });
   home.read();
   json(res, 202, { paper_id: id });
 }
@@ -163,7 +166,7 @@ function ownTrick(call: Call, words: unknown) {
 function letterRead({ home: { db }, visit, res, id }: Call) {
   const paper = db.prepare("SELECT * FROM papers WHERE id = ? AND archive_id = ? AND visit_id = ? AND role = 'demand'").get(id, visit.id, visit.id) as PaperRow | undefined;
   if (!paper) throw new Refused(404);
-  if (['waiting', 'reading'].includes(paper.state)) return json(res, 200, { waiting: true });
+  if (['waiting', 'reading'].includes(paper.state)) return json(res, 200, { waiting: true, opening: paper.state === 'reading' });
   if (paper.state !== 'done' || !textOf(db, id).trim()) return json(res, 200, { failed: true });
   json(res, 200, openLetter(db, id, visit.id));
 }

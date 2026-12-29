@@ -5,7 +5,7 @@ import { latestTry, tell } from './events.ts';
 
 // What the two machines did for one letter, and how long it really took. All of it is read from the record of that run.
 
-export type ReaderDid = { woke?: number | null; opened?: number; wiped?: number | null };
+export type ReaderDid = { woke?: number | null; opened?: number; closed?: boolean; wiped?: number | null };
 
 // The letter is opened before anybody looks into it, so this is kept against the paper. Whoever is already watching is told too.
 export function readerSaid(db: Db, paper_id: number, did: ReaderDid) {

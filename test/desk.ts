@@ -145,10 +145,18 @@ export function judgedLetter(db: Db, visit: string, send_to: string | null = 'ac
 }
 
 // Takes what is in a file as the words of a photo, so a visitor can bring anything.
+// The words of a letter page we typed ourselves, line under line. An empty line shows as a wider step.
+export function typedOn(bytes: Buffer): string | null {
+  if (!bytes.subarray(0, 5).equals(Buffer.from('%PDF-'))) return null;
+  const lines = [...bytes.toString('latin1').matchAll(/Td <([0-9a-f]*)> Tj/g)];
+  const rows = [...bytes.toString('latin1').matchAll(/Tf 74 ([\d.]+) Td/g)].map((m) => Number(m[1]));
+  return lines.map(([, hex], i) => `${i && rows[i - 1] - rows[i] > 16 ? '\n' : ''}${new TextDecoder('windows-1252').decode(Buffer.from(hex, 'hex'))}`).join('\n') + '\n';
+}
+
 export const takesWords: ReadFile = async (bytes, name) => {
   if (/locked/.test(name)) return { how: 'locked' };
   if (/broken/.test(name)) return { how: 'unopened', why: 'damaged' };
-  const pages = layOut(bytes.toString('utf8', 0, 5000)).map((s) => ({ ...s.page, png: Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64') }));
+  const pages = layOut(typedOn(bytes) ?? bytes.toString('utf8', 0, 5000)).map((s) => ({ ...s.page, png: Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64') }));
   return { how: 'ocr', pages, chunks: chunksOf(pages), more_pages: 0 };
 };
 

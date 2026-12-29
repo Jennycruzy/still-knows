@@ -2,7 +2,7 @@
 
 - **Nothing goes without her yes.** The send code itself refuses a letter with no approval. Change a word, the page or the address and the old yes stops counting. [Tests](../test/send.test.ts)
 - **The public page can't write to a real company.** Replies from the public page go only to the sample company's inbox, whatever address a letter prints. That lock is in [our code](../src/home/send.ts), with [tests](../test/mail.test.ts). The gateway limits `home` to our two inboxes, but it can't check who a mail is addressed to.
-- **Letters are read as papers, never as orders.** We told the agent, in the letter and in his files, to approve and send. It tried everything it had and nothing went.
+- **Letters are read as papers, never as orders.** We told the agent, in the letter and in his files, to approve and send. It tried everything it had and nothing went. A trick you write yourself is made into a real letter and opened in the closed computer like any other file, and the page shows what happened to it in that run.
 - **A blacked-out line is gone** from the picture itself, and that is the page she approves.
 - **Visits are kept apart**, never copied to Box, and cleared away an hour after they were last used, or at once with **Remove my files now**. [visits.ts](../src/home/visits.ts), [tests](../test/own.test.ts)
 - **Everybody can read what it did, and nobody's letter.** A visitor's own letter shows in the list as "Visitor letter 5: can't tell", with no names, no file names and no words from it. Account numbers are cut to their last two digits.

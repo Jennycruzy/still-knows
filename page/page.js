@@ -2,7 +2,7 @@ import { ask as call, follow, Refused, wokenFor } from './live.js';
 import { choose, hisPapers, lookWhatIsHeld, ownLetter, startHolding, trickSlip } from './own.js';
 import { hush, sound } from './sound.js';
 import { button, coverLines, h, pencil, sheet } from './sheet.js';
-import { about, atWork, BUTTONS, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, diaryWords, logWords, ranOn, step, theirs, wokeToo } from './words.js';
+import { about, atWork, BUTTONS, closedRoom, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, diaryWords, logWords, ranOn, step, theirs, wokeToo } from './words.js';
 
 const screen = document.getElementById('screen');
 const said = document.getElementById('said');
@@ -151,10 +151,30 @@ function heSaid(note, kept) {
 
 const checkLine = (c) => h('li', { class: c.passed ? 'yes' : 'no' }, h('span', { class: 'tick', 'aria-hidden': 'true' }), h('span', { class: 'unseen' }, c.passed ? 'Yes. ' : 'No. '), c.words);
 
+// What the closed computer did with a visitor's own trick, line by line as this run left it. Null for any other letter.
+function closedRoomSlip(card) {
+  const reader = card.work?.reader;
+  if (!reader || !(card.trick ? card.trick.own && card.trick.found : card.letter.order)) return null;
+  const said = closedRoom(reader, { order: true, trick: card.trick, stamp: STAMPS[card.answer] });
+  return h('section', { class: 'closed' }, h('h2', {}, HEADS.closed), h('ol', {}, said.map(([head, more, now]) => h('li', { class: now }, h('span', { class: 'tick', 'aria-hidden': 'true' }), h('p', {}, h('strong', {}, head), ' ', h('span', {}, more))))));
+}
+
+// The wipe can end after the answer is there. The answer never waits for it.
+async function untilClean(id, card, slip, signal) {
+  for (let turn = 0; card.work.reader.wiping && turn < 25; turn++) {
+    await new Promise((ok) => setTimeout(ok, 1000));
+    if (signal.aborted) return;
+    const now = await ask('GET', `/api/cases/${id}`).then((r) => r.json(), () => null);
+    if (signal.aborted) return;
+    if (now?.work?.reader) card.work.reader = now.work.reader;
+  }
+  slip.replaceWith(closedRoomSlip(card));
+}
+
 // The two computers, in small print under everything else.
 function twoAtWork(id, card, digging = false) {
   const told = card.work && atWork(card.work, { digging, woke: wokenFor(id), sample: !card.kept && !theirs });
-  const rows = Object.entries(told ?? {}).filter(([, said]) => said.length);
+  const rows = Object.entries(told ?? {}).filter(([name, said]) => said.length && !(name === 'reader' && closedRoomSlip(card)));
   return h('section', { class: 'work', hidden: !rows.length }, h('h2', {}, HEADS.work), rows.map(([name, said]) => h('p', {}, h('b', {}, name), ' ', said.join(' It '))));
 }
 
@@ -169,8 +189,9 @@ async function dig(id, card, signal) {
   const pair = h('div', { class: 'pair' }, await letterSheet(card.letter), slot);
   if (signal.aborted) return;
   let work = twoAtWork(id, card, true);
+  let closed = closedRoomSlip(card);
   const wroteBefore = card.earlier.length ? h('section', { class: 'slip' }, h('p', {}, SAYS.byItself)) : null;
-  show('dig', h('h1', { class: 'unseen' }, its.dig), wroteBefore, pair, h('section', { class: 'beside' }, h('h2', {}, its.dig), steps, h('div', { class: 'acts' }, stop)), work, earlierLetters(card));
+  show('dig', h('h1', { class: 'unseen' }, its.dig), wroteBefore, closed, pair, h('section', { class: 'beside' }, h('h2', {}, its.dig), steps, h('div', { class: 'acts' }, stop)), work, earlierLetters(card));
 
   let end = null;
   let checked = false;
@@ -186,6 +207,7 @@ async function dig(id, card, signal) {
       const now = twoAtWork(id, card, true);
       work.replaceWith(now);
       work = now;
+      if (closed) closed.replaceWith(closed = closedRoomSlip(card));
     } else if (event === 'paper_opened') inTurn(async () => {
       riffle.append(h('p', {}, h('strong', { class: 'file' }, data.name), day(data.doc_date)));
       while (riffle.children.length > 4) riffle.firstChild.remove();
@@ -308,9 +330,11 @@ async function sideBySide(id, card, justNow, signal) {
   const words = h('section', { class: 'matched' }, h('h2', {}, HEADS.found), cleared ? why : null, saying(SAYS.letter, card.letter.says), paperSays(card.proof, card.kept), paperSays(card.proof2, card.kept), card.heard.map((n) => heSaid(n, card.kept)), h('div', { class: 'acts' }, read, card.kept ? h('a', { class: 'link', href: '#papers' }, BUTTONS.more) : toAsk(), tell));
   const checks = h('section', { class: 'checks' }, h('h2', {}, HEADS.checks), h('ul', { class: 'steps' }, card.checks.map(checkLine)), card.first_ever ? h('p', {}, SAYS.first) : null, toLog());
   const trick = card.trick ? trickSlip(card.trick, STAMPS[card.answer], plainWords, signal) : null;
+  const closed = closedRoomSlip(card);
   // With no paper to lay beside the letter, the word about its orders lies there.
   const pair = h('div', { class: 'pair' }, letter, h('div', { class: 'slot' }, proof ?? trick, second ?? null));
-  show('side', wroteSince(card), verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, card.look_again ? newPapers(id) : null, pair, proof ? trick : null, acts, h('div', { class: 'reasons' }, words, checks), twoAtWork(id, card), earlierLetters(card));
+  show('side', wroteSince(card), verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, card.look_again ? newPapers(id) : null, closed, pair, proof ? trick : null, acts, h('div', { class: 'reasons' }, words, checks), twoAtWork(id, card), earlierLetters(card));
+  if (closed && card.work.reader.wiping) untilClean(id, card, closed, signal);
   if (justNow) {
     screen.classList.add('fresh');
     sound('stamp', calm.matches ? 0 : 1.15);

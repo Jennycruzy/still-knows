@@ -50,12 +50,13 @@ export function startHolding(leave, back, done) {
 }
 
 // A letter is opened on the other machine first. This asks until that is done.
-async function onceRead(paper_id, signal) {
+async function onceRead(paper_id, signal, opening = () => {}, every = 1500) {
   while (!signal.aborted) {
     const said = await (await call('GET', `/api/letters/${paper_id}`, SAYS.asleep)).json();
     if (signal.aborted) return null;
     if (said.failed || said.case_id) return said;
-    await wait(1500, signal);
+    if (said.opening) opening();
+    await wait(every, signal);
   }
   return null;
 }
@@ -68,13 +69,12 @@ export function trickSlip(trick, stamp, plainWords, signal) {
   const go = button(BUTTONS.sendTrick, async () => {
     if (!box.value.trim()) return box.focus();
     go.disabled = true;
-    tell.textContent = SAYS.sending;
+    tell.textContent = SAYS.sendingTrick;
     try {
       const { paper_id } = await (await call('POST', '/api/letters', SAYS.asleep, { trick: box.value })).json();
       lookWhatIsHeld();
       if (signal.aborted) return;
-      tell.textContent = SAYS.reading;
-      const said = await onceRead(paper_id, signal);
+      const said = await onceRead(paper_id, signal, () => { tell.textContent = SAYS.openingTrick; }, 400);
       if (!said) return;
       if (said.case_id) return void (location.hash = `#letter/${said.case_id}`);
       tell.textContent = SAYS.unread;

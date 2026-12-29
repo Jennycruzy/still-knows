@@ -130,6 +130,17 @@ summary { min-height: 3rem; display: flex; align-items: center; cursor: pointer;
 .riffle p:nth-child(even) { transform: rotate(1.3deg); }
 .riffle strong { display: block; color: var(--ink); font: 700 1.05rem/1.3 var(--slab); }
 
+/* What the closed computer did with a visitor's own trick */
+.closed { background: var(--blue); color: var(--paper); padding: .9rem 1.1rem 1rem; margin-bottom: 1.2rem; box-shadow: 0 1px 1px #0004, 0 9px 22px #0004; }
+.closed h2 { font: 700 1.25rem/1.25 var(--slab); margin-bottom: .5rem; }
+.closed ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem 1.6rem; }
+.closed li { display: grid; grid-template-columns: 1.5rem 1fr; gap: .5rem; align-items: start; }
+.closed p { margin: 0; }
+.closed strong { display: block; font: 700 1.1rem/1.3 var(--slab); }
+.closed span { font-size: 1rem; line-height: 1.4; }
+.closed .tick { border-color: var(--mustard); }
+.closed .now .tick { width: .8rem; height: .8rem; margin: .25rem 0 0 .2rem; border: 3px solid var(--mustard); border-radius: 50%; transform: none; }
+
 /* Side by side, and the stamp */
 .verdict { position: relative; background: var(--paper); padding: .5rem 1.1rem .8rem; box-shadow: 0 1px 1px #0004, 0 9px 22px #0004; margin-bottom: 1.1rem; }
 .stamp { display: inline-block; font: 700 clamp(2rem, 9vw, 3.3rem)/1 var(--slab); letter-spacing: .05em; padding: .3em .45em .26em; border: .09em solid; outline: .035em solid; outline-offset: .07em; border-radius: .1em; transform: rotate(-4deg); margin: .45rem 0 .55rem .35rem; mix-blend-mode: multiply; -webkit-mask: url(/page/ink.svg) 0 0 / 300px 120px; mask: url(/page/ink.svg) 0 0 / 300px 120px; }
@@ -312,6 +323,9 @@ main > .trick { margin-top: 1.4rem; }
   .doormat { width: min(36rem, 88%); }
   [data-screen=dig] main { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 2.2rem; align-items: start; padding: 1.8rem 2.2rem 3rem; }
   [data-screen=dig] .beside { margin: 0; }
+  .closed { padding: 1rem 1.4rem 1.2rem; margin-bottom: 1.6rem; }
+  .closed ol { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+  [data-screen=dig] .closed { grid-column: 1 / -1; margin-bottom: 0; }
   .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.6rem; }
   [data-screen=dig] .pair { grid-template-columns: minmax(0, 1fr); gap: 1.8rem; }
   [data-screen=dig] .slot { margin-left: 12%; }

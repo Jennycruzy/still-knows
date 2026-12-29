@@ -41,7 +41,7 @@ test('the reader is timed as it wakes, opens and comes back clean', async () => 
       await pause(slow);
       return res.end('ready');
     }
-    if (req.url !== '/open?pages=0') return res.end('{"how":"locked"}');
+    if (req.url !== '/open?pages=0') return res.end(req.url!.includes('wipe=1') ? '{"how":"locked","closed":true}' : '{"how":"locked"}');
     const code = after.shift()!;
     if (!code) return req.destroy(); // it goes away in the middle, as a machine that is wiped does
     res.writeHead(code).end();
@@ -51,13 +51,14 @@ test('the reader is timed as it wakes, opens and comes back clean', async () => 
   const first = await read(Buffer.from('x'), 'a.jpg', 1, { wipe: true });
   assert.ok(first.took!.woke! >= config.reader_was_asleep_ms);
   assert.ok(first.took!.opened < config.reader_was_asleep_ms);
+  assert.deepEqual([first.took!.closed, 'closed' in first], [true, false], 'whether it was refused a way out is kept with the times');
   const clean = await read.clean!();
   assert.ok(clean! >= 200, 'it was asked until it was back');
   assert.equal(after.length, 0);
   slow = 0;
   assert.equal((await read(Buffer.from('x'), 'a.jpg', 1, { wipe: true })).took!.woke, null, 'awake already, so nothing is said of waking');
   seen.length = 0;
-  await read(Buffer.from('x'), 'a.jpg', 1);
+  assert.equal('closed' in (await read(Buffer.from('x'), 'a.jpg', 1)).took!, false, 'nothing is said of it when it was not tried');
   assert.equal(seen.length, 1, 'our own papers are not timed');
   other.close();
   other.closeAllConnections();

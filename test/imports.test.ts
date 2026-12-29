@@ -64,6 +64,7 @@ const BANS: [file: string, never: string[], except: string[], deep: boolean][] =
   ['src/home/diary.ts', ['src/'], home('db'), false],
   ['src/home/view.ts', [APPROVE, CONNECTORS, ...home('agent', 'send', 'run')], [], false],
   ['src/home/tricks.ts', ['src/'], home('cases', 'db', 'events', 'facts', 'search'), false],
+  ['src/home/letterpage.ts', [''], [], false],
   ['src/home/shown.ts', ['src/'], ['src/config.ts', ...home('cases', 'db', 'facts')], false],
   ['src/home/hook.ts', ['src/'], ['src/config.ts'], false],
   ['src/home/awake.ts', ['src/', 'node:child_process'], ['src/config.ts'], false],

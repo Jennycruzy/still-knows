@@ -84,7 +84,7 @@ function letterView(db: Db, l: Record<string, any>) {
     ...about(paper), page, received: l.received,
     sender: l.sender, creditor: l.creditor, amount: l.amount, account: l.account, letter_date: l.letter_date, months: monthsOf(l),
     // The orders come after the claim, and the page draws them in another pencil.
-    marks: order ? [...claims, ...underline(text, lines, [order], photo)] : claims, claims: claims.length,
+    marks: order ? [...claims, ...underline(text, lines, [order], photo)] : claims, claims: claims.length, order: !!order,
     says: touched.length ? text.slice(touched[0].start, touched.at(-1)!.end).replace(/\s+/g, ' ') : null,
   };
 }

@@ -48,7 +48,7 @@ if (house) {
     digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 60 } }),
     read: () => (reading = reading.then(() => readWaiting(db, dataDir, Object.assign(async (bytes: Buffer, name: string) => {
       if (/slow/.test(name)) await new Promise((ok) => setTimeout(ok, 3000));
-      return { ...(await takesWords(bytes, name, 1)), took: { woke: 5564, opened: 827 } };
+      return { ...(await takesWords(bytes, name, 1)), took: { woke: 5564, opened: 827, closed: true } };
     }, { clean: () => new Promise<number>((ok) => setTimeout(() => ok(5430), 40)) })))),
     unzip: async (bytes) => {
       try {

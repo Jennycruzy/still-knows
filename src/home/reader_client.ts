@@ -3,8 +3,9 @@ import { through } from '../gate.ts';
 
 // The only file that asks the reader to open something. What comes back is words and pictures, never the file.
 
-// How long it took to wake up, if it was asleep, and then to open the file.
-export type Took = { woke: number | null; opened: number };
+// How long it took to wake up, if it was asleep, and then to open the file. `closed` is there only when it tried to reach
+// the internet while the file was open, and says whether it was turned down.
+export type Took = { woke: number | null; opened: number; closed?: boolean };
 type Line = { start: number; end: number; box: number[] | null };
 export type ReadPage = { page: number; text: string; lines: Line[]; png: string | null };
 export type ReadChunk = { page: number; char_start: number; char_end: number; box: number[] | null; text: string };
@@ -32,7 +33,8 @@ export function readerAt(base: string, busyWait = config.reader_busy_wait_second
     const woke = wipe ? await waking(at) : null;
     const asked = new URLSearchParams({ name, pages: String(pages), ...(sound_seconds ? { sound_seconds: String(sound_seconds) } : {}), ...(wipe ? { wipe: '1' } : {}) });
     const { status, body, ms } = await handOver(`${at}/open?${asked}`, bytes, busyWait);
-    return { ...(status === 200 ? (body as Read) : { how: 'unopened', why: status === 504 ? 'took too long' : 'damaged' } as const), took: { woke, opened: ms } };
+    const { closed, ...said } = body as Read & { closed?: unknown };
+    return { ...(status === 200 ? (said as Read) : { how: 'unopened', why: status === 504 ? 'took too long' : 'damaged' } as const), took: { woke, opened: ms, ...(typeof closed === 'boolean' && { closed }) } };
   };
   read.clean = () => backClean(at);
   return read;
