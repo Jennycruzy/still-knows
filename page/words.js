@@ -64,6 +64,7 @@ export const BUTTONS = {
   remove: 'Remove my files now',
   lookAgain: 'Look again',
   log: 'See everything I did',
+  diary: 'What it did while nobody was here',
   playIt: 'Play',
   notNow: 'Not now',
   soundOn: 'Sound on',
@@ -206,6 +207,7 @@ export const SAYS = {
   newPapers: 'You brought in more papers after I looked at this letter.',
   log: 'Every time I woke, every paper I opened, every check and every letter that went out. Newest first.',
   noLog: 'Nothing here yet.',
+  diary: 'It sleeps when there is nothing to do. These are the times it woke, what woke it, and what it did. Newest first.',
   visitor: (id) => `Visitor letter ${id}`,
 };
 
@@ -233,7 +235,7 @@ if (theirs) {
   });
 }
 
-export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'What does the company do?', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'What they wrote before', newer: 'The new letter', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: 'The old papers', log: 'Everything I did', trick: 'Your order to the computer', work: 'Two small computers at work' };
+export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'What does the company do?', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'What they wrote before', newer: 'The new letter', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: 'The old papers', log: 'Everything I did', trick: 'Your order to the computer', work: 'Two small computers at work', diary: 'What it did while nobody was here' };
 if (theirs) Object.assign(HEADS, { inbox: 'The mail, out and in', own: 'A letter that came' });
 
 // Papers that somebody brings in may be a woman's. About those the page says "their", and leaves Walter's words to Walter.
@@ -307,3 +309,22 @@ export function logWords({ kind, text }) {
   if (kind === 'verdict') return `Answer: ${(answer ? STAMPS[answer] : words).toLowerCase()}`;
   return words.replace(/^./, (c) => c.toUpperCase());
 }
+
+// The diary: what woke it, and what it did before it slept again.
+const WOKE_BY = { mail: 'Mail came.', job: 'Its morning job started, by its own clock.', visitor: 'Someone opened the page.' };
+const DID = {
+  verdict: (d) => `Looked into the letter from ${d.company ?? 'a company'}: ${STAMPS[d.answer].toLowerCase()}`,
+  sent: (d) => `Sent the reply to ${d.company}`, settled: (d) => `${d.company} wrote that nothing is owed`, still_due: (d) => `${d.company} wrote that it is still due`,
+  stalled: (d) => `${d.company} wrote back, and did not answer`, wrote_again: (d) => `Wrote to ${d.company} again. It waits for a yes`, no_answer: (d) => `${d.company} never answered`,
+  note: (d) => `Kept the case note on ${d.company} up to date in the family folder`,
+  came_by_mail: ({ times }) => (times > 1 ? `Found ${times} letters sent on by mail` : 'Found a letter sent on by mail'),
+  came_by_box: ({ times }) => (times > 1 ? `Found ${times} letters or papers in the family folder` : 'Found something new in the family folder'),
+  visitor_letter: ({ times }) => (times > 1 ? `Looked into ${times} letters for visitors` : 'Looked into a letter for a visitor'),
+  wiped: ({ times }) => `Wiped the reader after it opened a visitor's file${times > 1 ? `, ${times} times` : ''}`,
+};
+export const diaryWords = ({ why, slept, failed, did }) => ({
+  head: [slept ? `Woke after ${slept} asleep.` : why === 'job' ? null : 'Woke.', WOKE_BY[why]].filter(Boolean).join(' '),
+  did: failed ? [...did.map((d) => `${DID[d.what](d)}.`), 'One part of the job did not finish.']
+    : did.length || why !== 'job' ? did.map((d) => `${DID[d.what](d)}.`) : ['Looked for answers to the letters it sent. Nothing had to be done.'],
+});
+export const wokeToo = (times) => `It woke ${times === 1 ? 'one' : times} other time${times === 1 ? '' : 's'} that day.`;

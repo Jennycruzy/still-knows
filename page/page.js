@@ -2,7 +2,7 @@ import { ask as call, follow, Refused, wokenFor } from './live.js';
 import { choose, hisPapers, lookWhatIsHeld, ownLetter, startHolding, trickSlip } from './own.js';
 import { hush, sound } from './sound.js';
 import { button, coverLines, h, pencil, sheet } from './sheet.js';
-import { about, atWork, BUTTONS, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, logWords, ranOn, step, theirs } from './words.js';
+import { about, atWork, BUTTONS, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, diaryWords, logWords, ranOn, step, theirs, wokeToo } from './words.js';
 
 const screen = document.getElementById('screen');
 const said = document.getElementById('said');
@@ -236,6 +236,7 @@ const lines = (words) => words.split('\n').filter(Boolean).map((p) => h('p', {},
 const toMat = () => h('a', { class: 'link', href: '#' }, BUTTONS.mat);
 const toAsk = () => h('a', { class: 'link', href: '#ask' }, BUTTONS.aloud);
 const toLog = () => h('a', { class: 'link', href: '#log' }, BUTTONS.log);
+const toDiary = () => h('a', { class: 'link', href: '#diary' }, BUTTONS.diary);
 const toPile = () => h('a', { class: 'link', href: '#pile' }, BUTTONS.pile);
 
 // Putting it away. What it says then takes the place of the buttons.
@@ -509,7 +510,7 @@ async function pile() {
     if (signal.aborted) return;
     const stack = (cards, mine) => h('ul', { class: 'stack' }, together(cards).map((some) => inPile(some, mine)));
     show('pile', h('h1', {}, HEADS.stack), cases.length ? stack(cases, true) : h('p', { class: 'line' }, SAYS.noLetters),
-      lasting.length ? h('section', {}, h('h2', {}, HEADS.lasting), h('p', { class: 'line' }, SAYS.lasting), stack(lasting, false)) : null, h('div', { class: 'acts' }, toAsk(), toLog(), toMat()));
+      lasting.length ? h('section', {}, h('h2', {}, HEADS.lasting), h('p', { class: 'line' }, SAYS.lasting), stack(lasting, false)) : null, h('div', { class: 'acts' }, toAsk(), toLog(), toDiary(), toMat()));
     screen.focus({ preventScroll: true });
   } catch (e) {
     if (!signal.aborted) failed(plainWords(e), button(BUTTONS.again, () => route(), 'main'));
@@ -620,6 +621,29 @@ async function log(onlyChecks = false) {
   }
 }
 
+async function diary() {
+  const { signal } = here;
+  try {
+    const { wakes } = await (await ask('GET', '/api/diary')).json();
+    if (signal.aborted) return;
+    const days = new Map();
+    for (const w of wakes) days.set(onDay(w.at), [...(days.get(onDay(w.at)) ?? []), w]);
+    const row = (w) => {
+      const { head, did } = diaryWords(w);
+      return h('li', {}, h('time', { datetime: new Date(w.at).toISOString() }, clock(w.at)), h('div', {}, h('b', {}, head), did.map((words) => h('p', {}, words))));
+    };
+    // A waking with nothing to tell and no reason written down is only counted.
+    const day = ([on, some]) => {
+      const told = some.filter((w) => w.why || w.did.length);
+      return [h('h2', {}, on), told.length ? h('ol', {}, told.map(row)) : null, told.length < some.length ? h('p', { class: 'also' }, wokeToo(some.length - told.length)) : null];
+    };
+    show('diary', h('section', { class: 'did' }, h('h1', {}, HEADS.diary), h('p', {}, SAYS.diary), wakes.length ? [...days].flatMap(day) : h('p', {}, SAYS.noLog)), h('div', { class: 'acts' }, toPile(), toLog(), toMat()));
+    screen.focus({ preventScroll: true });
+  } catch (e) {
+    if (!signal.aborted) failed(plainWords(e), button(BUTTONS.again, () => route(), 'main'));
+  }
+}
+
 // Finding the way
 
 async function open(id, { justNow = false, landed = false, tell, after } = {}) {
@@ -657,6 +681,7 @@ function route() {
   else if (location.hash === '#pile') pile();
   else if (location.hash === '#ask') question();
   else if (location.hash === '#log') log();
+  else if (location.hash === '#diary') diary();
   else if (location.hash === '#own') ownLetter(forOwn());
   else if (location.hash === '#papers') hisPapers(forOwn());
   else if (theirs) ownMat();

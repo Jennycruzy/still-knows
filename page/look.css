@@ -101,7 +101,7 @@ summary { min-height: 3rem; display: flex; align-items: center; cursor: pointer;
 .typed { font-family: var(--type); font-size: 1.1rem; line-height: 1.45; }
 
 /* The dig */
-[data-screen=dig] main, [data-screen=side] main, [data-screen=reply] main, [data-screen=sent] main, [data-screen=ending] main, [data-screen=pile] main, [data-screen=ask] main, [data-screen=own] main, [data-screen=papers] main, [data-screen=log] main, [data-screen=removed] main, [data-screen=failed] main { padding: .9rem 1rem 2.5rem; width: 100%; max-width: 78rem; margin: 0 auto; }
+[data-screen=dig] main, [data-screen=side] main, [data-screen=reply] main, [data-screen=sent] main, [data-screen=ending] main, [data-screen=pile] main, [data-screen=ask] main, [data-screen=own] main, [data-screen=papers] main, [data-screen=log] main, [data-screen=diary] main, [data-screen=removed] main, [data-screen=failed] main { padding: .9rem 1rem 2.5rem; width: 100%; max-width: 78rem; margin: 0 auto; }
 .pair { position: relative; display: grid; gap: 1.3rem; align-items: start; }
 .slot { display: grid; gap: 1.3rem; min-width: 0; }
 .beside, .checks, .matched, .pile, .note { background: var(--paper); padding: 1rem 1.1rem 1.1rem; box-shadow: 0 1px 1px #0004, 0 9px 22px #0004; }
@@ -261,7 +261,7 @@ main > .trick { margin-top: 1.4rem; }
 .small { font-size: .92rem; color: var(--soft); margin-top: .9rem; }
 .examples { margin-top: .5rem; display: flex; flex-wrap: wrap; gap: 0 1.2rem; }
 .examples .link { text-align: left; }
-[data-screen=ask] .tell, [data-screen=own] .tell, [data-screen=papers] .tell, [data-screen=ask] main > .acts .link, [data-screen=own] main > .acts .link, [data-screen=papers] main > .acts .link, [data-screen=log] main > .acts .link { color: var(--paper); }
+[data-screen=ask] .tell, [data-screen=own] .tell, [data-screen=papers] .tell, [data-screen=ask] main > .acts .link, [data-screen=own] main > .acts .link, [data-screen=papers] main > .acts .link, [data-screen=log] main > .acts .link, [data-screen=diary] main > .acts .link { color: var(--paper); }
 [data-screen=ask] .tell, [data-screen=own] .tell, [data-screen=papers] .tell { scroll-margin-top: 1rem; font-size: 1.15rem; }
 .answers { display: grid; gap: 1.3rem; margin-bottom: 1.4rem; align-items: start; }
 .answers .plainly { font: 700 1.1rem/1.4 var(--type); margin-top: .7rem; }
@@ -286,6 +286,7 @@ main > .trick { margin-top: 1.4rem; }
 .did li { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); gap: .6rem; padding: .4rem 0; border-top: 1px solid #d9d0b8; font-family: var(--type); overflow-wrap: anywhere; }
 .did b { display: block; font: 700 .95rem/1.3 var(--slab); }
 .did time { color: var(--soft); }
+.did .also { color: var(--soft); font-family: var(--type); margin-top: .4rem; }
 .did-wake p, .did-verdict p { font-weight: 700; }
 
 .note h1 { font: 700 1.6rem/1.25 var(--slab); margin-bottom: 1.2rem; }
@@ -325,7 +326,7 @@ main > .trick { margin-top: 1.4rem; }
   .inbox { margin-top: 0; }
   [data-screen=ending] main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 3rem; align-items: start; padding: 2.4rem 2.2rem 3rem; }
   [data-screen=pile] main { padding: 2.2rem 2.2rem 3rem; }
-  [data-screen=ask] main, [data-screen=own] main, [data-screen=papers] main, [data-screen=log] main { padding: 2.2rem 2.2rem 3rem; }
+  [data-screen=ask] main, [data-screen=own] main, [data-screen=papers] main, [data-screen=log] main, [data-screen=diary] main { padding: 2.2rem 2.2rem 3rem; }
   .wide { display: revert; }
   .plain.wide { display: inline-flex; }
   .holding { padding-inline: 2.2rem; }

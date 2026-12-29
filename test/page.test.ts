@@ -420,6 +420,20 @@ test('the pile holds every letter, and a second one from the same company is kep
   await page.goto(`${awake}#pile`);
   await page.waitForSelector('[data-screen=pile] h1');
   assert.match(await page.innerText('main'), /No letters yet\./);
+
+  // The diary is one tap away, and tells what woke it and what it did.
+  const at = Date.now() - 9 * 3600_000;
+  const line = house!.db.prepare('INSERT INTO log(at, kind, text, public) VALUES (?, ?, ?, 1)');
+  line.run(at, 'mail', 'mail came and woke me after 57 minutes asleep');
+  line.run(at + 1, 'mail', 'a letter was sent on by mail');
+  line.run(at + 60_000, 'wake', 'woke after 3 minutes asleep');
+  house!.db.prepare("INSERT INTO jobs(kind, state, started, ended, exit_code, trigger) VALUES ('daily', 'done', ?, ?, 0, 'cron')").run(at + 120_000, at + 121_000);
+  await page.click('text=What it did while nobody was here');
+  await page.waitForSelector('[data-screen=diary] h1');
+  await page.waitForTimeout(800);
+  assert.match(await page.innerText('main'), /Its morning job started, by its own clock\..*Woke after 57 minutes asleep\. Mail came\.\s+Found a letter sent on by mail\..*It woke one other time that day\./s);
+  await look(page, 'diary');
+  await page.goto(`${awake}#pile`);
   await page.click('text=Back to the mat');
   await sendIt(page);
   const id = Number(page.url().match(/letter\/(\d+)/)![1]);

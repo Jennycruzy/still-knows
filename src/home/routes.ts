@@ -7,6 +7,7 @@ import { getCase, listCases, moveCase, seeCase, WrongState, type CaseRow } from 
 import { FAMILY, logLine, type Db } from './db.ts';
 import { nextStep, writeNow } from './chase.ts';
 import { runDay, type Day } from './daily.ts';
+import { diary } from './diary.ts';
 import type { Digs } from './digs.ts';
 import { recordedAt } from './events.ts';
 import { daySaid, inWords } from './facts.ts';
@@ -475,6 +476,7 @@ function removeVisit({ home, visit, res }: Call) {
 
 const ROUTES: [method: string, path: RegExp, run: (call: Call) => void | Promise<void>][] = [
   ['GET', /^\/api\/cases$/, pile],
+  ['GET', /^\/api\/diary$/, ({ home, res }) => json(res, 200, { wakes: diary(home.db) })],
   ['GET', /^\/api\/cases\/(\d{1,12})$/, oneCase],
   ['POST', /^\/api\/letters$/, letterCame],
   ['GET', /^\/api\/letters\/(\d{1,12})$/, letterRead],
