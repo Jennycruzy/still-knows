@@ -33,10 +33,12 @@ function cropOf(boxes, marks, reach) {
   return [Math.max(0, all[0] - 0.035), top, Math.min(1, all[2] + 0.035), Math.max(bottom, Math.min(1, below(top + 0.12)))];
 }
 
-function picture(paper, page, marks, crop, alt) {
+function picture(paper, page, marks, crop, alt, printed = []) {
   const [l, t, r, b] = crop;
   const img = h('img', { src: paper.src ?? at(`/api/papers/${paper.paper_id}/pages/${page}?picture=1`), alt, decoding: 'async' });
   const photo = h('div', { class: 'photo' }, img);
+  // Where the printed lines sit on the photo, so that the pencil can go round them.
+  photo.printed = printed.filter(Boolean).map((p) => [(p[0] - l) / (r - l), (p[1] - t) / (b - t), (p[2] - l) / (r - l), (p[3] - t) / (b - t)]);
   const pencilled = () => marks.map((m, i) => {
     const line = h('i', { class: i >= paper.claims ? 'mark order' : 'mark' });
     Object.assign(line.style, { left: pct((m[0] - l) / (r - l)), top: pct((m[1] - t) / (b - t)), width: pct((m[2] - m[0]) / (r - l)), height: pct((m[3] - m[1]) / (b - t)), animationDelay: `${i * 160}ms` });
@@ -71,7 +73,7 @@ export async function sheet(ask, paper, { kind, title, alt, open, onOpen = () =>
   const more = button(open, onOpen, 'link');
   const label = h('figcaption', {}, title ? [h('strong', {}, title), more] : [h('strong', { class: 'file' }, paper.name), where(paper) ? h('span', {}, where(paper)) : null]);
   return h('figure', { class: `sheet ${kind}` }, label,
-    page.picture ? picture(paper, paper.page, paper.marks, cropOf(page.lines, paper.marks, reach), alt) : h('p', { class: 'words typed' }, page.text),
+    page.picture ? picture(paper, paper.page, paper.marks, cropOf(page.lines, paper.marks, reach), alt, page.lines) : h('p', { class: 'words typed' }, page.text),
     title ? null : more,
     words && page.picture ? wordsOf(page.text) : null);
 }
@@ -125,28 +127,52 @@ async function whole(ask, paper) {
   }
 }
 
-// The letter's own sheet leans a little, as look.css has it.
-const SHEET_LEAN = (-0.6 * Math.PI) / 180;
+// How a sheet of paper lies on the table: its lean, and where a spot on its photo is on the screen.
+function lying(photo) {
+  const { a, b } = new DOMMatrix(getComputedStyle(photo.closest('.sheet')).transform);
+  const lean = Math.atan2(b, a), box = photo.getBoundingClientRect(), w = photo.offsetWidth, h = photo.offsetHeight;
+  const spot = (x, y) => [box.left + box.width / 2 + (x - w / 2) * Math.cos(lean) - (y - h / 2) * Math.sin(lean), box.top + box.height / 2 + (x - w / 2) * Math.sin(lean) + (y - h / 2) * Math.cos(lean)];
+  return { lean, spot, w, h };
+}
+
+// Where the pencil leaves the letter, or comes to his paper: at the underlined words when there is only blank margin
+// between them and the edge, and otherwise at the edge of the sheet, level with them. It never goes through a printed word.
+function endOf(marks, toRight) {
+  const photo = marks[0].closest('.photo');
+  const { lean, spot, w, h } = lying(photo);
+  const ends = marks.map((m) => {
+    const x = m.offsetLeft + (toRight ? m.offsetWidth + 4 : -4), y = m.offsetTop + m.offsetHeight + 2;
+    const slope = Math.tan(parseFloat(m.style.rotate || 0));
+    const to = toRight ? w : 0;
+    // On a leaning line the lower end of the mark stays where it is, and the other end is higher.
+    const at = (slope > 0) === toRight ? y : y - Math.abs(slope) * m.offsetWidth;
+    const out = at + slope * (to - x);
+    const [left, right, high, low] = [Math.min(x, to), Math.max(x, to), Math.min(at, out) - 5, Math.max(at, out) + 5];
+    const clear = left < right && !photo.printed.some(([l, t, r, b]) => r * w > left && l * w < right && b * h > high && t * h < low);
+    return { from: clear ? spot(x, at) : null, edge: spot(to, out), lean: lean + Math.atan(slope), far: Math.abs(to - x) };
+  });
+  const free = ends.filter((e) => e.from).sort((a, b) => a.far - b.far)[0];
+  return free ?? ends[0];
+}
 
 // A pencil line from the words in the letter to the words in his paper.
 export function pencil(pair) {
-  const from = pair.querySelector('.letter .mark');
-  const to = pair.querySelector('.proof .mark');
   pair.querySelector('svg.pencil')?.remove();
-  if (!from || !to || !matchMedia('(min-width: 60rem)').matches) return;
-  const [p, a, b] = [pair, from, to].map((el) => el.getBoundingClientRect());
-  const x1 = a.right - p.left + 4, y1 = a.bottom - p.top - 1, x2 = b.left - p.left - 4, y2 = b.bottom - p.top - 1;
-  if (x2 - x1 < 20) return;
-  // It runs on under the line of words to the edge of the photo, leaning as they lean, and only then crosses over.
-  const edge = Math.max(x1, from.parentElement.getBoundingClientRect().right - p.left);
-  const lean = parseFloat(from.style.rotate || 0) + SHEET_LEAN;
-  const ye = y1 + Math.tan(lean) * (edge - x1), half = (x2 - edge) / 2;
+  const [from, to] = ['.letter .mark:not(.order)', '.proof .mark'].map((marks) => [...pair.querySelectorAll(marks)]);
+  if (!from.length || !to.length || !matchMedia('(min-width: 60rem)').matches) return;
+  const p = pair.getBoundingClientRect();
+  const [a, b] = [endOf(from, true), endOf(to, false)];
+  const at = ([x, y]) => `${x - p.left} ${y - p.top}`;
+  const half = (b.edge[0] - a.edge[0]) / 2;
+  if (half < 5) return;
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'pencil');
   svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS(NS, 'path');
-  path.setAttribute('d', `M${x1} ${y1} L${edge} ${ye} C${edge + half} ${ye + Math.tan(lean) * half}, ${x2 - half} ${y2}, ${x2} ${y2}`);
+  // Straight through the margins, and only between the two sheets does it cross over.
+  const over = `${at(a.edge)} C${at([a.edge[0] + half, a.edge[1] + Math.tan(a.lean) * half])}, ${at([b.edge[0] - half, b.edge[1] - Math.tan(b.lean) * half])}, ${at(b.edge)}`;
+  path.setAttribute('d', `M${a.from ? `${at(a.from)} L` : ''}${over}${b.from ? ` L${at(b.from)}` : ''}`);
   path.setAttribute('pathLength', '1');
   svg.append(path);
   pair.append(svg);
