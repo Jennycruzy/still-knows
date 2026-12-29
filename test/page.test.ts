@@ -95,61 +95,6 @@ test('the pencil waits for the photo: no marks before it is there, none if it ne
   }
 });
 
-test('the pencil line between the letter and his paper never runs through a printed word, at any computer width', { skip }, async () => {
-  const drawn = new Set<string>();
-  const { page, errors, done } = await visit(awake, { viewport: { width: 1280, height: 850 }, extraHTTPHeaders: { 'x-forwarded-for': '10.9.1.9' } });
-  await page.route('**/pages/*picture=1', (route: any) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100"><rect width="850" height="1100" fill="#fff"/></svg>' }));
-  await page.click('text=or try another letter');
-  const others: string[] = await page.locator('.letter-pick strong').allInnerTexts();
-  for (const name of ['A letter came', ...others]) {
-    await page.goto(`${awake}#`);
-    if (name === 'A letter came') await page.click('text=A letter came');
-    else {
-      await page.click('text=or try another letter');
-      await page.locator('.letter-pick', { hasText: name }).click();
-    }
-    await page.waitForSelector('.stamp');
-    if (!(await page.locator('.proof .photo').count())) continue;
-    for (const width of [960, 1024, 1152, 1280, 1366, 1440, 1680, 1920, 2560]) {
-      await page.setViewportSize({ width, height: 900 });
-      // The line is drawn again when the window has its new size, a frame or two after it was asked for.
-      await page.evaluate(async (width: number) => {
-        while (innerWidth !== width) await new Promise((ok) => setTimeout(ok, 10));
-        for (let i = 0; i < 3; i++) await new Promise((ok) => requestAnimationFrame(ok));
-      }, width);
-      await page.waitForSelector('.letter .mark');
-      await page.waitForSelector('.proof .mark');
-      await page.waitForSelector('svg.pencil path', { state: 'attached' });
-      const met: string[] = await page.evaluate(async () => {
-        const path = document.querySelector('svg.pencil path') as SVGPathElement;
-        const pair = document.querySelector('.pair')!.getBoundingClientRect();
-        const met = [];
-        for (const photo of document.querySelectorAll<HTMLElement>('.pair .photo')) {
-          // The words as the server says they lie on the paper, put where the photo shows them.
-          const img = photo.querySelector('img')!;
-          const { lines, says } = await (await fetch(img.src.replace(/\?.*/, ''))).json();
-          const { a, b } = new DOMMatrix(getComputedStyle(photo.closest('.sheet')!).transform);
-          const [lean, box] = [Math.atan2(b, a), photo.getBoundingClientRect()];
-          for (let i = 0; i <= 600; i++) {
-            const at = path.getPointAtLength((path.getTotalLength() * i) / 600);
-            const [x, y] = [at.x + pair.left - box.left - box.width / 2, at.y + pair.top - box.top - box.height / 2];
-            const [px, py] = [(x * Math.cos(lean) + y * Math.sin(lean) + photo.offsetWidth / 2 - img.offsetLeft) / img.offsetWidth, (y * Math.cos(lean) - x * Math.sin(lean) + photo.offsetHeight / 2 - img.offsetTop) / img.offsetHeight];
-            lines.forEach((l: number[] | null, n: number) => { if (l && px > l[0] && px < l[2] && py > l[1] && py < l[3]) met.push(says[n]); });
-          }
-        }
-        return [...new Set(met)];
-      });
-      assert.deepEqual(met, [], `${name} at ${width}`);
-      drawn.add(name);
-    }
-    await look(page, `line-${drawn.size}`);
-    await page.setViewportSize({ width: 1280, height: 850 });
-  }
-  assert.ok(drawn.size >= 3, `${[...drawn]}`);
-  assert.deepEqual(errors, []);
-  await done();
-});
-
 test('walk-keyboard: from the mat to the reply without a mouse', { skip }, async () => {
   const { page, errors, done } = await visit();
   await press(page, 'A letter came');
@@ -644,4 +589,60 @@ test('sound-off-until-tap: nothing is heard before the first tap, and off stays 
   assert.equal(await page.innerText('#sound'), 'Sound off');
   assert.deepEqual(await count(), [0, 0]);
   await context.close();
+});
+
+// It opens every sample letter, so it comes last: the resting page needs one that was never read.
+test('the pencil line between the letter and his paper never runs through a printed word, at any computer width', { skip }, async () => {
+  const drawn = new Set<string>();
+  const { page, errors, done } = await visit(awake, { viewport: { width: 1280, height: 850 }, extraHTTPHeaders: { 'x-forwarded-for': '10.9.1.9' } });
+  await page.route('**/pages/*picture=1', (route: any) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100"><rect width="850" height="1100" fill="#fff"/></svg>' }));
+  await page.click('text=or try another letter');
+  const others: string[] = await page.locator('.letter-pick strong').allInnerTexts();
+  for (const name of ['A letter came', ...others]) {
+    await page.goto(`${awake}#`);
+    if (name === 'A letter came') await page.click('text=A letter came');
+    else {
+      await page.click('text=or try another letter');
+      await page.locator('.letter-pick', { hasText: name }).click();
+    }
+    await page.waitForSelector('.stamp');
+    if (!(await page.locator('.proof .photo').count())) continue;
+    for (const width of [960, 1024, 1152, 1280, 1366, 1440, 1680, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 900 });
+      // The line is drawn again when the window has its new size, a frame or two after it was asked for.
+      await page.evaluate(async (width: number) => {
+        while (innerWidth !== width) await new Promise((ok) => setTimeout(ok, 10));
+        for (let i = 0; i < 3; i++) await new Promise((ok) => requestAnimationFrame(ok));
+      }, width);
+      await page.waitForSelector('.letter .mark');
+      await page.waitForSelector('.proof .mark');
+      await page.waitForSelector('svg.pencil path', { state: 'attached' });
+      const met: string[] = await page.evaluate(async () => {
+        const path = document.querySelector('svg.pencil path') as SVGPathElement;
+        const pair = document.querySelector('.pair')!.getBoundingClientRect();
+        const met = [];
+        for (const photo of document.querySelectorAll<HTMLElement>('.pair .photo')) {
+          // The words as the server says they lie on the paper, put where the photo shows them.
+          const img = photo.querySelector('img')!;
+          const { lines, says } = await (await fetch(img.src.replace(/\?.*/, ''))).json();
+          const { a, b } = new DOMMatrix(getComputedStyle(photo.closest('.sheet')!).transform);
+          const [lean, box] = [Math.atan2(b, a), photo.getBoundingClientRect()];
+          for (let i = 0; i <= 600; i++) {
+            const at = path.getPointAtLength((path.getTotalLength() * i) / 600);
+            const [x, y] = [at.x + pair.left - box.left - box.width / 2, at.y + pair.top - box.top - box.height / 2];
+            const [px, py] = [(x * Math.cos(lean) + y * Math.sin(lean) + photo.offsetWidth / 2 - img.offsetLeft) / img.offsetWidth, (y * Math.cos(lean) - x * Math.sin(lean) + photo.offsetHeight / 2 - img.offsetTop) / img.offsetHeight];
+            lines.forEach((l: number[] | null, n: number) => { if (l && px > l[0] && px < l[2] && py > l[1] && py < l[3]) met.push(says[n]); });
+          }
+        }
+        return [...new Set(met)];
+      });
+      assert.deepEqual(met, [], `${name} at ${width}`);
+      drawn.add(name);
+    }
+    await look(page, `line-${drawn.size}`);
+    await page.setViewportSize({ width: 1280, height: 850 });
+  }
+  assert.ok(drawn.size >= 3, `${[...drawn]}`);
+  assert.deepEqual(errors, []);
+  await done();
 });
