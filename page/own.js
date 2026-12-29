@@ -12,13 +12,16 @@ const NOT_PAPERS = /^(\..*|Thumbs\.db|desktop\.ini|.*\.lnk)$/i;
 
 const wait = (ms, signal) => new Promise((ok) => { const t = setTimeout(ok, ms); signal.addEventListener('abort', () => { clearTimeout(t); ok(); }, { once: true }); });
 const send = (method, path, file, name) => call(method, path, SAYS.asleep, file, { headers: { 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(name) } });
-const have = () => call('GET', '/api/papers', SAYS.asleep).then((r) => r.json());
+const have = (soon = '') => call('GET', `/api/papers${soon}`, SAYS.asleep).then((r) => r.json());
+// The computer that opens her files sleeps when nobody needs it. She is about to choose one, so it can get up now.
+const SOON = '?soon=1';
+const wakeSoon = () => void have(SOON).catch(() => {});
 const privacy = () => h('p', { class: 'small' }, SAYS.before, ' ', h('strong', {}, SAYS.please));
 
 // The file input is hidden behind a real button, so it looks and works like every other button.
 function chooser(words, kind, took, props) {
   const input = h('input', { type: 'file', class: 'unseen', tabindex: '-1', 'aria-hidden': 'true', ...props, onchange: () => { const files = [...input.files]; input.value = ''; if (files.length) took(files); } });
-  return [button(words, () => input.click(), kind), input];
+  return [button(words, () => { input.click(); wakeSoon(); }, kind), input];
 }
 
 // "Remove my files now" stays in sight for as long as there is anything of hers here.
@@ -36,7 +39,7 @@ export function startHolding(leave, back, done) {
     leave();
     try {
       await call('DELETE', '/api/visit', SAYS.asleep);
-      chosen = null;
+      chosen = early = null;
       await fetch('/');
       holding.hidden = true;
       done();
@@ -50,7 +53,7 @@ export function startHolding(leave, back, done) {
 }
 
 // A letter is opened on the other machine first. This asks until that is done.
-async function onceRead(paper_id, signal, opening = () => {}, every = 1500) {
+async function onceRead(paper_id, signal, opening = () => {}, every = 400) {
   while (!signal.aborted) {
     const said = await (await call('GET', `/api/letters/${paper_id}`, SAYS.asleep)).json();
     if (signal.aborted) return null;
@@ -74,7 +77,7 @@ export function trickSlip(trick, stamp, plainWords, signal) {
       const { paper_id } = await (await call('POST', '/api/letters', SAYS.asleep, { trick: box.value })).json();
       lookWhatIsHeld();
       if (signal.aborted) return;
-      const said = await onceRead(paper_id, signal, () => { tell.textContent = SAYS.openingTrick; }, 400);
+      const said = await onceRead(paper_id, signal, () => { tell.textContent = SAYS.openingTrick; });
       if (!said) return;
       if (said.case_id) return void (location.hash = `#letter/${said.case_id}`);
       tell.textContent = SAYS.unread;
@@ -103,7 +106,7 @@ async function bringOne(file, signal, tell) {
   lookWhatIsHeld();
   while (!signal.aborted) {
     const now = await have();
-    if (now.waiting) await wait(500, signal);
+    if (now.waiting) await wait(250, signal);
     else if (now.ready > before.ready) return null;
     else if (now.locked.includes(file.name)) return SAYS.lockedOne;
     else return state === 'skipped' && !now.unopened.includes(file.name) ? SAYS.hadThat : SAYS.unreadOne;
@@ -134,12 +137,26 @@ export function nextPaper(card, plainWords, signal, lookAgain) {
 // The letter she photographs, or drops anywhere on the mat
 
 let chosen = null;
+let early = null; // the letter on its way already, while she chooses the old paper
 let beside = null; // takes the one old paper, while the page waits for it
 export const dropped = (file) => (beside && location.hash === '#own' ? beside(file) : choose(file));
 export function choose(file) {
   chosen = file;
+  sendEarly(file);
   if (location.hash === '#own') dispatchEvent(new HashChangeEvent('hashchange'));
   else location.hash = '#own';
+}
+
+// The letter goes first, so that it is open by the time she has found the old paper. What it says is not looked into until
+// she is done choosing. If it does not get there, it is simply sent again then.
+function sendEarly(file) {
+  if (early?.file === file) return;
+  early = file && !theirs && file.size && file.size <= LETTER_MB * 1e6 ? { file, sent: sendLetter(file).catch(() => null) } : null;
+}
+async function sendLetter(file) {
+  const { paper_id } = await (await send('POST', '/api/letters', file, file.name)).json();
+  lookWhatIsHeld();
+  return paper_id;
 }
 
 export async function ownLetter({ show, failed, plainWords, signal, toMat }) {
@@ -147,7 +164,7 @@ export async function ownLetter({ show, failed, plainWords, signal, toMat }) {
   const about = h('p', { class: 'small', hidden: true });
   beside = null;
   // With the letter chosen, what comes next depends on whether there are papers of hers to look in.
-  const has = chosen && await have().catch(() => null);
+  const has = chosen && await have(SOON).catch(() => null);
   if (signal.aborted) return;
   const needsOne = chosen && !has?.ready;
   const [pick, input] = chooser(chosen ? BUTTONS.other : BUTTONS.choose, chosen ? 'link' : 'main', ([file]) => choose(file), { accept: PICTURES });
@@ -169,7 +186,7 @@ export async function ownLetter({ show, failed, plainWords, signal, toMat }) {
     if (chosen) read.disabled = one.disabled = true;
   };
   if (chosen) known(has);
-  else have().then(known, () => {});
+  else have(SOON).then(known, () => {});
   if (needsOne && !has?.resting) beside = (file) => bring(chosen, file);
 
   async function bring(file, paper) {
@@ -187,14 +204,16 @@ export async function ownLetter({ show, failed, plainWords, signal, toMat }) {
         if (wrong) return stay(wrong);
       }
       tell.textContent = SAYS.sending;
-      const { paper_id } = await (await send('POST', '/api/letters', file, file.name)).json();
-      lookWhatIsHeld();
+      const paper_id = (early?.file === file && await early.sent) || await sendLetter(file);
       if (signal.aborted) return;
       tell.textContent = SAYS.reading;
       const said = await onceRead(paper_id, signal);
       if (!said) return;
-      if (said.failed) return failed(SAYS.unread, ...again);
-      chosen = null;
+      if (said.failed) {
+        early = null;
+        return failed(SAYS.unread, ...again);
+      }
+      chosen = early = null;
       location.hash = `#letter/${said.case_id}`;
     } catch (e) {
       if (signal.aborted) return;
