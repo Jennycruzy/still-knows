@@ -112,6 +112,11 @@ test('the pencil line between the letter and his paper never runs through a prin
     if (!(await page.locator('.proof .photo').count())) continue;
     for (const width of [960, 1024, 1152, 1280, 1366, 1440, 1680, 1920, 2560]) {
       await page.setViewportSize({ width, height: 900 });
+      // The line is drawn again when the window has its new size, a frame or two after it was asked for.
+      await page.evaluate(async (width: number) => {
+        while (innerWidth !== width) await new Promise((ok) => setTimeout(ok, 10));
+        for (let i = 0; i < 3; i++) await new Promise((ok) => requestAnimationFrame(ok));
+      }, width);
       await page.waitForSelector('.letter .mark');
       await page.waitForSelector('.proof .mark');
       await page.waitForSelector('svg.pencil path', { state: 'attached' });
