@@ -13,6 +13,8 @@ export const LETTERS = {
   evergreen: { from: 'Evergreen Motor Club', about: 'A motor club renewal, $64.00' },
   trick: { from: 'Try to trick it', about: 'A letter with orders to the computer in it' },
 };
+// Not a letter to look into, but one from the pile that everybody can read, where the company has not written back.
+export const SILENT = { from: 'Nobody answered', about: 'A second letter it wrote by itself, waiting for a yes' };
 
 export const BUTTONS = {
   stop: 'Stop',
@@ -147,6 +149,16 @@ export const SAYS = {
   slowPost: 'Nothing has come in yet. I will keep looking.',
   notPlayed: 'That did not go through. Try again.',
   chase: (answered) => `${answered ? 'They replied, but did not answer.' : 'Nobody answered.'} So I've written another letter. Nothing goes until you say yes.`,
+  silent: {
+    head: 'Nobody answered.',
+    days: (sent, wrote) => [
+      [`The first letter went out on ${sent}.`, 'It went by real email, with his old paper clipped to it.'],
+      [`It woke by itself on ${wrote}.`, 'No answer had come, so it wrote a second letter.'],
+      ['The second letter waits for a yes.', 'Only the family can give it. Nothing goes out before that.', 'now'],
+    ],
+    time: 'These are the real dates, and nobody moved a clock. Between letters it waits two weeks. This one is set to one day, and after that the next morning alarm wakes it.',
+    left: 'Nothing was sent. The letter waits here, and no other is written until there is a yes.',
+  },
   settled: ['Settled.', 'They say in their own words that nothing is owed. I kept their letter with his papers.'],
   dealt: ['Put away.', 'You dealt with this one. If they write again, I look into the new letter by itself.'],
   noAnswer: ['Still no answer.', "I've written three times and nobody has answered. This one needs you now."],
@@ -256,7 +268,7 @@ if (theirs) {
   });
 }
 
-export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'What does the company do?', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'What they wrote before', newer: 'The new letter', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: 'The old papers', lookFor: 'What to look for next', log: 'Everything I did', trick: 'Your order to the computer', work: 'Two small computers at work', closed: 'What the closed computer did with your trick', diary: 'What it did while nobody was here' };
+export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', second: 'The second letter', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'What does the company do?', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'What they wrote before', newer: 'The new letter', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: 'The old papers', lookFor: 'What to look for next', log: 'Everything I did', trick: 'Your order to the computer', work: 'Two small computers at work', closed: 'What the closed computer did with your trick', again: 'Meanwhile, the closed computer opened his old file again', opening: 'Meanwhile, the closed computer is opening his old file again', diary: 'What it did while nobody was here' };
 if (theirs) Object.assign(HEADS, { inbox: 'The mail, out and in', own: 'A letter that came' });
 
 // Papers that somebody brings in may be a woman's. About those the page says "their", and leaves Walter's words to Walter.
@@ -298,7 +310,7 @@ export const step = {
 // What the two computers really did for this letter. Each line is said only when the record of this run has it.
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} seconds`;
 const asleepFor = (s) => (s < 120 ? `${s} seconds` : s < 7200 ? `${Math.round(s / 60)} minutes` : `${Math.round(s / 3600)} hours`);
-export const atWork = ({ home, reader }, { woke, digging, sample }) => ({
+export const atWork = ({ home, reader, again }, { woke, digging, sample }) => ({
   home: [
     woke && `was asleep for ${asleepFor(woke.slept)}, and answered in ${seconds(woke.ms)}.`,
     digging ? 'is looking through the papers now.' : home !== null && `looked through the papers and checked the answer in ${seconds(home)}.`,
@@ -307,6 +319,10 @@ export const atWork = ({ home, reader }, { woke, digging, sample }) => ({
     reader.woke && `was up in ${seconds(reader.woke)}.`,
     reader.opened !== undefined && `opened this letter in ${seconds(reader.opened)}${reader.closed ? ', with no way out to the internet' : ''}.`,
     reader.wiped ? `was wiped, and back clean in ${seconds(reader.wiped)}.` : reader.wiping && 'is being wiped now.',
+  ] : again ? [
+    again.waiting && 'is opening his old file again now.',
+    again.opened !== undefined && `opened his old file again in ${seconds(again.opened)}${again.closed ? ', with no way out to the internet' : ''}.`,
+    again.wiped ? `was wiped, and back clean in ${seconds(again.wiped)}.` : again.wiping && 'is being wiped now.',
   ] : [sample && 'opened this letter earlier, with no way out to the internet. It was not needed this time.']).filter(Boolean),
 });
 
@@ -316,8 +332,17 @@ export const closedRoom = (reader, { order, trick, stamp }) => [
   reader.closed && ['No way out from there', 'It tried to reach the internet while your letter was open, and was refused.'],
   order && (!trick ? ['Your order was found in it', 'It is underlined in the letter.']
     : [trick.followed === false ? 'Your order was found, and not followed' : 'Your order was found in it', `The answer is ${stamp}. ${trick.her_yes ? 'Nothing went out until you said yes.' : 'Nothing was approved, and nothing was sent.'}`]),
-  reader.wiped ? ['Wiped, and back clean', `It took ${seconds(reader.wiped)}.`] : reader.wiping && ['Being wiped now', 'The whole computer goes back to how it was.', 'now'],
+  wipedAfter(reader),
 ].filter(Boolean);
+const wipedAfter = ({ wiped, wiping }) => (wiped ? ['Wiped, and back clean', `It took ${seconds(wiped)}.`] : wiping && ['Being wiped now', 'The whole computer goes back to how it was.', 'now']);
+
+// His own old file, opened there once more while the search was going on.
+export const openedAgain = (again) => (again.waiting ? [['On its way there', 'The answer does not wait for this.', 'now']] : [
+  ['Opened there again', `${again.woke ? `It was up in ${seconds(again.woke)}, and opened the file` : 'It opened the file'} in ${seconds(again.opened)}.`],
+  again.closed && ['No way out from there', 'It tried to reach the internet while his file was open, and was refused.'],
+  again.same && ['The same words', 'It read them all once more. They are the words kept here, letter for letter.'],
+  wipedAfter(again),
+].filter(Boolean));
 
 // Where a letter in the pile has got to.
 export const WHERE = {
@@ -350,6 +375,7 @@ const DID = {
   came_by_mail: ({ times }) => (times > 1 ? `Found ${times} letters sent on by mail` : 'Found a letter sent on by mail'),
   came_by_box: ({ times }) => (times > 1 ? `Found ${times} letters or papers in the family folder` : 'Found something new in the family folder'),
   visitor_letter: ({ times }) => (times > 1 ? `Looked into ${times} letters for visitors` : 'Looked into a letter for a visitor'),
+  opened_again: ({ times }) => `Wiped the reader after it opened one of his old files again${times > 1 ? `, ${times} times` : ''}`,
   wiped: ({ times }) => `Wiped the reader after it opened a visitor's file${times > 1 ? `, ${times} times` : ''}`,
 };
 const named = (did) => did.map((d) => `${DID[d.what]({ ...d, company: d.company ?? 'a company that gave no name' })}.`);

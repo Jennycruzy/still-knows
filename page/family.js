@@ -75,7 +75,7 @@ export function explain(card, stamp, { signal, read, quiet }) {
   const box = screen.querySelector('.verdict > div, .right');
   const choice = tongues();
   const side = document.body.dataset.screen === 'side';
-  if (side) screen.prepend(choice); else box.prepend(choice);
+  if (side || document.body.dataset.screen === 'silent') screen.prepend(choice); else box.prepend(choice);
   const body = side ? null : card.reply.body;
   const texts = (body ? [body] : [card.words, card.what_to_check, ...card.checks.map((c) => c.words), card.trick?.stopped_by]).filter((t) => typeof t === 'string').flatMap((t) => t.split('\n')).filter((t) => t.trim());
   const aloud = body ? body.split('\n').filter((t) => t.trim()) : [card.words ?? ''].filter(Boolean);

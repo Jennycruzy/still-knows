@@ -27,7 +27,7 @@ export async function ask(method, path, words, body) {
   const run = kept.runs[id];
   if (method !== 'GET' || (id && !run)) throw new Refused(404, 'not here');
   if (run && !more) return json(shown.has(id) ? run.card : run.before);
-  const page = kept.pages[path.replace(/\?soon=1$/, '')] ?? run?.more[more];
+  const page = kept.pages[path] ?? run?.more[more];
   if (!page) throw new Refused(404, 'not here');
   return json(page);
 }

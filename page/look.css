@@ -102,7 +102,7 @@ summary { min-height: 3rem; display: flex; align-items: center; cursor: pointer;
 .typed { font-family: var(--type); font-size: 1.1rem; line-height: 1.45; }
 
 /* The dig */
-[data-screen=dig] main, [data-screen=side] main, [data-screen=reply] main, [data-screen=sent] main, [data-screen=ending] main, [data-screen=pile] main, [data-screen=ask] main, [data-screen=own] main, [data-screen=papers] main, [data-screen=log] main, [data-screen=diary] main, [data-screen=removed] main, [data-screen=failed] main { padding: .9rem 1rem 2.5rem; width: 100%; max-width: 78rem; margin: 0 auto; }
+[data-screen=dig] main, [data-screen=side] main, [data-screen=reply] main, [data-screen=sent] main, [data-screen=ending] main, [data-screen=silent] main, [data-screen=pile] main, [data-screen=ask] main, [data-screen=own] main, [data-screen=papers] main, [data-screen=log] main, [data-screen=diary] main, [data-screen=removed] main, [data-screen=failed] main { padding: .9rem 1rem 2.5rem; width: 100%; max-width: 78rem; margin: 0 auto; }
 .pair { position: relative; display: grid; gap: 1.3rem; align-items: start; }
 .slot { display: grid; gap: 1.3rem; min-width: 0; }
 .beside, .checks, .matched, .pile, .note { background: var(--paper); padding: 1rem 1.1rem 1.1rem; box-shadow: 0 1px 1px #0004, 0 9px 22px #0004; }
@@ -134,6 +134,9 @@ summary { min-height: 3rem; display: flex; align-items: center; cursor: pointer;
 /* What the closed computer did with a visitor's own trick */
 .closed { background: var(--blue); color: var(--paper); padding: .9rem 1.1rem 1rem; margin-bottom: 1.2rem; box-shadow: 0 1px 1px #0004, 0 9px 22px #0004; }
 .closed h2 { font: 700 1.25rem/1.25 var(--slab); margin-bottom: .5rem; }
+.closed .file { margin: -.3rem 0 .7rem; }
+.closed h1 { font: 700 clamp(1.8rem, 7vw, 2.6rem)/1.1 var(--slab); margin-bottom: .8rem; }
+.closed .time { margin-top: .9rem; max-width: 44em; }
 .closed ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem 1.6rem; }
 .closed li { display: grid; grid-template-columns: 1.5rem 1fr; gap: .5rem; align-items: start; }
 .closed p { margin: 0; }
@@ -176,6 +179,9 @@ summary { min-height: 3rem; display: flex; align-items: center; cursor: pointer;
 .reply { position: relative; background: var(--paper); padding: 2.2rem 1.2rem 1.4rem; box-shadow: 0 1px 1px #0004, 0 9px 22px #0005; transform: rotate(-.4deg); }
 .reply h1 { font: 700 1.5rem/1.2 var(--slab); }
 .to { color: var(--soft); margin: .2rem 0 1rem; overflow-wrap: anywhere; }
+[data-screen=silent] .clipped { margin-bottom: 1.2rem; }
+[data-screen=silent] .inbox h2 { margin-bottom: .7rem; }
+.reply h2 { font: 700 1.5rem/1.2 var(--slab); }
 .typed p + p { margin-top: .8em; }
 textarea.typed { width: 100%; padding: .7rem; border: 2px solid var(--soft); background: #fff; color: var(--ink); resize: vertical; }
 .right .goes-to, .right .tell, .right > .link, .right > .acts > .link { color: var(--paper); }
@@ -352,6 +358,8 @@ main > .trick { margin-top: 1.4rem; }
   .left { display: block; }
   [data-screen=sent] main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 3rem; align-items: start; padding: 2.4rem 2.2rem 3rem; }
   .inbox { margin-top: 0; }
+  [data-screen=silent] main { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 0 3rem; align-items: start; padding: 1.4rem 2.2rem 3rem; }
+  [data-screen=silent] main > :is(.tongues, .closed) { grid-column: 1 / -1; }
   [data-screen=ending] main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 3rem; align-items: start; padding: 2.4rem 2.2rem 3rem; }
   [data-screen=pile] main { padding: 2.2rem 2.2rem 3rem; }
   [data-screen=ask] main, [data-screen=own] main, [data-screen=papers] main, [data-screen=log] main, [data-screen=diary] main { padding: 2.2rem 2.2rem 3rem; }
