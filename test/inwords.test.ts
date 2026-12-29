@@ -69,7 +69,7 @@ function translator(answer: (n: string, line: string) => string) {
     assert.equal(job, 'small');
     const text = (messages[0] as { text: string }).text;
     seen.push(text);
-    return says(text.split('\n').map((l) => { const [, n, line] = /^(\d+)\. (.*)$/.exec(l)!; return `${n}. ${answer(n, line)}`; }).join('\n'));
+    return says(text.split('\n').filter((l) => /^\d/.test(l)).map((l) => { const [, n, line] = /^(\d+)\. (.*)$/.exec(l)!; return `${n}. ${answer(n, line)}`; }).join('\n'));
   };
   return { ask, seen };
 }
@@ -90,6 +90,16 @@ test('a sentence is asked for once and kept, and goes when the visit goes', asyn
   assert.ok(keptIn(db).every((r) => r.archive_id === visit));
   deleteVisit(db, '/nowhere', visit);
   assert.deepEqual(keptIn(db), []);
+});
+
+test('the model is told what kind of thing a mark stands for, and never the thing itself', async () => {
+  const db = freshDb();
+  const row = letterWith(db, visitOf(db, 'm'), 'Check at home for a March 2014 receipt for $118.00.');
+  const { ask, seen } = translator(() => 'Revise en casa un recibo de ⟦1⟧ por ⟦2⟧.');
+  const got = await inWordsFrom(db, ask)(row, 'es');
+  assert.match(seen[0], /^Marks in 1: ⟦1⟧ month, ⟦2⟧ sum\n/);
+  assert.doesNotMatch(seen[0], /March|118/);
+  assert.ok(Object.values(got).includes('Revise en casa un recibo de marzo de 2014 por $118.00.'));
 });
 
 test('what cannot be trusted is not shown, and not asked for again', async () => {
