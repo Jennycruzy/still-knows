@@ -17,6 +17,7 @@ import type { BlackOut, Unzip } from './reader_client.ts';
 import { askPapers } from './question.ts';
 import { changeReply, isOpen, replyOf, type Page, type ReplyRow } from './replies.ts';
 import { keepsakeFor, putKeepsakeAway } from './keepsake.ts';
+import { asleepFor } from './nap.ts';
 import { pagesOf, textOf, type PaperRow } from './search.ts';
 import type { Post } from './send.ts';
 import { NoWords, SaidEnough, type Speech } from './sound.ts';
@@ -26,6 +27,7 @@ import { deleteVisit, findVisit, forgetCookie, startVisit, type Visit } from './
 
 export type Home = {
   db: Db; dataDir: string; pageDir: string; digs: Digs; post: Post; speech: Speech | null; blackOut: BlackOut | null; cameIn?: () => void;
+  woke?: () => number | null; // how many seconds the machine had slept, when this very request woke it
   day?: Day | null; // the daily job, which a visitor may run early for one letter
   company?: Company | null; // the sample company, on the public page only
   meaning?: Parameters<typeof askPapers>[2];
@@ -565,6 +567,11 @@ async function answer(home: Home, req: IncomingMessage, res: ServerResponse) {
 export function serve(home: Home): Server {
   return createServer((req, res) => {
     for (const [k, v] of Object.entries(SAFETY)) res.setHeader(k, v);
+    const slept = home.woke?.() ?? null;
+    if (slept !== null) {
+      logLine(home.db, { kind: 'wake', text: `someone opened the page and woke me after ${asleepFor(slept)} asleep`, public: true });
+      res.setHeader('server-timing', `asleep;dur=${slept * 1000}`); // the page tells how quickly it got its answer all the same
+    }
     answer(home, req, res).catch((e) => {
       const code = e instanceof Refused ? e.code : e instanceof WrongState ? 409 : 503;
       if (code === 503 && !(e instanceof Refused)) console.error(e);

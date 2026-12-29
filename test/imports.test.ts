@@ -60,6 +60,7 @@ const BANS: [file: string, never: string[], except: string[], deep: boolean][] =
   ['src/home/money.ts', [CONNECTORS], [MODEL], false],
   ['src/home/events.ts', [CONNECTORS], [], false],
   ['src/home/digs.ts', [APPROVE, CONNECTORS, ...home('agent', 'send', 'routes')], [MODEL], false],
+  ['src/home/atwork.ts', ['src/'], ['src/config.ts', ...home('cases', 'db', 'events')], false],
   ['src/home/view.ts', [APPROVE, CONNECTORS, ...home('agent', 'send', 'run')], [], false],
   ['src/home/tricks.ts', ['src/'], home('cases', 'db', 'events', 'facts', 'search'), false],
   ['src/home/shown.ts', ['src/'], home('cases', 'db', 'facts'), false],

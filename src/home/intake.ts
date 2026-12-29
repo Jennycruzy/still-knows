@@ -4,7 +4,8 @@ import { basename, dirname, join, relative } from 'node:path';
 import { config } from '../config.ts';
 import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
 import { inWords, writtenOn } from './facts.ts';
-import type { Read, ReadFile } from './reader_client.ts';
+import { readerSaid } from './atwork.ts';
+import type { Read, Reader } from './reader_client.ts';
 import type { PaperRow } from './search.ts';
 import { papersFolder } from './visits.ts';
 
@@ -113,13 +114,19 @@ function keepWords(db: Db, dataDir: string, paper: PaperRow, read: Read) {
 
 // Set while the reader may still hold a visitor's file. Nothing else is opened there until it has been wiped.
 let traces = false;
+// Set while we watch it come back clean. The next file waits for that, and nobody else does.
+let wiping: Promise<void> | null = null;
 
 // One at a time: a letter before his papers, then oldest first. The reader is wiped after every file a visitor sent.
 // If the reader cannot be reached the paper waits for next time.
-export async function readWaiting(db: Db, dataDir: string, read: ReadFile): Promise<number> {
+export async function readWaiting(db: Db, dataDir: string, read: Reader): Promise<number> {
   let count = 0;
   for (;;) {
     const paper = db.prepare("SELECT * FROM papers WHERE state = 'waiting' ORDER BY role = 'demand' DESC, id LIMIT 1").get() as PaperRow | undefined;
+    if (paper && wiping) {
+      await wiping;
+      continue;
+    }
     if (traces) {
       await read(Buffer.from('nothing'), 'nothing.txt', 1, { wipe: true });
       traces = false;
@@ -138,6 +145,9 @@ export async function readWaiting(db: Db, dataDir: string, read: ReadFile): Prom
       if (!db.prepare('SELECT 1 FROM papers WHERE id = ?').get(paper.id)) continue;
       keepWords(db, dataDir, paper, words);
       count++;
+      if (!visitor || !words.took) continue;
+      readerSaid(db, paper.id, words.took);
+      if (read.clean) wiping = read.clean().catch(() => null).then((wiped) => readerSaid(db, paper.id, { wiped })).finally(() => { wiping = null; });
     } catch (e) {
       if (!db.prepare('SELECT 1 FROM papers WHERE id = ?').get(paper.id)) continue;
       db.prepare("UPDATE papers SET state = 'waiting' WHERE id = ? AND state = 'reading'").run(paper.id);

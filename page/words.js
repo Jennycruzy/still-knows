@@ -233,7 +233,7 @@ if (theirs) {
   });
 }
 
-export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'What does the company do?', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'What they wrote before', newer: 'The new letter', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: 'The old papers', log: 'Everything I did', trick: 'Your order to the computer' };
+export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'What does the company do?', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'What they wrote before', newer: 'The new letter', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: 'The old papers', log: 'Everything I did', trick: 'Your order to the computer', work: 'Two small computers at work' };
 if (theirs) Object.assign(HEADS, { inbox: 'The mail, out and in', own: 'A letter that came' });
 
 // Papers that somebody brings in may be a woman's. About those the page says "their", and leaves Walter's words to Walter.
@@ -271,6 +271,21 @@ export const step = {
   paper_opened: ({ name, doc_date }) => `Opened ${name}${doc_date ? `, ${day(doc_date)}` : ''}.`,
   paper_found: ({ name }) => `This one matters: ${name}.`,
 };
+
+// What the two computers really did for this letter. Each line is said only when the record of this run has it.
+const seconds = (ms) => `${(ms / 1000).toFixed(1)} seconds`;
+const asleepFor = (s) => (s < 120 ? `${s} seconds` : s < 7200 ? `${Math.round(s / 60)} minutes` : `${Math.round(s / 3600)} hours`);
+export const atWork = ({ home, reader }, { woke, digging, sample }) => ({
+  home: [
+    woke && `was asleep for ${asleepFor(woke.slept)}, and answered in ${seconds(woke.ms)}.`,
+    digging ? 'is looking through the papers now.' : home !== null && `looked through the papers and checked the answer in ${seconds(home)}.`,
+  ].filter(Boolean),
+  reader: (reader ? [
+    reader.woke && `was up in ${seconds(reader.woke)}.`,
+    reader.opened !== undefined && `opened this letter in ${seconds(reader.opened)}, with no way out to the internet.`,
+    reader.wiped ? `was wiped, and back clean in ${seconds(reader.wiped)}.` : reader.wiping && 'is being wiped now.',
+  ] : [sample && 'opened this letter earlier, with no way out to the internet. It was not needed this time.']).filter(Boolean),
+});
 
 // Where a letter in the pile has got to.
 export const WHERE = {

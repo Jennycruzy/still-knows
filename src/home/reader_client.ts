@@ -3,6 +3,8 @@ import { through } from '../gate.ts';
 
 // The only file that asks the reader to open something. What comes back is words and pictures, never the file.
 
+// How long it took to wake up, if it was asleep, and then to open the file.
+export type Took = { woke: number | null; opened: number };
 type Line = { start: number; end: number; box: number[] | null };
 export type ReadPage = { page: number; text: string; lines: Line[]; png: string | null };
 export type ReadChunk = { page: number; char_start: number; char_end: number; box: number[] | null; text: string };
@@ -12,7 +14,9 @@ export type Read =
   | { how: 'locked' }
   | { how: 'unopened'; why: string };
 // A stranger's file has a shorter limit on sound, and the reader can be told to wipe itself once it has answered.
-export type ReadFile = (bytes: Buffer, name: string, pages: number, more?: { sound_seconds?: number; wipe?: boolean }) => Promise<Read>;
+export type ReadFile = (bytes: Buffer, name: string, pages: number, more?: { sound_seconds?: number; wipe?: boolean }) => Promise<Read & { took?: Took }>;
+// After a stranger's file it can also be watched until it is back, clean, and we are told how long that took.
+export type Reader = ReadFile & { clean?: () => Promise<number | null> };
 
 export type Unzip = (zip: Buffer) => Promise<{ files: { name: string; bytes: Buffer }[] } | { refused: string }>;
 
@@ -22,12 +26,36 @@ export type BlackOut = (png: Buffer, boxes: number[][], wipe?: boolean) => Promi
 
 const wait = (seconds: number) => new Promise((ok) => setTimeout(ok, seconds * 1000));
 
-export function readerAt(base: string, busyWait = config.reader_busy_wait_seconds): ReadFile {
-  return async (bytes, name, pages, { sound_seconds, wipe } = {}) => {
+export function readerAt(base: string, busyWait = config.reader_busy_wait_seconds): Reader {
+  const at = base.replace(/\/$/, '');
+  const read: Reader = async (bytes, name, pages, { sound_seconds, wipe } = {}) => {
+    const woke = wipe ? await waking(at) : null;
     const asked = new URLSearchParams({ name, pages: String(pages), ...(sound_seconds ? { sound_seconds: String(sound_seconds) } : {}), ...(wipe ? { wipe: '1' } : {}) });
-    const { status, body } = await handOver(`${base.replace(/\/$/, '')}/open?${asked}`, bytes, busyWait);
-    return status === 200 ? (body as Read) : { how: 'unopened', why: status === 504 ? 'took too long' : 'damaged' };
+    const { status, body, ms } = await handOver(`${at}/open?${asked}`, bytes, busyWait);
+    return { ...(status === 200 ? (body as Read) : { how: 'unopened', why: status === 504 ? 'took too long' : 'damaged' } as const), took: { woke, opened: ms } };
   };
+  read.clean = () => backClean(at);
+  return read;
+}
+
+// The first question after a sleep is answered only once it is up. One that is awake answers at once.
+async function waking(at: string): Promise<number | null> {
+  const from = Date.now();
+  const res = await through(`${at}/ready`, { signal: AbortSignal.timeout(config.reader_wake_seconds * 1000) }).catch(() => null);
+  const ms = Date.now() - from;
+  return res?.ok && ms >= config.reader_was_asleep_ms ? ms : null;
+}
+
+// Once it has been told to wipe itself it says it is busy until it is gone. The first other answer comes from a clean one.
+async function backClean(at: string): Promise<number | null> {
+  const from = Date.now();
+  const ms = () => Date.now() - from;
+  while (ms() < config.reader_wake_seconds * 1000) {
+    const res = await through(`${at}/open?pages=0`, { method: 'POST', body: '', signal: AbortSignal.timeout(config.reader_wake_seconds * 1000) }).catch(() => null);
+    if (res?.status === 400) return ms() < config.reader_wake_seconds * 1000 ? ms() : null;
+    await wait(0.1);
+  }
+  return null;
 }
 
 // A zip is taken apart there too, and what was in it is wiped away with it.
@@ -40,15 +68,16 @@ export function unzipAt(base: string, busyWait = config.reader_busy_wait_seconds
 }
 
 // While it is busy or wiping itself we wait. The first call may only wake it.
-async function handOver(url: string, bytes: Buffer, busyWait: number): Promise<{ status: number; body: unknown }> {
+async function handOver(url: string, bytes: Buffer, busyWait: number): Promise<{ status: number; body: unknown; ms: number }> {
   let away = 0;
   for (let busy = 0; busy < config.reader_busy_tries; ) {
     let status = 0;
+    const from = Date.now();
     try {
       const res = await through(url, { method: 'POST', body: new Uint8Array(bytes), signal: AbortSignal.timeout((config.reader_seconds_per_file + 30) * 1000) });
       status = res.status;
-      if (status === 200) return { status, body: await res.json() };
-      if ([400, 413, 504].includes(status)) return { status, body: await res.json().catch(() => ({})) };
+      if (status === 200) return { status, body: await res.json(), ms: Date.now() - from };
+      if ([400, 413, 504].includes(status)) return { status, body: await res.json().catch(() => ({})), ms: Date.now() - from };
     } catch {}
     if (status === 429) {
       busy++;

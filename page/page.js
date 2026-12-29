@@ -1,8 +1,8 @@
-import { ask as call, follow, Refused } from './live.js';
+import { ask as call, follow, Refused, wokenFor } from './live.js';
 import { choose, hisPapers, lookWhatIsHeld, ownLetter, startHolding, trickSlip } from './own.js';
 import { hush, sound } from './sound.js';
 import { button, coverLines, h, pencil, sheet } from './sheet.js';
-import { about, BUTTONS, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, logWords, ranOn, step, theirs } from './words.js';
+import { about, atWork, BUTTONS, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, logWords, ranOn, step, theirs } from './words.js';
 
 const screen = document.getElementById('screen');
 const said = document.getElementById('said');
@@ -151,6 +151,13 @@ function heSaid(note, kept) {
 
 const checkLine = (c) => h('li', { class: c.passed ? 'yes' : 'no' }, h('span', { class: 'tick', 'aria-hidden': 'true' }), h('span', { class: 'unseen' }, c.passed ? 'Yes. ' : 'No. '), c.words);
 
+// The two computers, in small print under everything else.
+function twoAtWork(id, card, digging = false) {
+  const told = card.work && atWork(card.work, { digging, woke: wokenFor(id), sample: !card.kept && !theirs });
+  const rows = Object.entries(told ?? {}).filter(([, said]) => said.length);
+  return h('section', { class: 'work', hidden: !rows.length }, h('h2', {}, HEADS.work), rows.map(([name, said]) => h('p', {}, h('b', {}, name), ' ', said.join(' It '))));
+}
+
 async function dig(id, card, signal) {
   const steps = h('ol', { class: 'steps' });
   const its = about(card.kept);
@@ -161,8 +168,9 @@ async function dig(id, card, signal) {
   const slot = h('div', { class: 'slot' }, pile);
   const pair = h('div', { class: 'pair' }, await letterSheet(card.letter), slot);
   if (signal.aborted) return;
+  let work = twoAtWork(id, card, true);
   const wroteBefore = card.earlier.length ? h('section', { class: 'slip' }, h('p', {}, SAYS.byItself)) : null;
-  show('dig', h('h1', { class: 'unseen' }, its.dig), wroteBefore, pair, h('section', { class: 'beside' }, h('h2', {}, its.dig), steps, h('div', { class: 'acts' }, stop)), earlierLetters(card));
+  show('dig', h('h1', { class: 'unseen' }, its.dig), wroteBefore, pair, h('section', { class: 'beside' }, h('h2', {}, its.dig), steps, h('div', { class: 'acts' }, stop)), work, earlierLetters(card));
 
   let end = null;
   let checked = false;
@@ -173,7 +181,12 @@ async function dig(id, card, signal) {
 
   await follow(`/api/cases/${id}/events`, SAYS.asleep, signal, (event, data) => {
     if (event === 'verdict' || event === 'stuck' || event === 'stopped') end = { event, data };
-    if (event === 'paper_opened') inTurn(async () => {
+    if (event === 'reader') {
+      card.work.reader = { ...card.work.reader, ...data, wiping: false };
+      const now = twoAtWork(id, card, true);
+      work.replaceWith(now);
+      work = now;
+    } else if (event === 'paper_opened') inTurn(async () => {
       riffle.append(h('p', {}, h('strong', { class: 'file' }, data.name), day(data.doc_date)));
       while (riffle.children.length > 4) riffle.firstChild.remove();
       add(h('li', {}, step.paper_opened(data)));
@@ -296,7 +309,7 @@ async function sideBySide(id, card, justNow, signal) {
   const trick = card.trick ? trickSlip(card.trick, STAMPS[card.answer], plainWords, signal) : null;
   // With no paper to lay beside the letter, the word about its orders lies there.
   const pair = h('div', { class: 'pair' }, letter, h('div', { class: 'slot' }, proof ?? trick, second ?? null));
-  show('side', wroteSince(card), verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, card.look_again ? newPapers(id) : null, pair, proof ? trick : null, acts, h('div', { class: 'reasons' }, words, checks), earlierLetters(card));
+  show('side', wroteSince(card), verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, card.look_again ? newPapers(id) : null, pair, proof ? trick : null, acts, h('div', { class: 'reasons' }, words, checks), twoAtWork(id, card), earlierLetters(card));
   if (justNow) {
     screen.classList.add('fresh');
     sound('stamp', calm.matches ? 0 : 1.15);

@@ -121,7 +121,7 @@ if (import.meta.main) {
   const cameIn = () => door && Date.now() - door.lookedAt() >= config.door_look_again_seconds * 1000 && look();
 
   const site: Home = {
-    db, dataDir, digs, post, cameIn, day, company, meaning, cleared, ...(theirs ? { seat: FAMILY, theirs } : {}),
+    db, dataDir, digs, post, cameIn, woke: () => nap.justWoke(), day, company, meaning, cleared, ...(theirs ? { seat: FAMILY, theirs } : {}),
     read: READER_URL ? readAll : null, unzip: READER_URL ? unzipAt(READER_URL) : null,
     speech: voice && speechFrom(db, dataDir, voice), blackOut: READER_URL ? blackOutAt(READER_URL) : null,
     pageDir: join(import.meta.dirname, '../../page'),
@@ -133,5 +133,5 @@ if (import.meta.main) {
   const secret = () => (mailer && MAIL_SECRET_FILE && existsSync(MAIL_SECRET_FILE) ? readFileSync(MAIL_SECRET_FILE, 'utf8').trim() : null);
   if (MAIL_DOOR_PORT) mailDoor(secret, knocked, open).listen(Number(MAIL_DOOR_PORT));
   // The same page with the lasting pile as its own. Only this machine can reach it, so nobody from outside can say yes there.
-  if (process.env.PILE_PORT) serve({ ...site, seat: FAMILY }).listen(Number(process.env.PILE_PORT), '127.0.0.1');
+  if (process.env.PILE_PORT) serve({ ...site, woke: undefined, seat: FAMILY }).listen(Number(process.env.PILE_PORT), '127.0.0.1');
 }

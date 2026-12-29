@@ -21,12 +21,12 @@ const pageDir = join(import.meta.dirname, '../page');
 const mail = localMail();
 const servers: { close(): void }[] = [];
 
-async function site(ask: any, speech: any = null) {
+async function site(ask: any, speech: any = null, more = {}) {
   const { db, dataDir } = house!;
   const post = startPost({ db, dataDir, mailer: mail.mailer });
   const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask: house!.ask });
   const company = startCompany({ db, mailer: { ...mail.mailer, send: async (m) => (mail.write(m.to, m.body), { id: 'played' }) }, inbox: 'company@still-knows.example' });
-  const server = serve({ post, room, company, day: { db, dataDir, ask: house!.ask, post, room }, speech, blackOut: plainBlackOut, db, dataDir, digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }), pageDir });
+  const server = serve({ post, room, company, day: { db, dataDir, ask: house!.ask, post, room }, speech, blackOut: plainBlackOut, db, dataDir, digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }), pageDir, ...more });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   servers.push(server);
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
@@ -181,6 +181,27 @@ test('button-words: each screen has its buttons, word for word', { skip }, async
   await page.click('text=See the reply');
   await page.waitForSelector('.reply');
   assert.deepEqual((await buttons(page)).filter((b) => /^(Yes|Change|Read it)/.test(b)), ['Yes, send it', 'Change the words', 'Read it to me']);
+  await done();
+});
+
+test('the two computers are shown at work under the answer, and a wake-up only beside the letter it was for', { skip }, async () => {
+  let slept: number | null = 3420;
+  const url = await site(house!.ask, null, { woke: () => { const now = slept; slept = null; return now; } });
+  const { page, errors, done } = await visit(url);
+  await page.click('text=A letter came');
+  await page.waitForSelector('.stamp');
+  const work = await page.innerText('.work');
+  assert.match(work, /home was asleep for 57 minutes, and answered in \d+\.\d seconds\. It looked through the papers and checked the answer in \d+\.\d seconds\./);
+  assert.match(work, /reader opened this letter earlier, with no way out to the internet\. It was not needed this time\./);
+  const [stamp, strip] = [await page.locator('.stamp').boundingBox(), await page.locator('.work').boundingBox()];
+  assert.ok(strip.y > stamp.y + stamp.height, 'it lies under the answer');
+  await page.waitForTimeout(1500);
+  await look(page, 'work');
+  await page.goto(url);
+  await page.click('text=A letter came');
+  await page.waitForSelector('.stamp');
+  assert.doesNotMatch(await page.innerText('.work'), /asleep/);
+  assert.deepEqual(errors, []);
   await done();
 });
 

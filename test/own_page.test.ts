@@ -46,10 +46,10 @@ if (house) {
     db, dataDir, post, room, speech: null, blackOut: plainBlackOut, day: { db, dataDir, ask, post, room }, pageDir: join(import.meta.dirname, '../page'),
     company: startCompany({ db, mailer: mail.mailer, inbox: 'company@still-knows.example' }),
     digs: startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 60 } }),
-    read: () => (reading = reading.then(() => readWaiting(db, dataDir, async (bytes, name) => {
+    read: () => (reading = reading.then(() => readWaiting(db, dataDir, Object.assign(async (bytes: Buffer, name: string) => {
       if (/slow/.test(name)) await new Promise((ok) => setTimeout(ok, 3000));
-      return takesWords(bytes, name);
-    }))),
+      return { ...(await takesWords(bytes, name, 1)), took: { woke: 5564, opened: 827 } };
+    }, { clean: () => new Promise<number>((ok) => setTimeout(() => ok(5430), 40)) })))),
     unzip: async (bytes) => {
       try {
         return { files: unzip(bytes, { files: config.zip_files, bytes: config.zip_unpacked_mb * 1e6 }) };
@@ -105,6 +105,9 @@ test('her own letter: told what happens to it first, then his papers settle it, 
   await page.waitForSelector('.stamp');
   assert.equal(await page.innerText('.stamp'), "CAN'T TELL");
   assert.match(await page.innerText('main'), /This is the first letter I have for this family/);
+  const work = await page.innerText('.work');
+  assert.match(work, /home looked through the papers and checked the answer in \d+\.\d seconds\./);
+  assert.match(work, /reader was up in 5\.6 seconds\. It opened this letter in 0\.8 seconds, with no way out to the internet\. It was wiped, and back clean in 5\.4 seconds\./);
   assert.equal(await page.locator('main >> text=Ask out loud').count(), 0);
   assert.ok(await page.isVisible('#holding >> text=Remove my files now'));
 

@@ -11,6 +11,21 @@ export class Refused extends Error {
   }
 }
 
+// When a question woke the machine, the answer says how long it had slept. The browser knows how long the answer took.
+let woken = null;
+const watch = new PerformanceObserver((list) => {
+  for (const e of list.getEntries()) {
+    const nap = e.serverTiming?.find((t) => t.name === 'asleep');
+    if (nap) woken = { slept: Math.round(nap.duration / 1000), ms: e.responseStart - e.requestStart };
+  }
+});
+for (const type of ['navigation', 'resource']) watch.observe({ type, buffered: true });
+// It belongs to the first letter that is looked into after it, and to no other.
+export function wokenFor(id) {
+  if (woken) woken.id ??= id;
+  return woken?.id === id ? woken : null;
+}
+
 let waiting = 0;
 async function whileSlow(words, work) {
   let shown = false;

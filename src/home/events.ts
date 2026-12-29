@@ -4,9 +4,9 @@ import { logLine, type Db } from './db.ts';
 // What the page watches while a letter is worked on. Every step is kept, so a second tab or a lost
 // connection gets the same steps again. None of these lines are public.
 
-export type LiveEvent = 'queued' | 'recorded' | 'letter_read' | 'search' | 'paper_opened' | 'paper_found' | 'check' | 'verdict' | 'reply_ready' | 'stuck' | 'stopped';
+export type LiveEvent = 'queued' | 'recorded' | 'letter_read' | 'search' | 'paper_opened' | 'paper_found' | 'check' | 'verdict' | 'reply_ready' | 'stuck' | 'stopped' | 'reader';
 export const LAST: LiveEvent[] = ['reply_ready', 'stuck', 'stopped'];
-const NAMES = "'queued','recorded','letter_read','search','paper_opened','paper_found','check','verdict','reply_ready','stuck','stopped'";
+const NAMES = "'queued','recorded','letter_read','search','paper_opened','paper_found','check','verdict','reply_ready','stuck','stopped','reader'";
 
 export type Step = { seq: number; event: LiveEvent; data: Record<string, unknown> };
 

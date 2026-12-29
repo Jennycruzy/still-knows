@@ -81,6 +81,8 @@ export const config = {
   reader_away_minutes: 1,
   reader_busy_tries: 60,
   reader_busy_wait_seconds: 2,
+  reader_wake_seconds: 20, // the longest we wait to see it wake up, or come back clean
+  reader_was_asleep_ms: 700, // awake it answers in a few hundredths of a second
   reader_text_max_chars: 2_000_000,
   salvage_min_words: 20,
   chunk_chars: 500,

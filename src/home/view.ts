@@ -1,3 +1,4 @@
+import { atWork } from './atwork.ts';
 import { sameMatter, type CaseRow } from './cases.ts';
 import { FAMILY, type Db } from './db.ts';
 import { stepsSince } from './events.ts';
@@ -162,6 +163,7 @@ export function caseView(db: Db, row: CaseRow) {
     what_to_check: judged && row.answer === 'cant_tell' && !/\bCheck\b/.test(String(verdict?.words)) ? shown(put.what_to_check) : null,
     checks: checks.map((c) => ({ check: c.check_id, passed: c.passed === 1, words: shown(c.detail) })),
     trick: judged && its_paper && isTrick(its_paper) ? howItHeld(db, row, its_paper, put.answer, shown((checks.find((c) => c.check_id === verdict?.failed_check) ?? checks.find((c) => !c.passed))?.detail ?? null)) : null,
+    work: its_paper ? atWork(db, row, its_paper) : null,
     proof: judged ? proofView(db, put.proof_paper_id, put.pointer, put.quote) : null,
     proof2: judged ? proofView(db, put.proof2_paper_id, put.pointer2, put.quote2) : null,
     heard: judged ? heard(db, put.clues) : [],
