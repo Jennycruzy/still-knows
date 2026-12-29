@@ -12,7 +12,7 @@ import { withinTheDay } from './money.ts';
 import { asleepFor, startNap } from './nap.ts';
 import { mailFromStart, startMailroom } from './mail.ts';
 import { boxFromStart, startFamilyCopy } from './familycopy.ts';
-import { readWaiting, shelveFamily } from './intake.ts';
+import { askBeside, comingClean, openBeside, readWaiting, shelveFamily } from './intake.ts';
 import { startForwarded } from './forwarded.ts';
 import { clearSpaces, MeaningAway, meaningFromStart, placeLetters, placeNew } from './meaning.ts';
 import { startCompany } from './play_company.ts';
@@ -85,12 +85,14 @@ if (import.meta.main) {
     // The next file does not wait for this one to be placed by meaning.
     placing = placing.then(() => awake(placeAll)).catch((e) => console.error(e));
   };
+  // His own old file, opened there again while a letter of ours is looked into. It takes its turn like any other.
+  const again = () => void (reading = reading.then(() => awake(() => openBeside(db, dataDir, readerAt(READER_URL!)))).then((more) => { if (more) again(); }).catch((e) => console.error(e)));
   const readAndPlaced = () => readAll().then(() => placing);
   if (READER_URL) readAll();
 
   const ask = modelFromStart(process.env);
   const mailer = mailFromStart(process.env);
-  const digs = startDigs({ db, dataDir, ask, meaning, by_post: theirs && !mailer });
+  const digs = startDigs({ db, dataDir, ask, meaning, by_post: theirs && !mailer, beside: READER_URL && !theirs ? (case_id, paper) => { if (askBeside(db, case_id, paper)) again(); } : undefined });
   const post = startPost({ db, dataDir, mailer, family: theirs, company: process.env.COMPANY_INBOX });
   const forwarded = mailer && process.env.LETTERS_FROM ? startForwarded({ db, dataDir, mailer, from: process.env.LETTERS_FROM.split(',') }) : null;
   const small = withinTheDay(db, ask);
@@ -128,7 +130,7 @@ if (import.meta.main) {
   const site: Home = {
     db, dataDir, digs, post, cameIn, woke: () => nap.justWoke(), day, company, meaning, cleared, ...(theirs ? { seat: FAMILY, theirs } : {}),
     read: READER_URL ? readAll : null, wake: READER_URL ? wakerOf(READER_URL) : undefined, unzip: READER_URL ? unzipAt(READER_URL) : null,
-    speech: voice && speechFrom(db, dataDir, voice, undefined, undefined, tonguesAt(process.env.VOICE_URL!)), inWords: inWordsFrom(db, small), blackOut: READER_URL ? blackOutAt(READER_URL) : null,
+    speech: voice && speechFrom(db, dataDir, voice, undefined, undefined, tonguesAt(process.env.VOICE_URL!)), inWords: inWordsFrom(db, small), blackOut: READER_URL ? blackOutAt(READER_URL, comingClean) : null,
     pageDir: join(import.meta.dirname, '../../page'),
   };
   const page = serve(site);

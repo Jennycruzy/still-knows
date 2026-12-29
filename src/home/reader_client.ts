@@ -15,8 +15,9 @@ export type Read =
   | { how: 'locked' }
   | { how: 'unopened'; why: string };
 // A stranger's file has a shorter limit on sound, and the reader can be told to wipe itself once it has answered. With `stay`
-// it keeps still for one more file that comes with the same word, and opens nothing else before it is wiped.
-export type ReadFile = (bytes: Buffer, name: string, pages: number, more?: { sound_seconds?: number; wipe?: boolean; stay?: string }) => Promise<Read & { took?: Took }>;
+// it keeps still for one more file that comes with the same word, and opens nothing else before it is wiped. With `within`
+// it is asked once, for that many seconds and no longer, waking up included.
+export type ReadFile = (bytes: Buffer, name: string, pages: number, more?: { sound_seconds?: number; wipe?: boolean; stay?: string; within?: number }) => Promise<Read & { took?: Took }>;
 // After a stranger's file it can also be watched until it is back, clean, and we are told how long that took.
 export type Reader = ReadFile & { clean?: () => Promise<number | null> };
 
@@ -30,10 +31,11 @@ const wait = (seconds: number) => new Promise((ok) => setTimeout(ok, seconds * 1
 
 export function readerAt(base: string, busyWait = config.reader_busy_wait_seconds): Reader {
   const at = base.replace(/\/$/, '');
-  const read: Reader = async (bytes, name, pages, { sound_seconds, wipe, stay } = {}) => {
-    const woke = wipe || stay ? await waking(at) : null;
+  const read: Reader = async (bytes, name, pages, { sound_seconds, wipe, stay, within } = {}) => {
+    const until = within && AbortSignal.timeout(within * 1000);
+    const woke = wipe || stay ? await waking(at, until || undefined) : null;
     const asked = new URLSearchParams({ name, pages: String(pages), ...(sound_seconds ? { sound_seconds: String(sound_seconds) } : {}), ...(wipe ? { wipe: '1' } : {}), ...(stay ? { stay } : {}) });
-    const { status, body, ms } = await handOver(`${at}/open?${asked}`, bytes, busyWait);
+    const { status, body, ms } = await (until ? askedOnce(`${at}/open?${asked}`, bytes, until) : handOver(`${at}/open?${asked}`, bytes, busyWait));
     const { closed, ...said } = body as Read & { closed?: unknown };
     return { ...(status === 200 ? (said as Read) : { how: 'unopened', why: status === 504 ? 'took too long' : 'damaged' } as const), took: { woke, opened: ms, ...(typeof closed === 'boolean' && { closed }) } };
   };
@@ -52,9 +54,9 @@ export function wakerOf(base: string): () => void {
 }
 
 // The first question after a sleep is answered only once it is up. One that is awake answers at once.
-async function waking(at: string): Promise<number | null> {
+async function waking(at: string, until = AbortSignal.timeout(config.reader_wake_seconds * 1000)): Promise<number | null> {
   const from = Date.now();
-  const res = await through(`${at}/ready`, { signal: AbortSignal.timeout(config.reader_wake_seconds * 1000) }).catch(() => null);
+  const res = await through(`${at}/ready`, { signal: until }).catch(() => null);
   const ms = Date.now() - from;
   return res?.ok && ms >= config.reader_was_asleep_ms ? ms : null;
 }
@@ -80,6 +82,14 @@ export function unzipAt(base: string, busyWait = config.reader_busy_wait_seconds
   };
 }
 
+async function askedOnce(url: string, bytes: Buffer, signal: AbortSignal): Promise<{ status: number; body: unknown; ms: number }> {
+  const from = Date.now();
+  const res = await through(url, { method: 'POST', body: new Uint8Array(bytes), signal }).catch(() => null);
+  const body = res?.status === 200 && (await res.json().catch(() => null));
+  if (!body) throw new ReaderAway();
+  return { status: 200, body, ms: Date.now() - from };
+}
+
 // While it is busy or wiping itself we wait. The first call may only wake it.
 async function handOver(url: string, bytes: Buffer, busyWait: number): Promise<{ status: number; body: unknown; ms: number }> {
   let away = 0;
@@ -100,11 +110,20 @@ async function handOver(url: string, bytes: Buffer, busyWait: number): Promise<{
   throw new ReaderAway();
 }
 
-export function blackOutAt(base: string): BlackOut {
+// `clean` is waited for first. If it is busy with another file she waits a moment, and still gets her page.
+export function blackOutAt(base: string, clean: () => Promise<void> | null = () => null, busyWait = config.reader_busy_wait_seconds): BlackOut {
   return async (png, boxes, wipe = false) => {
-    const res = await through(`${base.replace(/\/$/, '')}/redact${wipe ? '?wipe=1' : ''}`, {
-      method: 'POST', body: JSON.stringify({ png: png.toString('base64'), boxes }), signal: AbortSignal.timeout(config.black_out_seconds * 1000),
+    const until = AbortSignal.timeout(config.black_out_seconds * 1000);
+    await clean();
+    const cover = () => through(`${base.replace(/\/$/, '')}/redact${wipe ? '?wipe=1' : ''}`, {
+      method: 'POST', body: JSON.stringify({ png: png.toString('base64'), boxes }), signal: until,
     }).catch(() => null);
+    let res = await cover();
+    while (res?.status === 429 && !until.aborted) {
+      await wait(busyWait);
+      await clean();
+      res = await cover();
+    }
     if (!res?.ok) throw new ReaderAway();
     return Buffer.from(((await res.json()) as { png: string }).png, 'base64');
   };

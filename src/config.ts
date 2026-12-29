@@ -88,6 +88,8 @@ export const config = {
   reader_busy_tries: 60,
   reader_busy_wait_seconds: 2,
   reader_wake_seconds: 20, // the longest we wait to see it wake up, or come back clean
+  beside_seconds: 15, // his own old file is opened there again beside the search, and it may take no longer than this
+  beside_waits_seconds: 20, // nor stand in line longer than this. Then it is left out
   reader_stay_seconds: 5, // a letter opened there waits this long for the paper that goes with it, and then all is wiped
   reader_was_asleep_ms: 700, // awake it answers in a few hundredths of a second
   reader_way_out_ms: 2000, // it is turned down in a few hundredths of a second

@@ -3,9 +3,10 @@ import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync,
 import { basename, dirname, join, relative } from 'node:path';
 import { config } from '../config.ts';
 import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
+import { latestTry, tell } from './events.ts';
 import { inWords, writtenOn } from './facts.ts';
-import { readerSaid } from './atwork.ts';
-import type { Read, Reader } from './reader_client.ts';
+import { readerSaid, type AgainDid } from './atwork.ts';
+import { ReaderAway, type Read, type Reader } from './reader_client.ts';
 import type { PaperRow } from './search.ts';
 import { TRICK_FOLDER } from './tricks.ts';
 import { papersFolder } from './visits.ts';
@@ -170,6 +171,62 @@ export async function readWaiting(db: Db, dataDir: string, read: Reader): Promis
       throw e;
     }
   }
+}
+
+// He wrote it as an old Word file. When it turns out to be the paper that matters, the closed machine opens it once more beside
+// the search. Nothing waits for that: not the answer, not a check, and no file that a visitor brought.
+type Beside = { db: Db; case_id: number; run: number; paper: PaperRow; at: number };
+let besides: Beside[] = [];
+export const comingClean = () => wiping;
+
+export function askBeside(db: Db, case_id: number, paper: PaperRow): boolean {
+  if (paper.archive_id !== FAMILY || paper.visit_id !== FAMILY || paper.role !== 'paper' || paper.how !== 'converted' || !/\.doc$/i.test(paper.name)) return false;
+  besides.push({ db, case_id, run: latestTry(db, case_id), paper, at: Date.now() });
+  tell(db, case_id, 'again', { name: paper.name });
+  return true;
+}
+
+// One opening for everybody who asked for the same paper before it began. True while others still stand in line. If the
+// machine is away, busy or slow they are told that it is left out, and it is not tried again.
+export async function openBeside(db: Db, dataDir: string, read: Reader): Promise<boolean> {
+  const say = (those: Beside[], did: AgainDid) => those.forEach((b) => {
+    if (db.prepare('SELECT 1 FROM cases WHERE id = ?').get(b.case_id) && latestTry(db, b.case_id) === b.run) tell(db, b.case_id, 'again', did);
+  });
+  const take = (which: (b: Beside) => boolean) => {
+    const taken = besides.filter((b) => b.db === db && which(b));
+    besides = besides.filter((b) => !taken.includes(b));
+    return taken;
+  };
+  say(take((b) => Date.now() - b.at > config.beside_waits_seconds * 1000), { left: true });
+  const next = besides.find((b) => b.db === db);
+  if (!next) return false;
+  if (traces || db.prepare("SELECT 1 FROM papers WHERE state = 'waiting'").get()) {
+    const gone = await readWaiting(db, dataDir, read).then(() => false, () => true);
+    if (gone) say(take(() => true), { left: true });
+    return !gone;
+  }
+  if (wiping) {
+    await wiping;
+    return true;
+  }
+  const { paper } = next;
+  const those = take((b) => b.paper.id === paper.id);
+  try {
+    if (!unchanged(dataDir, paper)) throw new Error('the file is not what it was');
+    const words = await read(bytesOf(dataDir, paper), paper.name, config.ocr_pages_per_file.family, { wipe: true, within: config.beside_seconds });
+    if (!('chunks' in words) || !words.took) throw new Error('it was not opened');
+    const said = (all: { page: number; char_start: number; text: string }[]) => JSON.stringify(all.map((c) => [c.page, c.char_start, c.text]).sort());
+    const same = said(words.chunks) === said(db.prepare('SELECT page, char_start, text FROM chunks WHERE paper_id = ?').all(paper.id) as { page: number; char_start: number; text: string }[]);
+    if (!same) console.error(`the words of paper ${paper.id} are not the ones that were kept`);
+    if (words.took.closed === false) console.error('the closed machine was not refused a way out');
+    say(those, { ...words.took, same });
+    logLine(db, { kind: 'wipe', text: 'cleaned the machine after it opened one of his old files again', public: true });
+    if (read.clean) wiping = read.clean().catch(() => null).then((wiped) => say(those, { wiped })).finally(() => { wiping = null; });
+  } catch (e) {
+    if (!(e instanceof ReaderAway)) console.error(`an old file was not opened again: ${(e as Error).message}`);
+    say(those, { left: true });
+  }
+  return besides.some((b) => b.db === db);
 }
 
 const NOT_HIS = /^(ABOUT THIS FAMILY\.txt|Thumbs\.db|.*\.lnk)$/;

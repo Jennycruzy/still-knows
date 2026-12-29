@@ -12,7 +12,7 @@ import { stepShown } from './shown.ts';
 
 // Who is digging, who is waiting, who is watching, and whether there is money left for today.
 
-export type DigsOptions = { db: Db; dataDir: string; ask: Ask | null; meaning?: Run['meaning']; by_post?: boolean; limits?: Limits; day?: number; at_once?: number; page_wait?: number };
+export type DigsOptions = { db: Db; dataDir: string; ask: Ask | null; meaning?: Run['meaning']; by_post?: boolean; beside?: (case_id: number, paper: PaperRow) => void; limits?: Limits; day?: number; at_once?: number; page_wait?: number };
 
 type Dig = { case_id: number; visit_id: string; hand: AbortController; watchers: Set<ServerResponse>; running: boolean; alone?: boolean; done?: Promise<void>; over?: () => void; leave?: NodeJS.Timeout; recorded?: Recording };
 type Recording = { run_at: number; case_id: number; said: Turn[] };
@@ -145,6 +145,8 @@ export function startDigs(o: DigsOptions) {
     try {
       const out = await runLetter({
         by_post: o.by_post,
+        // For our own letters only, and only while someone is watching.
+        ...(sample && !dig.alone && { beside: (p: PaperRow) => { try { o.beside?.(case_id, p); } catch (e) { console.error(e); } } }),
         db, ask: kept, case_id, visit_id, meaning: o.meaning, signal: dig.hand.signal,
         limits: dig.recorded ? { ...limits(), spend: Infinity } : limits(),
         picture: letterPicture(dataDir, paper),
@@ -189,7 +191,7 @@ export function startDigs(o: DigsOptions) {
       const read = letter && db.prepare('SELECT 1 FROM proposals WHERE letter_id = ?').get(letter.letter_id);
       const ready = row && (['new', 'stuck'].includes(row.state) || (['judged', 'closed', 'needs_you'].includes(row.state) && !read));
       // A browser that lost the line comes back by itself. It must not start again what had already ended.
-      const ended = after > from && LAST.includes(stepsSince(db, case_id, from).at(-1)?.event ?? 'search');
+      const ended = after > from && stepsSince(db, case_id, from).some((s) => LAST.includes(s.event));
       const start = !dig && ready && !ended;
       if (start && !canStart(sampleOf(case_id))) return false;
 

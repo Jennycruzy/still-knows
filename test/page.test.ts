@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { NoCredit } from '../src/connectors/model.ts';
 import { startDigs } from '../src/home/digs.ts';
+import { tell } from '../src/home/events.ts';
 import { startMailroom } from '../src/home/mail.ts';
 import { startCompany } from '../src/home/play_company.ts';
 import { openLetter } from '../src/home/repeats.ts';
@@ -13,8 +14,7 @@ import { SaidEnough } from '../src/home/sound.ts';
 import { letterText, plainBlackOut, localMail, wholeHouse } from './desk.ts';
 
 // These walk the real page in a real browser. BROWSER_KIT is the path to Playwright's index.mjs; without it they are skipped.
-const kit = process.env.BROWSER_KIT;
-const skip = kit ? false : 'no browser here';
+const kit = process.env.BROWSER_KIT, skip = kit ? false : 'no browser here';
 const browser = kit ? await (await import(kit)).chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }) : null;
 const house = kit ? await wholeHouse() : null;
 const pageDir = join(import.meta.dirname, '../page');
@@ -234,6 +234,38 @@ test('the two computers are shown at work under the answer, and a wake-up only b
   assert.doesNotMatch(await page.innerText('.work'), /asleep/);
   assert.deepEqual(errors, []);
   await done();
+});
+
+test('his old Word file is opened in the closed computer again beside the search, and the stamp never waits for it', { skip }, async () => {
+  const { db } = house!;
+  for (const [size, viewport] of [['phone', { width: 390, height: 700 }], ['desk', { width: 1280, height: 850 }]] as const) for (const ends of ['opened', 'left']) {
+    let asked = 0;
+    const digs = startDigs({ db, dataDir: house!.dataDir, ask: house!.ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 }, beside: (case_id, paper) => { asked = case_id; tell(db, case_id, 'again', { name: paper.name }); } });
+    const { page, errors, done } = await visit(await site(house!.ask, null, { digs }), { viewport, extraHTTPHeaders: { 'x-forwarded-for': `10.9.7.${size.length}` } });
+    await page.click('text=A letter came');
+    await page.waitForSelector('.stamp');
+    assert.match(await page.innerText('.closed'), /is opening his old file again\s+cancel pinefield\.doc\s+On its way there/);
+    assert.match(await page.innerText('.work'), /reader is opening his old file again now\./);
+    if (ends === 'left') {
+      tell(db, asked, 'again', { left: true });
+      await page.waitForSelector('.closed', { state: 'detached' });
+      assert.match(await page.innerText('.work'), /reader opened this letter earlier/);
+    } else {
+      tell(db, asked, 'again', { woke: null, opened: 812, closed: true, same: true });
+      await page.waitForSelector('.closed >> text=Being wiped now');
+      tell(db, asked, 'again', { wiped: 5204 });
+      await page.waitForSelector('.closed >> text=Wiped, and back clean');
+      assert.match(await page.innerText('.closed'), /opened his old file again.*It opened the file in 0\.8 seconds\..*was refused\..*The same words.*It took 5\.2 seconds\./s);
+      assert.match(await page.innerText('.work'), /reader opened his old file again in 0\.8 seconds, with no way out to the internet\. It was wiped, and back clean in 5\.2 seconds\./);
+      const words = await page.locator('.closed strong').first().evaluate((el: Element) => parseFloat(getComputedStyle(el).fontSize));
+      assert.ok(words >= 17, 'large enough to notice');
+      await look(page, `again-${size}`);
+      await page.click('.work >> text=What it did while nobody was here');
+      await page.waitForSelector('[data-screen=diary] h1');
+    }
+    assert.deepEqual(errors, []);
+    await done();
+  }
 });
 
 test("five-states: empty, working, failed, can't tell and asleep", { skip }, async () => {

@@ -689,6 +689,8 @@ const ROWS: Record<keyof Limits, Row> = {
     const [code] = await reader.send('/open?name=letter.rtf&seconds=90', Buffer.from(`{\\rtf1\\ansi ${'Dear Walter, this is about your water. \\par '.repeat(9000)}}`));
     assert.deepEqual([code, Date.now() - started < 8000], [504, true]);
   } },
+  beside_seconds: { guards: 'time', holds: () => withLimits({ beside_seconds: 0.4 }, () => givesUpAfter(0.4, () => readerAt(silent.url)(Buffer.from('x'), 'old.doc', 1, { wipe: true, within: 0.4 }))), read_by: 'home/intake.ts' },
+  beside_waits_seconds: { guards: 'time', read_by: 'home/intake.ts' },
   reader_stay_seconds: { guards: 'time', read_by: 'reader/main.ts' },
   reader_away_minutes: { guards: 'time', read_by: 'home/main.ts' },
   reader_busy_tries: { guards: 'count', async holds() {

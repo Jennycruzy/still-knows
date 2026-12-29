@@ -23,6 +23,7 @@ export type Run = {
   db: Db; ask: Ask; case_id: number; visit_id: string;
   unchanged: (paper: PaperRow) => boolean;
   meaning?: Meaning | null;
+  beside?: (paper: PaperRow) => void; // told of the paper that matters, as soon as it is found. Nothing here waits for it
   by_post?: boolean; // a copy with no mail of its own prints every reply
   picture?: Buffer; limits?: Limits; signal?: AbortSignal; now?: number;
   came_in?: string; // for a set of letters only: the day this one came in. Otherwise it came today, whatever is printed on it
@@ -179,7 +180,10 @@ export async function runLetter(run: Run): Promise<Outcome> {
       approved_domain: approvedDomain(db, scope, creditor, account),
       told: (paper) => cameFrom(db, paper.id),
       since: heardSince(db, scope, sameMatter(db, row).map((c) => c.id), account),
-      found: (paper, quote, pointer) => tell(db, case_id, 'paper_found', { paper_id: paper.id, name: paper.name, doc_date: paper.doc_date, quote, pointer }),
+      found: (paper, quote, pointer) => {
+        tell(db, case_id, 'paper_found', { paper_id: paper.id, name: paper.name, doc_date: paper.doc_date, quote, pointer });
+        run.beside?.(paper);
+      },
     });
     run.signal?.throwIfAborted();
     if (meter.spent.over) throw new Stuck(meter.spent.over);

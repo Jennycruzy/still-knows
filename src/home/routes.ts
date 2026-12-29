@@ -234,6 +234,8 @@ async function letterCame(call: Call) {
   const had = home.db.prepare('SELECT case_id FROM letters WHERE paper_id = ? AND visit_id = ?').get(paper.id, visit.id) as { case_id: number } | undefined;
   if (had) return json(res, 200, { case_id: had.case_id, again: true, state: getCase(home.db, had.case_id, visit.id)!.state });
   if (!home.digs.canStart(sample as SampleId)) throw new Refused(503, 'resting');
+  // His old file may be opened again beside the search, so that machine gets up while the search begins.
+  home.wake?.();
   const { case_id, again } = openLetter(home.db, paper.id, visit.id);
   json(res, 200, { case_id, again, state: getCase(home.db, case_id, visit.id)!.state });
 }
@@ -361,8 +363,10 @@ function postedIt(call: Call) {
 }
 
 function replyPicture(call: Call) {
-  const [page] = ownReply(call).pages;
-  const path = page && attachedPicture(call.home.db, call.home.dataDir, call.visit.id, page);
+  // Her own, or one in the pile that everybody can read.
+  const reply = replyOf(call.home.db, call.id, call.visit.id) ?? replyOf(call.home.db, call.id, FAMILY);
+  const [page] = reply?.pages ?? [];
+  const path = page && attachedPicture(call.home.db, call.home.dataDir, reply!.visit_id, page);
   if (!path || !existsSync(path)) throw new Refused(404);
   call.res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' });
   createReadStream(path).pipe(call.res);

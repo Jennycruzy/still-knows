@@ -14,7 +14,7 @@ const OURS: [kind: string, says: RegExp, what: string][] = [
   ['mail', /did not answer\.$/, 'stalled'], ['chase', /^wrote again/, 'wrote_again'], ['chase', /^no answer after/, 'no_answer'], ['note', /^I /, 'note'],
 ];
 const NOBODYS: [kind: string, says: RegExp, what: string][] = [
-  ['mail', /^a letter was sent on by mail$/, 'came_by_mail'], ['box', / came in through the family folder$/, 'came_by_box'], ['wipe', /^cleaned the machine/, 'wiped'],
+  ['mail', /^a letter was sent on by mail$/, 'came_by_mail'], ['box', / came in through the family folder$/, 'came_by_box'], ['wipe', /^cleaned the machine after it opened one of his/, 'opened_again'], ['wipe', /^cleaned the machine/, 'wiped'],
 ];
 
 type Row = { at: number; case_id: number | null; kind: string; text: string; company: string | null; visit_id: string | null };

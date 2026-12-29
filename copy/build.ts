@@ -55,6 +55,24 @@ export async function build({ from, live, out, say = () => {} }: { from: string;
     }
   }
 
+  // Everything the page asks for around one letter: papers, sound, pictures and the other languages.
+  async function around(case_id: number, card: Card, steps: Step[]) {
+    const papers = [card.letter, card.proof, card.proof2, card.doubt_paper, ...card.heard, ...steps.filter((s) => s.event === 'paper_found').map((s) => s.data)];
+    for (const id of new Set(papers.flatMap((p) => p?.paper_id ?? []))) await paper(id);
+    for (const { paper_id } of card.heard) await keep(`papers-${paper_id}-sound.wav`, await ask('GET', `/api/papers/${paper_id}/sound`));
+    await keep(`case_id-${case_id}.mp3`, await ask('POST', '/api/speech', { case_id }));
+    for (const { reply_id } of card.inbox) await keep(`replies-${reply_id}-picture.png`, await ask('GET', `/api/replies/${reply_id}/picture`));
+    if (card.reply) {
+      await keep(`reply_id-${card.reply.id}.mp3`, await ask('POST', '/api/speech', { reply_id: card.reply.id }));
+      if (card.reply.attached_pages.length) await keep(`replies-${card.reply.id}-picture.png`, await ask('GET', `/api/replies/${card.reply.id}/picture`));
+    }
+    for (const lang of LANGUAGES) {
+      runs[case_id].more[`in/${lang}`] = await get(`/api/cases/${case_id}/in/${lang}`);
+      await aloudIn({ case_id }, `case_id-${case_id}`, lang);
+      if (card.reply) await aloudIn({ reply_id: card.reply.id }, `reply_id-${card.reply.id}`, lang);
+    }
+  }
+
   for (const sample of LETTERS) {
     const { case_id } = await (await ask('POST', '/api/letters', { sample })).json();
     const before = plain(await get(`/api/cases/${case_id}`));
@@ -72,27 +90,32 @@ export async function build({ from, live, out, say = () => {} }: { from: string;
         last = now;
       }
     }
-    const whole = await get(`/api/cases/${case_id}`);
+    let whole = await get(`/api/cases/${case_id}`);
+    // His old file may still be open in the closed computer. The answer did not wait for that, but this does.
+    while (whole.work?.again?.waiting || whole.work?.again?.wiping) {
+      await new Promise((ok) => setTimeout(ok, 500));
+      whole = await get(`/api/cases/${case_id}`);
+    }
     if (!whole.recorded || !whole.answer || !steps.some((s) => s.event === 'recorded')) throw new Error(`${sample}: this was not played back from a recording`);
     const card = plain(whole);
     letters[sample] = case_id;
     runs[case_id] = { before, card, steps, more: {} };
-
-    const papers = [card.letter, card.proof, card.proof2, card.doubt_paper, ...card.heard, ...steps.filter((s) => s.event === 'paper_found').map((s) => s.data)];
-    for (const id of new Set(papers.flatMap((p) => p?.paper_id ?? []))) await paper(id);
-    for (const { paper_id } of card.heard) await keep(`papers-${paper_id}-sound.wav`, await ask('GET', `/api/papers/${paper_id}/sound`));
-    await keep(`case_id-${case_id}.mp3`, await ask('POST', '/api/speech', { case_id }));
-    if (card.reply) {
-      await keep(`reply_id-${card.reply.id}.mp3`, await ask('POST', '/api/speech', { reply_id: card.reply.id }));
-      if (card.reply.attached_pages.length) await keep(`replies-${card.reply.id}-picture.png`, await ask('GET', `/api/replies/${card.reply.id}/picture`));
-    }
-    for (const lang of LANGUAGES) {
-      runs[case_id].more[`in/${lang}`] = await get(`/api/cases/${case_id}/in/${lang}`);
-      await aloudIn({ case_id }, `case_id-${case_id}`, lang);
-      if (card.reply) await aloudIn({ reply_id: card.reply.id }, `reply_id-${card.reply.id}`, lang);
-    }
+    await around(case_id, card, steps);
     say(`${sample}: ${card.answer}, run of ${new Date(card.recorded).toISOString()}, ${steps.length} steps in ${(steps.reduce((ms, s) => ms + s.after, 0) / 1000).toFixed(1)} seconds`);
   }
+
+  // The case in the pile that nobody answered, as it stands today. It has no search to play, only what was sent and what waits.
+  const { lasting } = await get('/api/cases');
+  const waits = lasting.find((c: Card) => c.state === 'chase_ready');
+  if (waits) {
+    const card = plain(await get(`/api/cases/${waits.id}`));
+    Object.assign(card, { earlier: [], newer: null });
+    card.reply.send_to = null;
+    runs[waits.id] = { before: card, card, steps: [], more: {} };
+    await around(waits.id, card, []);
+    say(`nobody answered: case ${waits.id}`);
+  }
+  pages['/api/cases'] = { cases: [], lasting: waits ? [{ id: waits.id, state: waits.state }] : [] };
   pages['/api/papers'] = { ...(await get('/api/papers')), mine: 0, ready: 0, letters: 0, removable: false };
 
   const all = JSON.stringify({ letters, runs, pages });
@@ -103,7 +126,7 @@ export async function build({ from, live, out, say = () => {} }: { from: string;
   cpSync(join(root, 'page'), join(out, 'page'), { recursive: true, filter: (f) => !f.endsWith('index.html') });
   cpSync(join(root, 'copy', 'live.js'), join(out, 'page', 'live.js'));
   writeFileSync(join(out, 'page', 'look.css'), readFileSync(join(root, 'page', 'look.css'), 'utf8').replaceAll('url(/page/', 'url('));
-  const days = [...new Set(Object.values(runs).map((r) => new Date(r.card.recorded).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })))];
+  const days = [...new Set(Object.values(runs).filter((r) => r.card.recorded).map((r) => new Date(r.card.recorded).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })))];
   const index = readFileSync(join(root, 'page', 'index.html'), 'utf8')
     .replace('<html ', `<html data-recorded="${LETTERS.join(' ')}" `)
     .replace('<title>', `<meta http-equiv="content-security-policy" content="default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">\n<title>`)

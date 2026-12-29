@@ -3,7 +3,7 @@ import { explain, leave, spokenIn } from './family.js';
 import { dropped, hisPapers, lookWhatIsHeld, nextPaper, ownLetter, startHolding, trickSlip } from './own.js';
 import { hush, sound } from './sound.js';
 import { button, coverLines, h, pencil, sheet } from './sheet.js';
-import { about, atWork, BUTTONS, closedRoom, HEADS, LETTERS, SAYS, STAMPS, START, WHERE, day, diaryWords, logWords, ranOn, recorded, step, theirs, wokeToo } from './words.js';
+import { about, atWork, BUTTONS, closedRoom, HEADS, LETTERS, SAYS, SILENT, STAMPS, START, WHERE, day, diaryWords, logWords, openedAgain, ranOn, recorded, step, theirs, wokeToo } from './words.js';
 
 const screen = document.getElementById('screen');
 const said = document.getElementById('said');
@@ -67,9 +67,12 @@ function mat() {
   show('mat',
     h('section', { class: 'table' }, h('h1', {}, START.heading), h('p', { class: 'line' }, START.line), acts, others),
     onTheMat(h('p', { class: 'from' }, 'Brindlemoth Accounts', h('br'), 'PO Box 40, Carroway'), h('p', { class: 'window' }, 'Walter Pruett', h('br'), '118 Tamarack Road')));
-  if (recorded) return;
-  // Someone who has opened letters before can find them again.
-  call('GET', '/api/cases', '').then((r) => r.json()).then(({ cases }) => cases.length && acts.append(toPile()), () => {});
+  call('GET', '/api/cases', '').then((r) => r.json()).then(({ cases, lasting }) => {
+    const silent = lasting.find((c) => c.state === 'chase_ready');
+    if (silent) others.append(h('li', {}, h('button', { type: 'button', class: 'letter-pick', onclick: () => { location.hash = `#letter/${silent.id}/reply`; } }, h('strong', {}, SILENT.from), h('span', {}, SILENT.about))));
+    // Someone who has opened letters before can find them again.
+    if (cases.length) acts.append(toPile());
+  }, () => {});
 }
 
 // A letter dropped anywhere on the mat is picked up from there.
@@ -95,6 +98,21 @@ async function letterCame(sample) {
   } finally {
     opening = false;
   }
+}
+
+// A case from the pile that everybody can read: the first letter went, nobody answered, and the second one waits.
+function silent(id, card, signal) {
+  const r = card.reply;
+  const first = card.inbox.at(-1);
+  const note = h('p', { class: 'tell', role: 'status' });
+  const read = soundButton(BUTTONS.read, (stopped) => readToHer({ reply_id: r.id, ...spokenIn() }, stopped), () => { note.textContent = SAYS.noVoice; });
+  const leave = button(BUTTONS.notNow, () => { note.textContent = SAYS.silent.left; leave.remove(); }, 'main');
+  show('silent',
+    h('section', { class: 'closed' }, h('h1', {}, SAYS.silent.head), ticked(SAYS.silent.days(onDay(first.at), onDay(r.drafted))), h('p', { class: 'time' }, SAYS.silent.time)),
+    h('div', { class: 'right' }, h('div', { class: 'clipped' }, h('article', { class: 'reply' }, h('h2', {}, HEADS.second), h('p', { class: 'to' }, `To: ${card.letter.sender}`), h('div', { class: 'typed' }, lines(r.body)))),
+      note, h('div', { class: 'acts' }, leave, read), h('div', { class: 'acts' }, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back), toDiary(), toMat())),
+    h('section', { class: 'inbox' }, h('h2', {}, SAYS.weWrote(onDay(first.at))), h('ul', {}, inTheInbox(first))));
+  explain(card, null, { signal, read, quiet: () => quiet() });
 }
 
 // The dig, and then the two papers side by side
@@ -159,7 +177,34 @@ function closedRoomSlip(card) {
   const reader = card.work?.reader;
   if (!reader || !(card.trick ? card.trick.own && card.trick.found : card.letter.order)) return null;
   const said = closedRoom(reader, { order: true, trick: card.trick, stamp: STAMPS[card.answer] });
-  return h('section', { class: 'closed' }, h('h2', {}, HEADS.closed), h('ol', {}, said.map(([head, more, now]) => h('li', { class: now }, h('span', { class: 'tick', 'aria-hidden': 'true' }), h('p', {}, h('strong', {}, head), ' ', h('span', {}, more))))));
+  return blueSlip(HEADS.closed, null, said);
+}
+const blueSlip = (head, name, said) => h('section', { class: 'closed' }, h('h2', {}, head), name && h('p', { class: 'file' }, name), ticked(said));
+const ticked = (said) => h('ol', {}, said.map(([head, more, now]) => h('li', { class: now }, h('span', { class: 'tick', 'aria-hidden': 'true' }), h('p', {}, h('strong', {}, head), ' ', h('span', {}, more)))));
+
+// His own old file, opened in the closed computer again beside this very search. Null when that was left out.
+function againSlip({ work }) {
+  const again = work?.again;
+  return again ? blueSlip(again.waiting ? HEADS.opening : HEADS.again, again.name, openedAgain(again)) : null;
+}
+
+// It can end after the answer is there, or be left out after all.
+async function untilOpened(id, card, slip, strip, signal) {
+  const busy = () => card.work.again?.waiting || card.work.again?.wiping;
+  for (let turn = 0; busy() && turn < 70; turn++) {
+    await new Promise((ok) => setTimeout(ok, 1000));
+    if (signal.aborted) return;
+    const now = await ask('GET', `/api/cases/${id}`).then((r) => r.json(), () => null);
+    if (signal.aborted) return;
+    if (!now?.work || JSON.stringify(now.work.again) === JSON.stringify(card.work.again)) continue;
+    card.work.again = now.work.again;
+    const [slipNow, stripNow] = [againSlip(card), twoAtWork(id, card)];
+    if (slipNow) slip.replaceWith(slipNow);
+    else slip.remove();
+    strip.replaceWith(stripNow);
+    [slip, strip] = [slipNow, stripNow];
+    if (!slip) return;
+  }
 }
 
 // The wipe can end after the answer is there. The answer never waits for it.
@@ -178,7 +223,7 @@ async function untilClean(id, card, slip, signal) {
 function twoAtWork(id, card, digging = false) {
   const told = card.work && atWork(card.work, { digging, woke: wokenFor(id), sample: !card.kept && !theirs });
   const rows = Object.entries(told ?? {}).filter(([name, said]) => said.length && !(name === 'reader' && closedRoomSlip(card)));
-  return h('section', { class: 'work', hidden: !rows.length }, h('h2', {}, HEADS.work), rows.map(([name, said]) => h('p', {}, h('b', {}, name), ' ', said.join(' It '))));
+  return h('section', { class: 'work', hidden: !rows.length }, h('h2', {}, HEADS.work), rows.map(([name, said]) => h('p', {}, h('b', {}, name), ' ', said.join(' It '))), digging ? null : toDiary());
 }
 
 async function dig(id, card, signal) {
@@ -193,6 +238,7 @@ async function dig(id, card, signal) {
   if (signal.aborted) return;
   let work = twoAtWork(id, card, true);
   let closed = closedRoomSlip(card);
+  let reopened = null;
   const wroteBefore = card.earlier.length ? h('section', { class: 'slip' }, h('p', {}, SAYS.byItself)) : null;
   show('dig', h('h1', { class: 'unseen' }, its.dig), wroteBefore, closed, pair, h('section', { class: 'beside' }, h('h2', {}, its.dig), steps, h('div', { class: 'acts' }, stop)), work, earlierLetters(card));
 
@@ -211,7 +257,22 @@ async function dig(id, card, signal) {
       work.replaceWith(now);
       work = now;
       if (closed) closed.replaceWith(closed = closedRoomSlip(card));
-    } else if (event === 'paper_opened') inTurn(async () => {
+    } else if (event === 'again') inTurn(() => {
+      const did = { ...card.work.again, ...data };
+      card.work.again = data.left ? undefined : { ...did, waiting: did.opened === undefined, wiping: did.opened !== undefined && did.wiped === undefined };
+      const now = againSlip(card);
+      if (!now) reopened?.remove();
+      else if (reopened) reopened.replaceWith(now);
+      else {
+        steps.parentNode.append(now);
+        now.scrollIntoView({ block: 'nearest' });
+      }
+      reopened = now;
+      const strip = twoAtWork(id, card, true);
+      work.replaceWith(strip);
+      work = strip;
+    });
+    else if (event === 'paper_opened') inTurn(async () => {
       riffle.append(h('p', {}, h('strong', { class: 'file' }, data.name), day(data.doc_date)));
       while (riffle.children.length > 4) riffle.firstChild.remove();
       add(h('li', {}, step.paper_opened(data)));
@@ -343,11 +404,13 @@ async function sideBySide(id, card, justNow, signal) {
   const checks = h('section', { class: 'checks' }, h('h2', {}, HEADS.checks), h('ul', { class: 'steps' }, card.checks.map(checkLine)), card.first_ever ? h('p', {}, SAYS.first) : null, toLog());
   const trick = card.trick ? trickSlip(card.trick, STAMPS[card.answer], plainWords, signal) : null;
   const closed = closedRoomSlip(card);
+  const [again, work] = [againSlip(card), twoAtWork(id, card)];
   // With no paper to lay beside the letter, the word about its orders lies there.
   const pair = h('div', { class: 'pair' }, letter, h('div', { class: 'slot' }, proof ?? trick, second ?? null));
-  show('side', wroteSince(card), verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, card.look_again ? newPapers(id) : lookFor(id, card, signal), closed, pair, proof ? trick : null, acts, h('div', { class: 'reasons' }, words, checks), twoAtWork(id, card), earlierLetters(card));
+  show('side', wroteSince(card), verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, card.look_again ? newPapers(id) : lookFor(id, card, signal), closed, pair, proof ? trick : null, acts, again, h('div', { class: 'reasons' }, words, checks), work, earlierLetters(card));
   explain(card, STAMPS[card.answer], { signal, read, quiet: () => quiet() });
   if (closed && card.work.reader.wiping) untilClean(id, card, closed, signal);
+  if (again) untilOpened(id, card, again, work, signal);
   if (justNow) {
     screen.classList.add('fresh');
     sound('stamp', calm.matches ? 0 : 1.15);
@@ -696,6 +759,7 @@ async function open(id, { justNow = false, landed = false, tell, after } = {}) {
     if (!card.answer || card.state === 'digging' || (card.mine && card.to_read && !justNow)) await dig(id, card, signal);
     else if (wantsReply && card.reply && (card.state === 'waiting' || ['late', 'unsure'].includes(card.late))) sent(id, card, justNow, signal);
     else if (wantsReply && wentOut && ['needs_you', 'closed'].includes(card.state)) ending(id, card, signal);
+    else if (wantsReply && card.state === 'chase_ready' && !card.mine && card.inbox.length) silent(id, card, signal);
     else if (wantsReply && card.reply) await reply(id, card, signal, tell);
     else await sideBySide(id, card, justNow, signal);
     if (signal.aborted) return;

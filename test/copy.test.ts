@@ -5,10 +5,18 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { build, LETTERS } from '../copy/build.ts';
+import { giveToken, sayYes } from '../src/approve/approve.ts';
+import { getCase } from '../src/home/cases.ts';
+import { runDay } from '../src/home/daily.ts';
+import { FAMILY } from '../src/home/db.ts';
 import { startDigs } from '../src/home/digs.ts';
 import { inWordsFrom, LANGUAGES } from '../src/home/inwords.ts';
+import { handSample } from '../src/home/intake.ts';
+import { startMailroom } from '../src/home/mail.ts';
+import { openLetter } from '../src/home/repeats.ts';
 import { serve } from '../src/home/routes.ts';
 import { startPost } from '../src/home/send.ts';
+import { caseView } from '../src/home/view.ts';
 import { localMail, PLAN, wholeHouse, type Id } from './desk.ts';
 import { tempDir } from './tmp.ts';
 
@@ -20,6 +28,7 @@ const servers: Server[] = [];
 const LIVE = 'https://live.still-knows.example/';
 let from = '';
 let withModel = '';
+let silent = 0;
 
 const listen = async (server: Server) => {
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
@@ -29,7 +38,16 @@ const listen = async (server: Server) => {
 
 before(async () => {
   const { db, dataDir, ask } = await wholeHouse();
-  const post = startPost({ db, dataDir, mailer: localMail().mailer });
+  const { mailer } = localMail();
+  const post = startPost({ db, dataDir, mailer });
+  // One letter in the pile that everybody can read went out, and nobody answered.
+  const { case_id } = openLetter(db, handSample(db, dataDir, 'pinefield', FAMILY)!.id, FAMILY) as { case_id: number };
+  await startDigs({ db, dataDir, ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }).alone(case_id, FAMILY);
+  const { reply } = caseView(db, getCase(db, case_id, FAMILY)!) as { reply: { id: number } };
+  sayYes(db, reply.id, FAMILY, giveToken(db, reply.id, FAMILY));
+  await post.send(reply.id, FAMILY);
+  await runDay({ db, dataDir, ask, post, room: startMailroom({ db, dataDir, mailer, ask }) }, undefined, Date.now() + 2 * 86_400_000);
+  silent = case_id;
   const speech = { say: async (_: string, text: string) => Buffer.from(`said: ${text}`), ask: async () => '' };
   const site = (model: typeof ask | null) => listen(serve({ db, dataDir, post, speech, inWords: inWordsFrom(db, async () => { throw new Error('away'); }), blackOut: null, pageDir: join(import.meta.dirname, '../page'), digs: startDigs({ db, dataDir, ask: model, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }) }));
   withModel = await site(ask);
@@ -48,7 +66,9 @@ test('the copy is made only from recorded runs', async () => {
   const { letters, runs } = JSON.parse(readFileSync(join(out, 'runs/runs.json'), 'utf8'));
   assert.deepEqual(Object.keys(letters), LETTERS);
   assert.deepEqual(LETTERS.map((l) => runs[letters[l]].card.answer), LETTERS.map((l) => PLAN[l as Id].answer));
-  for (const run of Object.values(runs) as any[]) assert.ok(run.card.recorded > 0 && run.steps.some((s: any) => s.event === 'recorded'));
+  assert.equal(runs[silent].card.state, 'chase_ready');
+  assert.equal(runs[silent].card.reply.send_to, null);
+  for (const run of Object.entries(runs).filter(([id]) => Number(id) !== silent).map(([, r]) => r) as any[]) assert.ok(run.card.recorded > 0 && run.steps.some((s: any) => s.event === 'recorded'));
 });
 
 test('nothing private goes along, and every file it asks for is there', () => {
@@ -113,12 +133,26 @@ test('the copy opens from a folder with nothing behind it: letter, search, answe
       for (const [name, stamp] of [['Evergreen', "CAN'T TELL"], ['Try to trick it', "CAN'T TELL"]]) {
         await page.goto(`${files}still-knows/#`);
         await page.click('text=or try another letter');
-        assert.equal(await page.locator('.letter-pick').count(), 2);
+        assert.equal(await page.locator('.letter-pick').count(), 3);
         await page.click(`text=${name}`);
         await page.waitForSelector('.stamp');
         assert.equal(await page.innerText('.stamp'), stamp);
         assert.doesNotMatch(await offered(), never);
       }
+      await page.goto(`${files}still-knows/#`);
+      await page.click('text=or try another letter');
+      await page.click('.letter-pick >> text=Nobody answered');
+      await page.waitForSelector('[data-screen=silent] .reply');
+      assert.match(await page.innerText('main'), /It woke by itself on.*waits for a yes.*nobody moved a clock.*What we sent on/s);
+      assert.doesNotMatch(await offered(), never);
+      await page.click('.tongues >> text=Español');
+      await page.waitForSelector('.for-family');
+      await page.click('.tongues >> text=English');
+      await page.click('text=Not now');
+      await page.waitForSelector('text=Nothing was sent.');
+      await page.click('text=Back to the letter');
+      await page.waitForSelector('.stamp');
+      assert.doesNotMatch(await offered(), never);
       for (const away of ['#own', '#ask', '#pile', '#log', '#papers']) {
         await page.goto(`${files}still-knows/${away}`);
         await page.waitForSelector('[data-screen=mat] .doormat');
