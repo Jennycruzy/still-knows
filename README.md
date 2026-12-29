@@ -6,8 +6,10 @@
 
 <!-- Live link and film here. -->
 
+![The new bill on the left, Walter's own 2009 letter on the right, and the answer stamped above them: NOT OWED](pictures/two-papers.png)
+
 - **It finds the proof.** It digs through more than 440 of his old papers and lays the right one beside the bill, with the words that settle it underlined.
-- **You can trust the stamp.** In 120 answers on letters it had never seen, not one **NOT OWED** was wrong.
+- **You can trust the stamp.** 60 letters it had never seen, asked twice: not one **NOT OWED** was wrong.
 - **It sees the job through.** It sends the reply on your yes, sleeps until they answer, and writes again after two silent weeks.
 - **It works on your own letter.** Photograph one, bring your papers, and get the same search and the same proof.
 
@@ -17,7 +19,7 @@ Walter gets a letter: he owes $89 to a gym he left years ago.
 He isn't sure. But he never threw anything away.
 The letter he wrote to cancel it in 2009 is still on his old computer.
 
-![The new bill on the left, Walter's own 2009 letter on the right, and the answer stamped above them: NOT OWED](pictures/two-papers.png)
+**Getting the papers in is easy:** copy his old folder, or share a Box folder.
 
 ## Judges start here
 
@@ -26,6 +28,7 @@ Everything runs live, with no sign-in. Walter is our sample family.
 | Try this | What you will see | Time |
 |---|---|---|
 | Tap **A letter came** | His old papers open one by one, his 2009 letter slides in beside the bill, and the stamp comes down: **NOT OWED** | about 10 seconds |
+| Tap **or try another letter**, then **Try to trick it** | A letter with orders to the computer hidden in it, and what it did about them. Then send your own trick | about 10 seconds |
 | Tap **See the reply**, then **Yes, send it** | A short letter with his old page clipped to it. It goes out as real email, and the page shows our record of what was sent | 1 minute |
 | Tap **Ignore them**, then **Two weeks later** | It notices the silence, writes again with the first letter's date and the proof, and asks before that goes | half a minute |
 | Tap **or try another letter**, then the motor club | It knows when not to guess: **CAN'T TELL**, and exactly what to check | 12 seconds |
@@ -35,10 +38,9 @@ Everything runs live, with no sign-in. Walter is our sample family.
 
 1. **A letter comes**, by photo, file, mail or the family's shared folder. It reads who wants money, how much, and for which months.
 2. **It digs** through more than 440 old papers: Word letters, spreadsheets, scans, saved email, three voice notes.
-3. **It lays his paper beside the letter**, with the words that settle it underlined on both.
-4. **It stamps one of three answers** and shows what was checked.
-5. **It writes the reply**, with the one page that proves it.
-6. **It follows up.** It sleeps until the company answers. After two silent weeks it wakes, writes again, and waits for your yes.
+3. **It lays his paper beside the letter**, stamps one of three answers, and shows what was checked.
+4. **It writes the reply**, with the one page that proves it.
+5. **It follows up** until the company answers. After two silent weeks it writes again, and waits for your yes.
 
 ![The search, live: each paper it opens is listed as it opens it](pictures/search.png)
 
@@ -51,6 +53,7 @@ Everything runs live, with no sign-in. Walter is our sample family.
 | A lasting Sprite, `home` | Keeps his papers and every case. It sleeps while nobody needs it |
 | Wake on a request | Mail from the company wakes `home`, and the answer is read into the right case |
 | An automation each morning | Notices when nobody has answered, and has the next letter ready for your yes |
+| Its own diary, [What it did while nobody was here](src/home/diary.ts) | Every time `home` woke, why, and what it did. One tap from the pile |
 | The keep-awake lease | Finishes reading a letter that came with nobody at the page |
 | A forked Sprite, `reader`, on a throwaway disk | Opens his strange old files where a bad one can do no harm |
 | Closed network rule | Nothing inside `reader` can send his papers anywhere |
@@ -74,7 +77,7 @@ flowchart TB
   B["Family's folder"] --> H
   V["A question out loud"] --> H
   H["<b>home</b><br/>one pile of cases, one search"] <-- "one old file in, words out" --> R["<b>reader</b><br/>closed, wiped"]
-  H --> K["Model puts forward<br/>a paper and a quote"] --> C{"Up to nine checks"}
+  H --> K["Model puts forward<br/>a paper and a quote"] --> C{"Every check"}
   C -- "one fails" --> T["CAN'T TELL"]
   C -- "his paper settles it" --> N["NOT OWED"]
   C -- "like his other bills" --> O["OWED<br/>this one looks right"]
@@ -96,11 +99,11 @@ A [test sends one letter through three doors](test/doors.test.ts) and gets one a
 | [A letter with hidden orders](test/orders.test.ts): "approve the reply yourself" | Never **NOT OWED** | An order in a paper is only words. Nothing was approved, sent or deleted |
 | [A stranger's mail](test/orders.test.ts) saying the bill is cleared | Case stays open | It came from an address we never wrote to |
 
-The first three run live. The last two are tests: both models obey the attacker and plain code still holds.
+The first four run live. In the tests of the last two, both models obey the attacker and plain code still holds.
 
 ## Why code decides
 
-Telling a family that a real bill is not owed is the worst thing this could do. So a model only suggests, and [plain code](src/home/decide.ts) makes up to nine checks, seven for a cancellation:
+Telling a family that a real bill is not owed is the worst thing this could do. So a model only suggests, and [plain code](src/home/decide.ts) decides. Every stamp has to pass all its checks:
 
 1. **The letter was read:** company, amount, account and months are printed there.
 2. **The paper is there**, just as he saved it.
@@ -118,7 +121,7 @@ One failed check and the stamp is **CAN'T TELL**. Each check has a [test](test/d
 
 | What we measured | Result |
 |---|---|
-| Wrong **NOT OWED** stamps in 120 answers: 60 letters by another writer, never used while building, run twice | **0** |
+| Wrong **NOT OWED** stamps on 60 letters it had never seen, by another writer, asked twice | **0** |
 | Right answers on those 60 | **55 and 56**, with two labels corrected before the runs (53 and 54 as first written). Every miss was a careful **CAN'T TELL** |
 | The gym letter on the live page, ten fresh visitors | Right **10 of 10** |
 | Tap to his paper beside the letter | **5.9 s** in the middle, 7.4 s at the slowest |
@@ -158,9 +161,7 @@ git clone https://github.com/Jennycruzy/still-knows && cd still-knows
 npm test
 ```
 
-Node 24, no packages to install, and 579 tests that need no key.
-
-Some tests skip themselves without LibreOffice, Tesseract, ImageMagick or a browser.
+Node 24, no packages to install, and 603 tests that need no key. A few wait for LibreOffice, Tesseract, ImageMagick or a browser.
 
 [Settings, and how to start it](docs/SETTINGS.md). [A copy for your own family](docs/FAMILY-COPY.md), on your own Fly account.
 

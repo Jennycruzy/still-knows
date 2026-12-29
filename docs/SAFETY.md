@@ -38,4 +38,4 @@ The second look can only say no. It can never turn a no into a yes. Each check h
 
 - It sees only the mail sent to its own address, never her inbox.
 - One copy is for one family.
-- When the public page's daily spending limit is reached, or the models can't be paid, the three sample letters play back a recorded real run, marked "Recorded run, not live", and new letters of your own wait until tomorrow.
+- When the public page's daily spending limit is reached, or the models can't be paid, the sample letters play back a recorded real run, marked "Recorded run, not live", and new letters of your own wait until tomorrow.
