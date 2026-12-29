@@ -197,7 +197,7 @@ async function untilOpened(id, card, slip, strip, signal) {
     const now = await ask('GET', `/api/cases/${id}`).then((r) => r.json(), () => null);
     if (signal.aborted) return;
     if (!now?.work || JSON.stringify(now.work.again) === JSON.stringify(card.work.again)) continue;
-    card.work.again = now.work.again;
+    Object.assign(card.work, { again: now.work.again, left: now.work.left });
     const [slipNow, stripNow] = [againSlip(card), twoAtWork(id, card)];
     if (slipNow) slip.replaceWith(slipNow);
     else slip.remove();
@@ -259,6 +259,7 @@ async function dig(id, card, signal) {
       if (closed) closed.replaceWith(closed = closedRoomSlip(card));
     } else if (event === 'again') inTurn(() => {
       const did = { ...card.work.again, ...data };
+      card.work.left = data.left;
       card.work.again = data.left ? undefined : { ...did, waiting: did.opened === undefined, wiping: did.opened !== undefined && did.wiped === undefined };
       const now = againSlip(card);
       if (!now) reopened?.remove();

@@ -310,7 +310,8 @@ export const step = {
 // What the two computers really did for this letter. Each line is said only when the record of this run has it.
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} seconds`;
 const asleepFor = (s) => (s < 120 ? `${s} seconds` : s < 7200 ? `${Math.round(s / 60)} minutes` : `${Math.round(s / 3600)} hours`);
-export const atWork = ({ home, reader, again }, { woke, digging, sample }) => ({
+// That `reader` was not needed is said only when the run is over and it did nothing in it.
+export const atWork = ({ home, reader, again, left }, { woke, digging, sample }) => ({
   home: [
     woke && `was asleep for ${asleepFor(woke.slept)}, and answered in ${seconds(woke.ms)}.`,
     digging ? 'is looking through the papers now.' : home !== null && `looked through the papers and checked the answer in ${seconds(home)}.`,
@@ -323,7 +324,8 @@ export const atWork = ({ home, reader, again }, { woke, digging, sample }) => ({
     again.waiting && 'is opening his old file again now.',
     again.opened !== undefined && `opened his old file again in ${seconds(again.opened)}${again.closed ? ', with no way out to the internet' : ''}.`,
     again.wiped ? `was wiped, and back clean in ${seconds(again.wiped)}.` : again.wiping && 'is being wiped now.',
-  ] : [sample && 'opened this letter earlier, with no way out to the internet. It was not needed this time.']).filter(Boolean),
+  ] : digging ? [sample && !left && 'is getting ready to open his old file again, if one matters here.']
+    : [sample && `opened this letter earlier, with no way out to the internet.${left ? '' : ' It was not needed this time.'}`]).filter(Boolean),
 });
 
 // The same, large, for a letter with a visitor's own order in it. A line whose fact this run did not leave behind is left out.
