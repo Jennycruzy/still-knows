@@ -18,21 +18,21 @@ const MODEL = 'llama-text-embed-v2';
 const ours = line(() => config.meaning_at_once);
 
 export function meaningAt(base: string, index: string): Meaning {
-  const ask = async (path: string, body: unknown, seconds = config.meaning_seconds_per_call): Promise<any> => {
-    const once = () => {
-      const signal = AbortSignal.timeout(seconds * 1000);
-      return ours(() => through(`${base.replace(/\/$/, '')}${path}`, {
-        method: 'POST', body: JSON.stringify(body), signal,
-        headers: { 'content-type': 'application/json', 'x-pinecone-api-version': '2025-10' },
-      }, [429, 503]), signal);
-    };
-    // After a sleep the first call may go out on a line that is long dead. Every call here can be made twice.
-    const res = await once().catch((e) => (e.name === 'TimeoutError' ? null : once().catch(() => null)));
+  const ask = async (path: string, body: unknown, someone_waits = false): Promise<any> => {
+    const signal = AbortSignal.timeout((someone_waits ? config.meaning_seconds_in_all : config.meaning_seconds_per_call) * 1000);
+    const once = () => ours(() => through(`${base.replace(/\/$/, '')}${path}`, {
+      method: 'POST', body: JSON.stringify(body), signal,
+      headers: { 'content-type': 'application/json', 'x-pinecone-api-version': '2025-10' },
+    }, [429, 503], someone_waits ? config.meaning_seconds_to_look : undefined), signal);
+    // Now and then one call hangs, most often the first after a sleep, while the next one is answered at once.
+    // Every call here can be made twice, so it is, as long as there is time.
+    let res = await once().catch(() => null);
+    if ((!res || res.status >= 500) && !signal.aborted) res = await once().catch(() => null);
     if (!res?.ok) throw new MeaningAway(res ? `the meaning search answered ${res.status}` : 'the meaning search cannot be reached');
     return res.json().catch(() => { throw new MeaningAway('the meaning search gave no answer'); });
   };
-  const vectors = async (texts: string[], input_type: 'passage' | 'query', seconds?: number): Promise<number[][]> => {
-    const { data } = await ask('/embed', { model: MODEL, parameters: { input_type, truncate: 'END' }, inputs: texts.map((text) => ({ text })) }, seconds);
+  const vectors = async (texts: string[], input_type: 'passage' | 'query', someone_waits = false): Promise<number[][]> => {
+    const { data } = await ask('/embed', { model: MODEL, parameters: { input_type, truncate: 'END' }, inputs: texts.map((text) => ({ text })) }, someone_waits);
     if (data?.length !== texts.length) throw new MeaningAway('the meaning search lost some words');
     return data.map((d: any) => d.values);
   };
@@ -47,9 +47,9 @@ export function meaningAt(base: string, index: string): Meaning {
       }
     },
     async near(space, texts, as = 'query') {
-      const values = await vectors(texts, as, config.meaning_seconds_to_look);
+      const values = await vectors(texts, as, true);
       return Promise.all(values.map(async (vector) => {
-        const { matches } = await ask(at('query'), { namespace: space, vector, topK: config.meaning_hits, includeMetadata: true }, config.meaning_seconds_to_look);
+        const { matches } = await ask(at('query'), { namespace: space, vector, topK: config.meaning_hits, includeMetadata: true }, true);
         return (matches ?? []).map((m: any) => ({ ...m.metadata, score: m.score }));
       }));
     },

@@ -428,6 +428,8 @@ const ROWS: Record<keyof Limits, Row> = {
   meaning_seconds_per_call: { guards: 'time', holds: () => withLimits({ meaning_seconds_per_call: 0.4 }, () =>
     givesUpAfter(0.4, () => meaningAt(silent.url, 'papers').put('family', [{ sha256: 'a', page: 1, char_start: 0, char_end: 5, text: 'heron' }]))) },
   meaning_seconds_to_look: { guards: 'time', holds: () => withLimits({ meaning_seconds_to_look: 0.4 }, () =>
+    givesUpAfter(0.8, () => meaningAt(silent.url, 'papers').near('family', ['heron']))) }, // asked twice
+  meaning_seconds_in_all: { guards: 'time', holds: () => withLimits({ meaning_seconds_in_all: 0.4 }, () =>
     givesUpAfter(0.4, () => meaningAt(silent.url, 'papers').near('family', ['heron']))) },
   meaning_pieces_at_once: { guards: 'count', async holds() {
     const there = await standIn(({ path, body }) => ({ json: path === '/embed' ? { data: JSON.parse(body).inputs.map(() => ({ values: [0.5] })) } : { matches: [] } }));

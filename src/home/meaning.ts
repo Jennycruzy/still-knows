@@ -118,12 +118,12 @@ export async function searchMeaning(db: Db, scope: Scope, meaning: Meaning, text
 }
 
 // By his words and by what they mean, at once. If the meaning search is away, his words are still searched.
-export async function searchBoth(db: Db, scope: Scope, meaning: Meaning | null, words: string, whole = words): Promise<{ hits: Hit[]; meaning_used: boolean }> {
+export async function searchBoth(db: Db, scope: Scope, meaning: Meaning | null, words: string, whole = words): Promise<{ hits: Hit[]; meaning_used: boolean; why_not?: string }> {
   const ours = searchPapers(db, scope, { words });
   if (!meaning || !words.trim()) return { hits: ours, meaning_used: false };
   try {
     return { hits: together([ours, await searchMeaning(db, scope, meaning, whole)]), meaning_used: true };
-  } catch {
-    return { hits: ours, meaning_used: false };
+  } catch (e) {
+    return { hits: ours, meaning_used: false, why_not: e instanceof MeaningAway ? e.message : 'its answer made no sense' };
   }
 }

@@ -46,12 +46,14 @@ const pause = (ms: number, signal?: AbortSignal | null) => new Promise<void>((ok
 });
 
 // "again" names the answers that mean "too busy, nothing was done". Being turned away at the door always means that.
-export async function through(url: string, init: RequestInit, again: number[] = []): Promise<Response> {
+// "seconds" is for one call on its own, and its clock starts when the call has its place, however long that took.
+export async function through(url: string, init: RequestInit, again: number[] = [], seconds?: number): Promise<Response> {
   const { signal } = init;
   for (let turn = 0; ; turn++) {
     // The place in the door is ours until the whole answer is in, so it is read to the end before the next one goes.
     const { res, text } = await door(async () => {
-      const res = await fetch(url, init);
+      const mine = seconds === undefined ? null : AbortSignal.timeout(seconds * 1000);
+      const res = await fetch(url, mine ? { ...init, signal: signal ? AbortSignal.any([signal, mine]) : mine } : init);
       const body = await res.arrayBuffer();
       const whole = new Response(body.byteLength ? body : null, { status: res.status, headers: res.headers });
       return { res: whole, text: res.status === 502 ? new TextDecoder().decode(body) : '' };

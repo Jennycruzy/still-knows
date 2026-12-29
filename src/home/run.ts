@@ -93,6 +93,7 @@ function finder({ db, case_id, meaning = null }: Run, scope: Scope) {
     if (asked && meaning && !found.meaning_used && words.trim()) {
       meaning = null;
       logLine(db, { case_id, kind: 'away', text: 'the meaning search did not answer, so only his own words were searched', public: true });
+      if (found.why_not) logLine(db, { case_id, kind: 'away', text: found.why_not, public: false });
     }
     return found;
   };

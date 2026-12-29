@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
+import { config } from '../src/config.ts';
 import { MeaningAway, meaningAt, type Meaning, type Near } from '../src/connectors/pinecone.ts';
 import { FAMILY } from '../src/home/db.ts';
 import { clearSpaces, placeNew, searchBoth, searchMeaning, spaceOf, together } from '../src/home/meaning.ts';
@@ -123,4 +124,41 @@ test('a call that goes out on a dead line after a sleep is made again, once', as
   [calls, cut] = [0, 9];
   await assert.rejects(m.spaces(), MeaningAway);
   assert.equal(calls, 2);
+});
+
+test('someone is waiting: a look that hangs is asked once more and answered, and two that hang end it in time', async (t) => {
+  let calls = 0;
+  let hang = 1;
+  let slow = 0;
+  const server = createServer(async (req, res) => {
+    for await (const _ of req);
+    if (calls++ < hang) return; // it takes the question and says nothing
+    await new Promise((ok) => setTimeout(ok, slow));
+    res.end(JSON.stringify(req.url === '/embed' ? { data: [{ values: [1] }] } : { matches: [] }));
+  }).listen(0);
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const m = meaningAt(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, 'papers');
+  const { meaning_seconds_to_look: look, meaning_at_once: many } = config;
+  t.after(() => Object.assign(config, { meaning_seconds_to_look: look, meaning_at_once: many }));
+  config.meaning_seconds_to_look = 0.3;
+  assert.deepEqual(await m.near('family', ['a']), [[]]);
+  assert.equal(calls, 3, 'the words twice, then the look');
+  [calls, hang] = [0, 9];
+  const from = Date.now();
+  await assert.rejects(m.near('family', ['a']), MeaningAway);
+  assert.equal(calls, 2);
+  assert.ok(Date.now() - from < 2000);
+  // Standing in line does not count against it: eight looks through one door, together far over the time of one.
+  [calls, hang, slow] = [0, 0, 60];
+  config.meaning_at_once = 1;
+  assert.equal((await Promise.all(Array.from({ length: 8 }, () => m.near('family', ['a'])))).length, 8);
+});
+
+test('one bad answer is asked again, and a second one is the end of it', async (t) => {
+  const says = [500, 200, 200, 504, 502];
+  const server = createServer((req, res) => void res.writeHead(says.shift()!).end(JSON.stringify(req.url === '/embed' ? { data: [{ values: [1] }] } : { matches: [] }))).listen(0);
+  t.after(() => server.close());
+  const m = meaningAt(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, 'papers');
+  assert.deepEqual(await m.near('family', ['a']), [[]]);
+  await assert.rejects(m.near('family', ['a']), /answered 502/);
 });

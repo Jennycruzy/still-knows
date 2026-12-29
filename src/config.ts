@@ -24,7 +24,8 @@ export const config = {
   papers_to_start: 3,
   papers_to_start_chars: 6000,
   meaning_seconds_per_call: 15,
-  meaning_seconds_to_look: 2, // someone is waiting
+  meaning_seconds_to_look: 1.5, // someone is waiting, and it takes a tenth of this. Then it is asked once more
+  meaning_seconds_in_all: 6, // both tries, and standing in line for them
   meaning_pieces_at_once: 90,
   meaning_piece_chars: 700,
   meaning_hits: 40,
