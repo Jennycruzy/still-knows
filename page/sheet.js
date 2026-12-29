@@ -162,7 +162,7 @@ export function pencil(pair) {
   if (!from.length || !to.length || !matchMedia('(min-width: 60rem)').matches) return;
   const p = pair.getBoundingClientRect();
   const [a, b] = [endOf(from, true), endOf(to, false)];
-  const at = ([x, y]) => `${x - p.left} ${y - p.top}`;
+  const spot = ([x, y]) => `${x - p.left} ${y - p.top}`;
   const half = (b.edge[0] - a.edge[0]) / 2;
   if (half < 5) return;
   const NS = 'http://www.w3.org/2000/svg';
@@ -171,8 +171,8 @@ export function pencil(pair) {
   svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS(NS, 'path');
   // Straight through the margins, and only between the two sheets does it cross over.
-  const over = `${at(a.edge)} C${at([a.edge[0] + half, a.edge[1] + Math.tan(a.lean) * half])}, ${at([b.edge[0] - half, b.edge[1] - Math.tan(b.lean) * half])}, ${at(b.edge)}`;
-  path.setAttribute('d', `M${a.from ? `${at(a.from)} L` : ''}${over}${b.from ? ` L${at(b.from)}` : ''}`);
+  const over = `${spot(a.edge)} C${spot([a.edge[0] + half, a.edge[1] + Math.tan(a.lean) * half])}, ${spot([b.edge[0] - half, b.edge[1] - Math.tan(b.lean) * half])}, ${spot(b.edge)}`;
+  path.setAttribute('d', `M${a.from ? `${spot(a.from)} L` : ''}${over}${b.from ? ` L${spot(b.from)}` : ''}`);
   path.setAttribute('pathLength', '1');
   svg.append(path);
   pair.append(svg);

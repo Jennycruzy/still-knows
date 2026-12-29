@@ -26,10 +26,10 @@ import { makeZip } from './make.ts';
 
 const { db, dataDir } = await wholeHouse();
 
-const opened: { name: string; wipe: boolean }[] = [];
+const opened: { name: string; wipe: boolean; stay?: string }[] = [];
 // The picture of each page says whose file it is a picture of, so a picture that strays can be told.
 const reads: ReadFile = async (bytes, name, pages, more) => {
-  opened.push({ name, wipe: !!more?.wipe });
+  opened.push({ name, wipe: !!more?.wipe, stay: more?.stay });
   const read = await takesWords(bytes, name, pages);
   const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from(` a picture of ${name}`)]).toString('base64');
   return read.how === 'ocr' ? { ...read, pages: read.pages.map((p) => ({ ...p, png })) } : read;
@@ -284,9 +284,15 @@ test('on disk each visit has a folder of its own, holding its own files under th
     assert.deepEqual(wordsIn(spaces.get(spaceOf(v.id))!.join('\n')), [v.word]);
   }
   assert.deepEqual(wordsIn((spaces.get('family') ?? []).join('\n')), [], 'and none of it is on the sample family\'s shelf');
-  // Every file of theirs was opened on a machine that was wiped straight after, so no two of them ever shared one.
+  // Every file of theirs was opened on a machine that was wiped straight after it, or straight after the one old paper that
+  // came with it. So no two of them ever shared one.
   const theirFiles = opened.filter((o) => wordsIn(o.name).length || ['seed list.txt', 'receipt.txt', 'found.txt'].includes(o.name));
-  assert.ok(theirFiles.length >= 25 && theirFiles.every((o) => o.wipe));
+  assert.ok(theirFiles.length >= 25);
+  for (const o of theirFiles.filter((o) => !o.wipe)) {
+    const next = opened[opened.indexOf(o) + 1];
+    assert.ok(o.stay && next.wipe && next.stay === o.stay, `${o.name} was wiped away next`);
+    assert.ok(next.name === 'nothing.txt' || !wordsIn(next.name).length || wordsIn(next.name)[0] === wordsIn(o.name)[0], `${o.name} then ${next.name}`);
+  }
 });
 
 test('one of them clears her visit away, while another is in the middle of a letter: the other four are whole', async () => {

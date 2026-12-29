@@ -689,6 +689,7 @@ const ROWS: Record<keyof Limits, Row> = {
     const [code] = await reader.send('/open?name=letter.rtf&seconds=90', Buffer.from(`{\\rtf1\\ansi ${'Dear Walter, this is about your water. \\par '.repeat(9000)}}`));
     assert.deepEqual([code, Date.now() - started < 8000], [504, true]);
   } },
+  reader_stay_seconds: { guards: 'time', read_by: 'reader/main.ts' },
   reader_away_minutes: { guards: 'time', read_by: 'home/main.ts' },
   reader_busy_tries: { guards: 'count', async holds() {
     const busy = await standIn(() => ({ code: 429, json: { error: 'busy' } }));
@@ -748,12 +749,37 @@ const ROWS: Record<keyof Limits, Row> = {
     const codes = async (count: number) => {
       const a = await browser();
       const got = [];
-      for (let i = 0; i < count; i++) got.push((await a.letter(`Letter ${i}\n${letterText('pinefield')}`, `IMG_000${i}.jpg`)).code);
-      await reading;
+      for (let i = 0; i < count; i++) {
+        const sent = await a.letter(`Letter ${i}\n${letterText('pinefield')}`, `IMG_000${i}.jpg`);
+        got.push(sent.code);
+        await reading;
+        if (sent.code === 202) assert.ok((await a.go('GET', `/api/letters/${sent.body.paper_id}`)).body.case_id);
+      }
       return got;
     };
     assert.deepEqual(await codes(untouched.own_letters_per_visit + 1), [...Array(untouched.own_letters_per_visit).fill(202), 429]);
     assert.deepEqual(await withLimits({ own_letters_per_visit: 1 }, () => codes(2)), [202, 429]);
+    // Photos opened side by side are no way round it: the one too many is never looked into, and never becomes a case.
+    const a = await browser();
+    const sent = [];
+    for (let i = 0; i < untouched.own_letters_per_visit + 1; i++) sent.push(await a.letter(`Photo ${i}\n${letterText('pinefield')}`, `IMG_010${i}.jpg`));
+    await reading;
+    const looked = [];
+    for (const { body } of sent) looked.push((await a.go('GET', `/api/letters/${body.paper_id}`)).code);
+    assert.deepEqual(looked, [...Array(untouched.own_letters_per_visit).fill(200), 429]);
+    assert.equal((db.prepare('SELECT count(*) AS n FROM cases WHERE visit_id = ?').get(a.id!) as { n: number }).n, untouched.own_letters_per_visit);
+    assert.equal((await a.go('GET', `/api/letters/${sent[0].body.paper_id}`)).code, 200, 'the ones she has are still hers to look at');
+  } },
+  letter_photos_per_visit: { guards: 'count', async holds() {
+    const codes = async (count: number) => {
+      const a = await browser();
+      const got = [];
+      for (let i = 0; i < count; i++) got.push((await a.letter(`Photo ${i}\n${letterText('pinefield')}`, `IMG_020${i}.jpg`)).code);
+      await reading;
+      return got;
+    };
+    assert.deepEqual(await codes(untouched.letter_photos_per_visit + 1), [...Array(untouched.letter_photos_per_visit).fill(202), 429]);
+    assert.deepEqual(await withLimits({ letter_photos_per_visit: 1 }, () => codes(2)), [202, 429]);
   } },
   looks_again_per_letter: { guards: 'count', async holds() {
     const looks = async (most: number) => withLimits({ looks_again_per_letter: most }, async () => {

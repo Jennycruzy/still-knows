@@ -340,6 +340,91 @@ test('the reader wipes itself when asked, after the answer has left, and opens n
   assert.equal(readFileSync(mark, 'utf8'), 'wiped\nwiped\n');
 });
 
+test('a letter waits there for its own paper alone, and the machine wipes itself when none comes', async () => {
+  const mark = join(tempDir('stay-'), 'wiped');
+  const open = (at: string, more: string) => fetch(`${at}/open?name=a.txt&pages=1${more}`, { method: 'POST', body: new Uint8Array(words) });
+  const gone = async (times: number) => {
+    for (let i = 0; i < 400 && (!existsSync(mark) || readFileSync(mark, 'utf8').length < 6 * times); i++) await new Promise((ok) => setTimeout(ok, 20));
+    return readFileSync(mark, 'utf8');
+  };
+  const at = await startReader(`echo wiped >> ${mark}`);
+  const first = await open(at, '&stay=hers');
+  assert.equal(first.status, 200);
+  assert.equal('closed' in ((await first.json()) as object), true, 'it tried for a way out, as for every file of a visitor');
+  for (const other of ['', '&wipe=1', '&stay=theirs', '&stay=theirs&wipe=1', '&stay=']) assert.equal((await open(at, other)).status, 429, `nobody else comes in: ${other}`);
+  assert.equal((await fetch(`${at}/unzip`, { method: 'POST', body: new Uint8Array(makeZip([{ name: 'a.txt', bytes: words }])) })).status, 429);
+  assert.equal(existsSync(mark), false);
+  assert.equal((await open(at, '&stay=hers&wipe=1')).status, 200);
+  assert.equal(await gone(1), 'wiped\n', 'one wipe for the two of them');
+  assert.equal((await open(at, '&stay=hers')).status, 429, 'and it is shut to her too until it is clean');
+
+  const left = await startReader(`echo wiped >> ${mark}`);
+  assert.equal((await open(left, '&stay=hers')).status, 200);
+  const from = Date.now();
+  assert.equal(await gone(2), 'wiped\nwiped\n');
+  assert.ok(Date.now() - from < (config.reader_stay_seconds + 2) * 1000);
+  assert.equal((await open(left, '&stay=hers&wipe=1')).status, 429);
+});
+
+test('two visitors at once: each letter shares the machine with a paper of its own visit, or with nothing', async () => {
+  const dir = tempDir('two-');
+  const own = openDb(dir);
+  const { keepFile } = await import('../src/home/intake.ts');
+  const { TRICK_FOLDER } = await import('../src/home/tricks.ts');
+  const [a, b, c] = ['a', 'b', 'c'].map((x) => x.repeat(43));
+  for (const visit of [a, b, c]) own.prepare("INSERT INTO archives(id, kind, created, expires) VALUES (?, 'visit', 1, 9e12)").run(visit);
+  const bring = (visit: string, name: string, role: 'demand' | 'paper', folder = 'brought in') => keepFile(own, dir, { archive_id: visit, visit_id: visit, folder, name, bytes: Buffer.from(name), role });
+  bring(b, 'b paper.txt', 'paper');
+  bring(a, 'a paper 1.txt', 'paper');
+  bring(a, 'a paper 2.txt', 'paper');
+  bring(a, 'a letter.txt', 'demand');
+  bring(b, 'b letter.txt', 'demand');
+  bring(c, 'c trick.txt', 'demand', TRICK_FOLDER);
+  bring(c, 'c letter.txt', 'demand');
+  bring('family', 'his own.txt', 'paper');
+  const stays: string[][] = [[]];
+  const words = new Set<string>();
+  const watches: ReadFile = async (_, name, __, more) => {
+    stays.at(-1)!.push(name);
+    if (more?.stay) words.add(more.stay);
+    if (more?.wipe) stays.push([]);
+    return { how: 'unopened', why: 'damaged' };
+  };
+  await readWaiting(own, dir, watches);
+  assert.deepEqual(stays, [
+    ['a letter.txt', 'a paper 1.txt'], ['b letter.txt', 'b paper.txt'], ['c trick.txt'], ['c letter.txt', 'nothing.txt'], ['a paper 2.txt'], ['his own.txt'],
+  ]);
+  assert.equal(words.size, 3, 'each visit there has a word of its own');
+
+  // The letter is open, and the paper that was to go with it breaks the machine: it is wiped, and the paper goes in alone.
+  bring(a, 'a letter 2.txt', 'demand');
+  bring(a, 'a breaks.txt', 'paper');
+  bring(b, 'b more.txt', 'paper');
+  stays.splice(0, stays.length, []);
+  let broken = true;
+  const breaks: ReadFile = async (bytes, name, pages, more) => {
+    if (broken && name === 'a breaks.txt') {
+      stays.at(-1)!.push(name);
+      throw new Error('the line dropped');
+    }
+    return watches(bytes, name, pages, more);
+  };
+  await assert.rejects(readWaiting(own, dir, breaks));
+  broken = false;
+  await readWaiting(own, dir, breaks);
+  assert.deepEqual(stays, [['a letter 2.txt', 'a breaks.txt', 'nothing.txt'], ['a breaks.txt'], ['b more.txt'], []]);
+
+  // She takes everything away while her letter is being opened: nothing of hers is left there for the next one.
+  bring(a, 'a letter 3.txt', 'demand');
+  bring(b, 'b last.txt', 'paper');
+  stays.splice(0, stays.length, []);
+  await readWaiting(own, dir, async (bytes, name, pages, more) => {
+    if (name === 'a letter 3.txt') own.prepare("DELETE FROM papers WHERE visit_id = ?").run(a);
+    return watches(bytes, name, pages, more);
+  });
+  assert.deepEqual(stays, [['a letter 3.txt', 'nothing.txt'], ['b last.txt'], []]);
+});
+
 test("a visitor's file that breaks the reader half way is wiped away before anything else is opened there", async () => {
   const dir = tempDir('broke-');
   const own = openDb(dir);

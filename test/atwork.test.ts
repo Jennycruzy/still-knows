@@ -9,7 +9,7 @@ import { FAMILY, openDb } from '../src/home/db.ts';
 import { startDigs } from '../src/home/digs.ts';
 import { startSteps, stepsSince, tell } from '../src/home/events.ts';
 import { keepFile, readWaiting } from '../src/home/intake.ts';
-import { readerAt, type Reader } from '../src/home/reader_client.ts';
+import { readerAt, wakerOf, type Reader } from '../src/home/reader_client.ts';
 import { serve } from '../src/home/routes.ts';
 import { startPost } from '../src/home/send.ts';
 import { takesWords } from './desk.ts';
@@ -57,6 +57,15 @@ test('the reader is timed as it wakes, opens and comes back clean', async () => 
   assert.equal(after.length, 0);
   slow = 0;
   assert.equal((await read(Buffer.from('x'), 'a.jpg', 1, { wipe: true })).took!.woke, null, 'awake already, so nothing is said of waking');
+  seen.length = 0;
+  await read(Buffer.from('x'), 'a.jpg', 1, { stay: 'hers' });
+  assert.ok(seen.at(-1)!.includes('&stay=hers') && !seen.at(-1)!.includes('wipe'));
+  // It is knocked on once, however often somebody is about to bring a letter.
+  seen.length = 0;
+  const wake = wakerOf(`http://127.0.0.1:${(other.address() as AddressInfo).port}/`);
+  for (let i = 0; i < 4; i++) wake();
+  await pause(50);
+  assert.deepEqual(seen, ['/ready']);
   seen.length = 0;
   assert.equal('closed' in (await read(Buffer.from('x'), 'a.jpg', 1)).took!, false, 'nothing is said of it when it was not tried');
   assert.equal(seen.length, 1, 'our own papers are not timed');

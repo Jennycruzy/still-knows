@@ -88,6 +88,7 @@ export const config = {
   reader_busy_tries: 60,
   reader_busy_wait_seconds: 2,
   reader_wake_seconds: 20, // the longest we wait to see it wake up, or come back clean
+  reader_stay_seconds: 5, // a letter opened there waits this long for the paper that goes with it, and then all is wiped
   reader_was_asleep_ms: 700, // awake it answers in a few hundredths of a second
   reader_way_out_ms: 2000, // it is turned down in a few hundredths of a second
   reader_text_max_chars: 2_000_000,
@@ -111,6 +112,7 @@ export const config = {
   // visits
   visits_per_address_per_hour: 20,
   own_letters_per_visit: 2,
+  letter_photos_per_visit: 4, // a photo is opened while the old paper is chosen, so another photo may take its place
   looks_again_per_letter: 2,
   visit_total_mb: 25,
   letter_photo_mb: 10,

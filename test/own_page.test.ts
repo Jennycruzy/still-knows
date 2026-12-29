@@ -186,6 +186,29 @@ test('her letter and one old paper are enough: three taps, the answer, and what 
   await done();
 });
 
+test('her letter is opened while she looks for the old paper, sent once, and not looked into before she is done', { skip }, async () => {
+  const { page, errors, done } = await visit();
+  const calls: string[] = [];
+  page.on('request', (r: any) => { if (r.url().includes('/api/')) calls.push(`${r.method()} ${new URL(r.url()).pathname}${new URL(r.url()).search}`); });
+  await page.click('text=Photograph my own letter');
+  await page.waitForSelector('text=Then one old paper about it.');
+  assert.ok(calls.includes('GET /api/papers?soon=1'), 'the other machine is told she is coming');
+  // A photo she thinks better of is opened too, but it never becomes a letter.
+  await choose(page, 'Choose the photo', put('wrong one.jpg', 'A photo of the wrong thing.'));
+  await page.waitForSelector('text=Now one old paper about it');
+  await choose(page, 'Choose another', letter);
+  const last = () => house!.db.prepare("SELECT visit_id, name, state FROM papers WHERE role = 'demand' ORDER BY id DESC LIMIT 1").get() as { visit_id: string; name: string; state: string };
+  for (let i = 0; i < 100 && !(last().name === 'IMG_0001.jpg' && last().state === 'done'); i++) await page.waitForTimeout(30);
+  assert.deepEqual([last().name, last().state], ['IMG_0001.jpg', 'done'], 'open already');
+  assert.equal(calls.some((c) => c.startsWith('GET /api/letters/')), false);
+  await choose(page, 'Choose one old paper', put('cancel pinefield.doc', CANCEL));
+  await page.waitForSelector('.stamp');
+  assert.equal(calls.filter((c) => c === 'POST /api/letters').length, 2, 'one for each photo');
+  assert.equal((house!.db.prepare('SELECT count(*) AS n FROM cases WHERE visit_id = ?').get(last().visit_id) as { n: number }).n, 1);
+  assert.deepEqual(errors, []);
+  await done();
+});
+
 test('a paper that settles nothing: the page says what to look for, and one more is added to the same letter', { skip }, async () => {
   const { page, errors, done } = await visit();
   await page.goto(`${url}#own`);

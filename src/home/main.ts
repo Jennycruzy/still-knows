@@ -16,7 +16,7 @@ import { readWaiting, shelveFamily } from './intake.ts';
 import { startForwarded } from './forwarded.ts';
 import { clearSpaces, MeaningAway, meaningFromStart, placeLetters, placeNew } from './meaning.ts';
 import { startCompany } from './play_company.ts';
-import { blackOutAt, readerAt, unzipAt } from './reader_client.ts';
+import { blackOutAt, readerAt, unzipAt, wakerOf } from './reader_client.ts';
 import { serve, type Home } from './routes.ts';
 import { inWordsFrom } from './inwords.ts';
 import { tonguesAt } from './speakin.ts';
@@ -68,6 +68,7 @@ if (import.meta.main) {
     if (count) console.log(`listened to ${count} voice notes`);
   };
   let reading: Promise<void> = Promise.resolve();
+  let placing: Promise<void> = Promise.resolve();
   let later: NodeJS.Timeout | undefined;
   // One reading at a time, however many ask for it.
   const readAll = () => (reading = reading.then(() => awake(readOnce)).catch((e) => console.error(e)));
@@ -81,8 +82,10 @@ if (import.meta.main) {
       later = setTimeout(readAll, config.reader_away_minutes * 60_000).unref();
     }
     await hearAll().catch(() => console.error('the voice service cannot be reached; the notes wait'));
-    await placeAll().catch((e) => console.error(e));
+    // The next file does not wait for this one to be placed by meaning.
+    placing = placing.then(() => awake(placeAll)).catch((e) => console.error(e));
   };
+  const readAndPlaced = () => readAll().then(() => placing);
   if (READER_URL) readAll();
 
   const ask = modelFromStart(process.env);
@@ -116,7 +119,7 @@ if (import.meta.main) {
   }, config.knock_first_seconds * 1000));
 
   const box = boxFromStart(process.env);
-  const door = (box || forwarded) && READER_URL ? startDoor({ db, copy: box && startFamilyCopy({ db, dataDir, box }), forwarded, digs, read: readAll }) : null;
+  const door = (box || forwarded) && READER_URL ? startDoor({ db, copy: box && startFamilyCopy({ db, dataDir, box }), forwarded, digs, read: readAndPlaced }) : null;
   const look = () => door && void awake(door.look);
   look();
   setInterval(look, config.door_look_minutes * 60_000).unref();
@@ -124,7 +127,7 @@ if (import.meta.main) {
 
   const site: Home = {
     db, dataDir, digs, post, cameIn, woke: () => nap.justWoke(), day, company, meaning, cleared, ...(theirs ? { seat: FAMILY, theirs } : {}),
-    read: READER_URL ? readAll : null, unzip: READER_URL ? unzipAt(READER_URL) : null,
+    read: READER_URL ? readAll : null, wake: READER_URL ? wakerOf(READER_URL) : undefined, unzip: READER_URL ? unzipAt(READER_URL) : null,
     speech: voice && speechFrom(db, dataDir, voice, undefined, undefined, tonguesAt(process.env.VOICE_URL!)), inWords: inWordsFrom(db, small), blackOut: READER_URL ? blackOutAt(READER_URL) : null,
     pageDir: join(import.meta.dirname, '../../page'),
   };

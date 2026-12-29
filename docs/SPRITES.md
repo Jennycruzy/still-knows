@@ -25,7 +25,7 @@ A letter is read, then his nearest papers are laid out with it before the helper
 |---|---|---|
 | A lasting Sprite, `home` | Keeps his papers, the search and the page. Sleeps when nobody is there and wakes for a visitor | [main.ts](../src/home/main.ts) |
 | A forked Sprite, `reader`, on a throwaway disk | Opens old files, where a bad one can do no harm | [reader/main.ts](../src/reader/main.ts) |
-| A cold stop after each visitor's file | Wipes `reader` clean before the next file goes in. It is ready again in 4.4 seconds | [reader_client.ts](../src/home/reader_client.ts), [own.test.ts](../test/own.test.ts) |
+| A cold stop after each visitor's file | Wipes `reader` clean before the next file goes in. Only a letter and the one old paper that same visitor brought with it share a stay, and `reader` itself turns everybody else away until the wipe. It is ready again in 4.4 seconds | [reader_client.ts](../src/home/reader_client.ts), [own.test.ts](../test/own.test.ts), [hostile.test.ts](../test/hostile.test.ts) |
 | A checkpoint of `reader-base` | The clean copy `reader` is made from | [convert.ts](../src/reader/convert.ts) lists the openers it needs |
 | Closed network rule | Nothing inside `reader` can reach the outside. While it opens a visitor's file it tries the door itself, and the page says "no way out" only when that try was refused. `home` may fetch from one address, where AgentMail keeps the files sent with a letter, and nowhere else | [reader/main.ts](../src/reader/main.ts), [reader.test.ts](../test/reader.test.ts) |
 | A grant to one service | `home` may call the file opener on `reader`, and nothing else there | [reader_client.ts](../src/home/reader_client.ts) |

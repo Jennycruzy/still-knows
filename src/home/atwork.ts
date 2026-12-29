@@ -27,5 +27,6 @@ export function atWork(db: Db, row: CaseRow, paper: { id: number; archive_id: st
   const rows = db.prepare("SELECT at, text FROM log WHERE kind = 'opened' AND public = 0 AND at >= ? AND json_extract(text, '$.paper_id') = ? ORDER BY id").all(paper.added, paper.id) as { at: number; text: string }[];
   if (!rows.length) return { home, reader: null };
   const { paper_id: _, ...did } = Object.assign({}, ...rows.map((r) => JSON.parse(r.text)));
-  return { home, reader: { ...did, wiping: did.wiped === undefined && now - rows[0].at < config.reader_wake_seconds * 1000 } };
+  // His one old paper may be opened after the letter, before the wipe that follows both.
+  return { home, reader: { ...did, wiping: did.wiped === undefined && now - rows[0].at < (config.reader_seconds_per_file + config.reader_wake_seconds) * 1000 } };
 }

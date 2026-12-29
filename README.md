@@ -57,7 +57,7 @@ Everything runs live, with no sign-in. Walter is our sample family.
 | The keep-awake lease | Finishes reading a letter that came with nobody at the page |
 | A forked Sprite, `reader`, on a throwaway disk | Opens his strange old files where a bad one can do no harm |
 | Closed network rule | Nothing inside `reader` can send his papers anywhere |
-| Cold stop | Wipes `reader` after each visitor's file. It is ready again in 4.4 seconds |
+| Cold stop | Wipes `reader` after a visitor's letter and the old paper that came with it, and after every other visitor's file. It is ready again in 4.4 seconds |
 | A grant to one service | `home` may ask `reader` to open a file, and may ask nothing else |
 
 What we learned:

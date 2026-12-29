@@ -36,7 +36,7 @@ await readWaiting(db, dataDir, plainReader);
 const opened: { name: string; wipe?: boolean; sound?: number }[] = [];
 let readerIs: 'there' | 'slow' = 'there';
 const reads: ReadFile = async (bytes, name, pages, more) => {
-  opened.push({ name, wipe: more?.wipe, sound: more?.sound_seconds });
+  opened.push({ name, wipe: more?.wipe || !!more?.stay, sound: more?.sound_seconds });
   if (readerIs === 'slow') await new Promise((ok) => setTimeout(ok, 60));
   return takesWords(bytes, name, pages);
 };
@@ -278,7 +278,7 @@ test('oversize-refused, and every other limit on files, with nothing half kept',
   const c = await browser();
   for (let i = 0; i < config.files_per_intake.visit; i++) assert.equal((await c.paper(`count ${i}`, `${i}.txt`)).code, 200);
   assert.equal((await c.paper('one more', 'more.txt')).code, 429);
-  for (let i = 0; i < config.own_letters_per_visit; i++) assert.equal((await c.letter(`letter ${i}`)).code, 202);
+  for (let i = 0; i < config.letter_photos_per_visit; i++) assert.equal((await c.letter(`letter ${i}`)).code, 202);
   assert.equal((await c.letter('one letter more')).code, 429);
   await reading;
 });

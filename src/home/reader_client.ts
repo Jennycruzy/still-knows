@@ -14,8 +14,9 @@ export type Read =
   | { how: 'sound'; seconds: number; sound: string }
   | { how: 'locked' }
   | { how: 'unopened'; why: string };
-// A stranger's file has a shorter limit on sound, and the reader can be told to wipe itself once it has answered.
-export type ReadFile = (bytes: Buffer, name: string, pages: number, more?: { sound_seconds?: number; wipe?: boolean }) => Promise<Read & { took?: Took }>;
+// A stranger's file has a shorter limit on sound, and the reader can be told to wipe itself once it has answered. With `stay`
+// it keeps still for one more file that comes with the same word, and opens nothing else before it is wiped.
+export type ReadFile = (bytes: Buffer, name: string, pages: number, more?: { sound_seconds?: number; wipe?: boolean; stay?: string }) => Promise<Read & { took?: Took }>;
 // After a stranger's file it can also be watched until it is back, clean, and we are told how long that took.
 export type Reader = ReadFile & { clean?: () => Promise<number | null> };
 
@@ -29,15 +30,25 @@ const wait = (seconds: number) => new Promise((ok) => setTimeout(ok, seconds * 1
 
 export function readerAt(base: string, busyWait = config.reader_busy_wait_seconds): Reader {
   const at = base.replace(/\/$/, '');
-  const read: Reader = async (bytes, name, pages, { sound_seconds, wipe } = {}) => {
-    const woke = wipe ? await waking(at) : null;
-    const asked = new URLSearchParams({ name, pages: String(pages), ...(sound_seconds ? { sound_seconds: String(sound_seconds) } : {}), ...(wipe ? { wipe: '1' } : {}) });
+  const read: Reader = async (bytes, name, pages, { sound_seconds, wipe, stay } = {}) => {
+    const woke = wipe || stay ? await waking(at) : null;
+    const asked = new URLSearchParams({ name, pages: String(pages), ...(sound_seconds ? { sound_seconds: String(sound_seconds) } : {}), ...(wipe ? { wipe: '1' } : {}), ...(stay ? { stay } : {}) });
     const { status, body, ms } = await handOver(`${at}/open?${asked}`, bytes, busyWait);
     const { closed, ...said } = body as Read & { closed?: unknown };
     return { ...(status === 200 ? (said as Read) : { how: 'unopened', why: status === 504 ? 'took too long' : 'damaged' } as const), took: { woke, opened: ms, ...(typeof closed === 'boolean' && { closed }) } };
   };
   read.clean = () => backClean(at);
   return read;
+}
+
+// Someone is about to bring a letter, so it is woken now and not when the letter is there. Asked often, it knocks once.
+export function wakerOf(base: string): () => void {
+  let last = 0;
+  return () => {
+    if (Date.now() - last < config.reader_wake_seconds * 1000) return;
+    last = Date.now();
+    void waking(base.replace(/\/$/, ''));
+  };
 }
 
 // The first question after a sleep is answered only once it is up. One that is awake answers at once.

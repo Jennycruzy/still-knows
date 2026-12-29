@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { config } from '../config.ts';
@@ -7,6 +7,7 @@ import { inWords, writtenOn } from './facts.ts';
 import { readerSaid } from './atwork.ts';
 import type { Read, Reader } from './reader_client.ts';
 import type { PaperRow } from './search.ts';
+import { TRICK_FOLDER } from './tricks.ts';
 import { papersFolder } from './visits.ts';
 
 // Keeps the bytes of every paper under the hash of what is in it. Nothing here looks inside a file.
@@ -112,44 +113,59 @@ function keepWords(db: Db, dataDir: string, paper: PaperRow, read: Read) {
   });
 }
 
-// Set while the reader may still hold a visitor's file. Nothing else is opened there until it has been wiped.
-let traces = false;
+// Set while the reader may still hold a visitor's files: whose, which, and the word they came with. Nothing else is opened
+// there until it has been wiped, except one old paper of the same visit that is waiting to go with the letter.
+let traces: { visit_id: string; stay: string; papers: number[]; room: boolean } | null = null;
 // Set while we watch it come back clean. The next file waits for that, and nobody else does.
 let wiping: Promise<void> | null = null;
 
-// One at a time: a letter before his papers, then oldest first. The reader is wiped after every file a visitor sent.
-// If the reader cannot be reached the paper waits for next time.
+// One at a time: a letter before his papers, then oldest first. The reader is wiped after every file a visitor sent, or after
+// her letter and the one old paper she chose to go with it. If the reader cannot be reached the paper waits for next time.
 export async function readWaiting(db: Db, dataDir: string, read: Reader): Promise<number> {
   let count = 0;
+  // She may have taken it all away in the meantime.
+  const there = (id: number) => !!db.prepare('SELECT 1 FROM papers WHERE id = ?').get(id);
+  const wiped = (papers: number[]) => {
+    logLine(db, { kind: 'wipe', text: "cleaned the machine that opened a visitor's file", public: true });
+    if (!read.clean || !papers.length) return;
+    const tell = (wiped: number | null) => papers.filter(there).forEach((id) => readerSaid(db, id, { wiped }));
+    wiping = read.clean().catch(() => null).then(tell).finally(() => { wiping = null; });
+  };
   for (;;) {
-    const paper = db.prepare("SELECT * FROM papers WHERE state = 'waiting' ORDER BY role = 'demand' DESC, id LIMIT 1").get() as PaperRow | undefined;
-    if (paper && wiping) {
+    const along = traces?.room ? (db.prepare("SELECT * FROM papers WHERE state = 'waiting' AND role = 'paper' AND visit_id = ? ORDER BY id LIMIT 1").get(traces.visit_id) as PaperRow | undefined) : undefined;
+    if (traces && !along) {
+      const { stay, papers } = traces;
+      await read(Buffer.from('nothing'), 'nothing.txt', 1, { wipe: true, stay });
+      traces = null;
+      wiped(papers);
+    }
+    const paper = along ?? (db.prepare("SELECT * FROM papers WHERE state = 'waiting' ORDER BY role = 'demand' DESC, id LIMIT 1").get() as PaperRow | undefined);
+    if (!paper) return count;
+    if (wiping) {
       await wiping;
       continue;
     }
-    if (traces) {
-      await read(Buffer.from('nothing'), 'nothing.txt', 1, { wipe: true });
-      traces = false;
-    }
-    if (!paper) return count;
     const visitor = paper.visit_id !== FAMILY;
     db.prepare("UPDATE papers SET state = 'reading' WHERE id = ?").run(paper.id);
     try {
       const whose = visitor ? 'visit' : 'family';
       const bytes = bytesOf(dataDir, paper);
-      traces = visitor;
-      const words = await read(bytes, paper.name, config.ocr_pages_per_file[whose], { sound_seconds: config.sound_minutes[whose] * 60, wipe: visitor });
-      traces = false;
-      if (visitor) logLine(db, { kind: 'wipe', text: "cleaned the machine that opened a visitor's file", public: true });
-      // She may have taken it all away while it was being read.
-      if (!db.prepare('SELECT 1 FROM papers WHERE id = ?').get(paper.id)) continue;
-      keepWords(db, dataDir, paper, words);
-      count++;
-      if (!visitor || !words.took) continue;
-      readerSaid(db, paper.id, words.took);
-      if (read.clean) wiping = read.clean().catch(() => null).then((wiped) => readerSaid(db, paper.id, { wiped })).finally(() => { wiping = null; });
+      // A letter of her own stays a moment, for the old paper that goes with it.
+      const stays = visitor && !along && paper.role === 'demand' && paper.folder !== TRICK_FOLDER;
+      const before = traces?.papers ?? [];
+      const stay = traces?.stay ?? randomUUID();
+      if (visitor) traces = { visit_id: paper.visit_id, stay, papers: before, room: false };
+      const words = await read(bytes, paper.name, config.ocr_pages_per_file[whose], { sound_seconds: config.sound_minutes[whose] * 60, wipe: visitor && !stays, ...(stays || along ? { stay } : {}) });
+      const papers = words.took ? [...before, paper.id] : before;
+      traces = stays ? { visit_id: paper.visit_id, stay, papers, room: true } : null;
+      if (there(paper.id)) {
+        keepWords(db, dataDir, paper, words);
+        count++;
+        if (visitor && words.took) readerSaid(db, paper.id, words.took);
+      }
+      if (visitor && !stays) wiped(papers.filter(there));
     } catch (e) {
-      if (!db.prepare('SELECT 1 FROM papers WHERE id = ?').get(paper.id)) continue;
+      if (!there(paper.id)) continue;
       db.prepare("UPDATE papers SET state = 'waiting' WHERE id = ? AND state = 'reading'").run(paper.id);
       throw e;
     }

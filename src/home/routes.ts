@@ -36,6 +36,7 @@ export type Home = {
   company?: Company | null; // the sample company, on the public page only
   meaning?: Parameters<typeof askPapers>[2];
   read?: (() => unknown) | null; // opens what has come in, one file at a time, on the other machine
+  wake?: () => void; // gets that machine up, before anything has come in
   unzip?: Unzip | null;
   cleared?: () => void; // tells the services that keep something for a visit that it is gone
   seat?: string; // whose pile this page is, when it is not each visitor's own
@@ -128,17 +129,21 @@ async function fileIn(call: Call, most_mb: number, what: string): Promise<Buffer
   return bytes;
 }
 
+// A letter counts from when it is looked into. A photo she changed her mind about was only opened.
+const noMoreLetters = (db: Db, visit: Visit) =>
+  visit.id !== FAMILY && (db.prepare('SELECT count(*) AS n FROM letters l JOIN papers p ON p.id = l.paper_id WHERE l.visit_id = ? AND p.archive_id = ?').get(visit.id, visit.id) as { n: number }).n >= config.own_letters_per_visit;
+
 // One visit may only bring so much. The same file again is no second file.
 function putAway(call: Call, f: Pick<NewFile, 'folder' | 'name' | 'bytes' | 'role'>): { id: number; fresh: boolean } {
   const { home: { db, dataDir }, visit } = call;
   const mine = { archive_id: visit.id, visit_id: visit.id };
   const had = db.prepare('SELECT role FROM papers WHERE archive_id = ? AND visit_id = ? AND sha256 = ?').get(visit.id, visit.id, shaOf(f.bytes)) as { role: string } | undefined;
   if (visit.id !== FAMILY) {
-    const { kept, papers, letters } = db.prepare(`SELECT ifnull(sum(bytes), 0) AS kept, count(*) FILTER (WHERE role = 'paper') AS papers, count(*) FILTER (WHERE role = 'demand' AND state != 'unopened') AS letters
-      FROM papers WHERE archive_id = ? AND visit_id = ? AND role IN ('paper','demand')`).get(visit.id, visit.id) as { kept: number; papers: number; letters: number };
+    const { kept, papers, photos } = db.prepare(`SELECT ifnull(sum(bytes), 0) AS kept, count(*) FILTER (WHERE role = 'paper') AS papers, count(*) FILTER (WHERE role = 'demand' AND state != 'unopened') AS photos
+      FROM papers WHERE archive_id = ? AND visit_id = ? AND role IN ('paper','demand')`).get(visit.id, visit.id) as { kept: number; papers: number; photos: number };
     if (!had && kept + f.bytes.length > config.visit_total_mb * 1e6) throw new Refused(413);
     if (!had && f.role === 'paper' && papers >= config.files_per_intake.visit) throw new Refused(429);
-    if (had?.role !== 'demand' && f.role === 'demand' && letters >= config.own_letters_per_visit) throw new Refused(429);
+    if (had?.role !== 'demand' && f.role === 'demand' && (photos >= config.letter_photos_per_visit || noMoreLetters(db, visit))) throw new Refused(429);
   }
   return keepFile(db, dataDir, { ...mine, ...f });
 }
@@ -171,6 +176,7 @@ function letterRead({ home: { db }, visit, res, id }: Call) {
   if (!paper) throw new Refused(404);
   if (['waiting', 'reading'].includes(paper.state)) return json(res, 200, { waiting: true, opening: paper.state === 'reading' });
   if (paper.state !== 'done' || !textOf(db, id).trim()) return json(res, 200, { failed: true });
+  if (!db.prepare('SELECT 1 FROM letters WHERE paper_id = ?').get(id) && noMoreLetters(db, visit)) throw new Refused(429);
   json(res, 200, openLetter(db, id, visit.id));
 }
 
@@ -457,7 +463,9 @@ async function askHisPapers({ home, visit, req, res }: Call) {
   json(res, 200, await askPapers(home.db, { archive_id: FAMILY, visit_id: visit.id }, home.meaning ?? null, words));
 }
 
-function papers({ home, visit, res }: Call) {
+function papers({ home, visit, res, url }: Call) {
+  // She is about to bring something, so the machine that opens it can get up already.
+  if (url.searchParams.get('soon') === '1' && home.digs.canStart(null)) home.wake?.();
   const count = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper'");
   const now = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND state IN ('waiting','reading')").get(visit.id, visit.id) as { n: number };
   const unopened = home.db.prepare("SELECT name FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND state = 'unopened' ORDER BY name").all(visit.id, visit.id) as { name: string }[];

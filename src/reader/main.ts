@@ -42,6 +42,16 @@ const noWayOut = async () => (await Promise.all(OUTSIDE.map(refused))).every(Boo
 const MB = 1024 * 1024;
 let busy = false;
 
+// One visitor's letter and the old paper that goes with it may be opened in the same stay. Whoever is staying gave a word of
+// their own with the first file. Until the machine is wiped nothing without that word is opened, and if they leave it
+// waiting it wipes itself.
+let staying: { word: string; left?: NodeJS.Timeout } | null = null;
+const wipeNow = () => {
+  busy = true;
+  clearTimeout(staying?.left);
+  spawn('/bin/sh', ['-c', process.env.WIPE_COMMAND!], { stdio: 'ignore' });
+};
+
 const jobs: Record<string, (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<void>> = {
   async '/open'(req, res, url) {
     const bytes = await body(req, config.file_mb.family * MB);
@@ -50,7 +60,7 @@ const jobs: Record<string, (req: IncomingMessage, res: ServerResponse, url: URL)
       seconds: cap(url, 'seconds', config.reader_seconds_per_file),
       soundSeconds: cap(url, 'sound_seconds', config.sound_minutes.family * 60),
     };
-    const tried = url.searchParams.get('wipe') === '1' ? noWayOut() : null;
+    const tried = url.searchParams.get('wipe') === '1' || url.searchParams.has('stay') ? noWayOut() : null;
     const words = await openFile(bytes, url.searchParams.get('name') ?? '', caps);
     answer(res, 200, tried ? { ...words, closed: await tried } : words);
   },
@@ -71,11 +81,14 @@ const server = createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/ready') return answer(res, 200, 'ready');
   const job = req.method === 'POST' && Object.hasOwn(jobs, url.pathname) ? jobs[url.pathname] : undefined;
   if (!job) return answer(res, 404, { error: 'not here' });
-  if (busy) return answer(res, 429, { error: 'busy' });
+  const word = url.searchParams.get('stay');
+  if (busy || (staying && staying.word !== word)) return answer(res, 429, { error: 'busy' });
   busy = true;
+  clearTimeout(staying?.left);
   // Asked to wipe: this whole machine goes back to clean once the answer has left.
   const wipe = url.searchParams.get('wipe') === '1' && process.env.WIPE_COMMAND;
-  if (wipe) res.on('close', () => spawn('/bin/sh', ['-c', wipe], { stdio: 'ignore' }));
+  if (wipe) res.on('close', wipeNow);
+  else if (word && process.env.WIPE_COMMAND) staying = { word };
   try {
     await job(req, res, url);
   } catch (e) {
@@ -89,6 +102,7 @@ const server = createServer(async (req, res) => {
     }
   } finally {
     if (!wipe) busy = false;
+    if (!wipe && staying) staying.left = setTimeout(wipeNow, config.reader_stay_seconds * 1000);
   }
 });
 
