@@ -138,7 +138,7 @@ One failed check and the stamp is **CAN'T TELL**. Each check has a [test](test/d
 |---|---|
 | [OpenRouter](src/connectors/model.ts) | One small model searches and drafts, another takes the second look |
 | [Pinecone](src/home/meaning.ts) | Finds a paper when the letter uses other words, and the earlier case a new letter may belong with |
-| [Deepgram](src/home/voice.ts) | Makes his voice notes searchable, hears a spoken question, reads answers aloud |
+| [Deepgram](src/home/voice.ts) | Makes his voice notes searchable, hears a spoken question, reads answers aloud in five languages |
 | [Box](src/home/door.ts) | A letter dropped in the family's folder becomes a case. Each case leaves its letter, proof and note there |
 | [AgentMail](src/home/mail.ts) | Gives each case its own address, sends the approved reply with its proof, and takes the answer |
 
@@ -161,7 +161,7 @@ git clone https://github.com/Jennycruzy/still-knows && cd still-knows
 npm test
 ```
 
-Node 24, no packages to install, and 614 tests that need no key. A few wait for LibreOffice, Tesseract, ImageMagick or a browser.
+Node 24, no packages to install, and 640 tests that need no key. A few wait for LibreOffice, Tesseract, ImageMagick or a browser.
 
 [Settings, and how to start it](docs/SETTINGS.md). [A copy for your own family](docs/FAMILY-COPY.md), on your own Fly account.
 
@@ -169,7 +169,8 @@ Node 24, no packages to install, and 614 tests that need no key. A few wait for 
 
 ## Limits
 
-- It reads English letters, and one kind: somebody says your parent owes them money.
+- It reads letters in English and explains the answer in five languages: English, Spanish, French, German and Italian.
+- It does one kind of letter: somebody says your parent owes them money.
 - It knows only what his papers show. If he joined again and kept no paper, it can't tell.
 - Files with a password stay shut.
 - It pays no bills, calls nobody, and gives no legal or medical advice.

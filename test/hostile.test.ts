@@ -318,6 +318,7 @@ test('the page itself builds what it shows from text: no script written in the p
     assert.doesNotMatch(code, sinks, name);
     // A link or a picture is only ever pointed at our own page.
     for (const [, to] of code.matchAll(/\b(?:href|src|action)\s*[:=]\s*(['"`][^'"`]*)/g)) assert.match(to, /^['"`](#|\/api\/|\/page\/|blob:|$)/, `${name}: ${to}`);
+    for (const [, to] of code.matchAll(/(?<![.\w])at\((?!path\))(.{6})/g)) assert.match(to, /^['"`]\/api\//, `${name}: ${to}`);
   }
 });
 
