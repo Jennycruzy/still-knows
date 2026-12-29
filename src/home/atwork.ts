@@ -18,7 +18,7 @@ export function readerSaid(db: Db, paper_id: number, did: ReaderDid) {
 export type AgainDid = ReaderDid & { name?: string; same?: boolean; left?: true };
 export type Again = Omit<AgainDid, 'left'> & { waiting: boolean; wiping: boolean };
 
-export type AtWork = { home: number | null; again?: Again; reader: (ReaderDid & { wiping: boolean }) | null };
+export type AtWork = { home: number | null; again?: Again; left?: true; reader: (ReaderDid & { wiping: boolean }) | null };
 
 // `home` is null for a letter played back from an earlier run, and `reader` for one it was not needed for.
 export function atWork(db: Db, row: CaseRow, paper: { id: number; archive_id: string; added: number }, now = Date.now()): AtWork {
@@ -35,12 +35,12 @@ export function atWork(db: Db, row: CaseRow, paper: { id: number; archive_id: st
   return { home, reader: { ...did, wiping: did.wiped === undefined && now - rows[0].at < (config.reader_seconds_per_file + config.reader_wake_seconds) * 1000 } };
 }
 
-function againOf(db: Db, case_id: number, from: number, now: number): { again?: Again } {
+function againOf(db: Db, case_id: number, from: number, now: number): { again?: Again; left?: true } {
   const rows = db.prepare("SELECT at, text FROM log WHERE case_id = ? AND public = 0 AND id >= ? AND kind = 'again' ORDER BY id").all(case_id, from) as { at: number; text: string }[];
   if (!rows.length) return {};
   const { left, ...did } = Object.assign({}, ...rows.map((r) => JSON.parse(r.text))) as AgainDid;
   const within = (since: number, seconds: number) => now - since < seconds * 1000;
   const waiting = did.opened === undefined && within(rows[0].at, config.beside_waits_seconds + config.beside_seconds + config.reader_wake_seconds);
-  if (left || (did.opened === undefined && !waiting)) return {};
+  if (left || (did.opened === undefined && !waiting)) return { left: true };
   return { again: { ...did, waiting, wiping: !waiting && did.wiped === undefined && within(rows.at(-1)!.at, config.reader_wake_seconds) } };
 }

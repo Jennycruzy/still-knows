@@ -228,6 +228,7 @@ export const LINES = [
   ['is being wiped now.', 'se está borrando ahora.', 'est en cours d’effacement.', 'wird gerade gelöscht.', 'viene cancellato adesso.'],
   ['It is being wiped now.', 'Se está borrando ahora.', 'Il est en cours d’effacement.', 'Er wird gerade gelöscht.', 'Viene cancellato adesso.'],
   ['opened this letter earlier, with no way out to the internet.', 'abrió esta carta antes, sin salida a internet.', 'a ouvert cette lettre plus tôt, sans aucun accès à internet.', 'öffnete diesen Brief früher, ohne Weg ins Internet.', 'ha aperto questa lettera in precedenza, senza uscita verso internet.'],
+  ['is getting ready to open his old file again, if one matters here.', 'se está preparando para abrir otra vez su viejo archivo, si alguno importa aquí.', 'se prépare à rouvrir son vieux fichier, si l’un d’eux compte ici.', 'macht sich bereit, seine alte Datei noch einmal zu öffnen, falls hier eine wichtig ist.', 'si prepara a riaprire il suo vecchio file, se qui ce n’è uno che conta.'],
   ['It was not needed this time.', 'Esta vez no hizo falta.', 'Cette fois, on n’en a pas eu besoin.', 'Dieses Mal wurde er nicht gebraucht.', 'Questa volta non ce n’è stato bisogno.'],
 
   // His old file, opened in the closed computer again

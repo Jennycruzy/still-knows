@@ -236,20 +236,52 @@ test('the two computers are shown at work under the answer, and a wake-up only b
   await done();
 });
 
+// Every wording the strip has had since, in order.
+async function stripSaid(page: any): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const all: string[] = (window as any).strip = [];
+    new MutationObserver(() => {
+      const now = document.querySelector('.work:not([hidden])')?.textContent;
+      if (now && now !== all.at(-1)) all.push(now);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  return () => page.evaluate(() => (window as any).strip);
+}
+
+test('that it was not needed is said only when the search is over and it did nothing in it', { skip }, async () => {
+  const { page, errors, done } = await visit(undefined, { extraHTTPHeaders: { 'x-forwarded-for': '10.9.8.1' } });
+  const said = await stripSaid(page);
+  await page.click('text=or try another letter');
+  await page.click('.letter-pick >> text=Try to trick it');
+  await page.waitForSelector('.stamp');
+  const all = await said();
+  assert.deepEqual(all.map((w) => /not needed/.test(w)), all.map((_, i) => i === all.length - 1), all.join(' | '));
+  assert.match(all[0], /reader is getting ready/);
+  assert.deepEqual(errors, []);
+  await done();
+});
+
 test('his old Word file is opened in the closed computer again beside the search, and the stamp never waits for it', { skip }, async () => {
   const { db } = house!;
-  for (const [size, viewport] of [['phone', { width: 390, height: 700 }], ['desk', { width: 1280, height: 850 }]] as const) for (const ends of ['opened', 'left']) {
+  for (const [size, viewport] of [['phone', { width: 390, height: 700 }], ['desk', { width: 1280, height: 850 }]] as const) for (const ends of ['opened', 'left']) for (const letter of ['gym', 'club']) {
     let asked = 0;
     const digs = startDigs({ db, dataDir: house!.dataDir, ask: house!.ask, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 }, beside: (case_id, paper) => { asked = case_id; tell(db, case_id, 'again', { name: paper.name }); } });
     const { page, errors, done } = await visit(await site(house!.ask, null, { digs }), { viewport, extraHTTPHeaders: { 'x-forwarded-for': `10.9.7.${size.length}` } });
-    await page.click('text=A letter came');
+    const said = await stripSaid(page);
+    if (letter === 'club') await page.click('text=or try another letter');
+    await page.click(letter === 'gym' ? 'text=A letter came' : '.letter-pick >> text=Evergreen');
     await page.waitForSelector('.stamp');
-    assert.match(await page.innerText('.closed'), /is opening his old file again\s+cancel pinefield\.doc\s+On its way there/);
+    // From the tap to the answer the strip says what it is doing, and never that it was not needed.
+    const all = await said();
+    assert.match(all[0], /reader is getting ready to open his old file again, if one matters here\./);
+    assert.ok(all.some((w) => w.includes('is opening his old file again now.')) && !all.some((w) => /not needed|earlier/.test(w)), all.join(' | '));
+    assert.match(await page.innerText('.closed'), /is opening his old file again\s+(cancel pinefield|evergreen cancel)\.doc\s+On its way there/);
     assert.match(await page.innerText('.work'), /reader is opening his old file again now\./);
     if (ends === 'left') {
       tell(db, asked, 'again', { left: true });
       await page.waitForSelector('.closed', { state: 'detached' });
-      assert.match(await page.innerText('.work'), /reader opened this letter earlier/);
+      assert.match(await page.innerText('.work'), /reader opened this letter earlier, with no way out to the internet\.\n/);
+      assert.doesNotMatch(await page.innerText('.work'), /not needed/, 'it was asked, and did not come through');
     } else {
       tell(db, asked, 'again', { woke: null, opened: 812, closed: true, same: true });
       await page.waitForSelector('.closed >> text=Being wiped now');
