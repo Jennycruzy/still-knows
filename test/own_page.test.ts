@@ -177,7 +177,7 @@ test('her letter and one old paper are enough: three taps, the answer, and what 
   // His cancellation alone does not show that nothing started again, so the page asks for that.
   assert.equal(await page.innerText('.stamp'), "CAN'T TELL");
   const at = page.url();
-  assert.match(await page.innerText('.next'), /Any dated paper with the same name on it, from after .+\. It shows nothing started again\./);
+  assert.match(await page.innerText('.next'), /Any paper with the same name on it, dated after the months they charge for \(January to March 2010\)\. It shows nothing started again\./);
   await choose(page, 'Add one more old paper', put('garden.txt', 'Walter Pruett\n12 May 2011\nThe gate is mended.'));
   await page.waitForSelector('.stamp:has-text("NOT OWED")');
   assert.equal(page.url(), at);

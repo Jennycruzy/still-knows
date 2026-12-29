@@ -191,9 +191,9 @@ export const SAYS = {
   unreadOne: "I couldn't read that paper. Try a clearer photo, or another paper.",
   tooBigOne: (mb) => `That file is over ${mb} MB. A smaller photo will do.`,
   helps: { // what would help most, by the first check that did not pass
-    papers_reach: (months) => `Any dated paper with the same name on it, from after ${months ?? 'the months they charge for'}. It shows nothing started again.`,
+    papers_reach: (months) => `Any paper with the same name on it, dated after the months they charge for${months ? ` (${months})` : ''}. It shows nothing started again.`,
     same_account: (_, account) => `A paper with the same account number on it${account ? `: ${account}` : ''}.`,
-    dates_fit: (months) => `A dated paper from before ${months ?? 'the months they charge for'}: a cancellation, or a receipt.`,
+    dates_fit: (months) => `A paper dated before the months they charge for${months ? ` (${months})` : ''}: a cancellation, or a receipt.`,
     bill_fits: () => 'The last bill you kept from them.',
     other: (_, account) => `A cancellation, a receipt or an old bill from this company${account ? `, with ${account} on it` : ''}.`,
   },
