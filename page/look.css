@@ -157,6 +157,18 @@ summary { min-height: 3rem; display: flex; align-items: center; cursor: pointer;
 .pencil { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 2; }
 .pencil path { fill: none; stroke: var(--pencil); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 1; }
 
+/* The same answer in the family's own language */
+.tongues { display: flex; flex-wrap: wrap; margin: -.5rem -.3rem .3rem; }
+.tongues button { background: none; border: 0; box-shadow: none; color: var(--paper); font-weight: 400; font-size: .95rem; line-height: 1.2; padding: .5rem .3rem; min-height: 2.75rem; text-decoration: underline transparent; text-underline-offset: .3em; text-decoration-thickness: 2px; }
+.tongues button:hover { text-decoration-color: currentColor; }
+.tongues [aria-pressed=true] { font-weight: 700; text-decoration-color: var(--mustard); }
+.meaning { font: 700 1.35rem/1.3 var(--slab); margin-bottom: .2rem; }
+.for-family { background: var(--paper); color: var(--ink); margin: 1.1rem .6rem 0; padding: 1rem 1.2rem 1.1rem; border-left: .35rem solid var(--mustard); box-shadow: 0 1px 1px #0004; }
+.for-family h2 { font: 700 1.15rem/1.3 var(--slab); }
+.for-family p + p { margin-top: .6em; }
+/* While she changes the words, there is nothing yet to translate. */
+.clipped:has(textarea) + .for-family { display: none; }
+
 /* The reply */
 .clipped { position: relative; }
 .clipped .proof { transform: rotate(1.6deg); margin: 0 .3rem -.6rem; }
