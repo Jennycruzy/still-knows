@@ -368,7 +368,7 @@ main > .trick { margin-top: 1.4rem; }
 .reply { animation: up .4s cubic-bezier(.2, .8, .3, 1) both; }
 @media screen and (prefers-reduced-motion: reduce) {
   *, .envelope, .opening .flap, .envelope.opening, .slides, .riffle p, .reply, .fresh .env, .fresh .inbox li:last-child { animation: fade .2s linear both !important; }
-  .folded, .stamp, .fresh .stamp, .fresh .caption, .fresh .why { animation: none !important; }
+  .folded, .mark, .fresh .mark, .pencil path, .fresh .pencil path, .stamp, .fresh .stamp, .fresh .caption, .fresh .why { animation: none !important; }
 }
 
 /* On paper nothing fades in, or the sheet is printed before its picture can be seen. */

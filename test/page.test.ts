@@ -64,6 +64,37 @@ async function press(page: any, words: string) {
   assert.fail(`the keyboard never got to "${words}"`);
 }
 
+test('the pencil waits for the photo: no marks before it is there, none if it never comes, then they just appear', { skip }, async () => {
+  const pencilled = (page: any): Promise<number> => page.locator('.photo .mark, svg.pencil').count();
+  for (const [size, viewport] of [['phone', { width: 390, height: 700 }], ['desk', { width: 1280, height: 850 }]] as const) {
+    const { page, errors, done } = await visit(awake, { viewport, extraHTTPHeaders: { 'x-forwarded-for': `10.9.1.${size.length}` } });
+    let bring = () => {};
+    const held = new Promise<void>((ok) => { bring = ok; });
+    await page.route('**/pages/*picture=1', async (route: any) => { await held; await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100"><rect width="850" height="1100" fill="#fff"/></svg>' }); });
+    await page.click('text=A letter came');
+    await page.waitForSelector('.stamp');
+    await page.waitForSelector('.proof .photo');
+    await page.waitForTimeout(400);
+    assert.equal(await pencilled(page), 0, `${size}: nothing is drawn over an empty picture`);
+    bring();
+    await page.waitForSelector('.letter .mark');
+    await page.waitForSelector('.proof .mark');
+    if (size === 'desk') await page.waitForSelector('svg.pencil path', { state: 'attached' });
+    await look(page, `pencil-${size}`);
+
+    // Photos that never come leave the words and the answer, and no marks.
+    await page.unroute('**/pages/*picture=1');
+    await page.route('**/pages/*picture=1', (route: any) => route.abort());
+    await page.reload();
+    await page.waitForSelector('.proof .photo');
+    await page.waitForTimeout(600);
+    assert.equal(await page.innerText('.stamp'), 'NOT OWED');
+    assert.equal(await pencilled(page), 0, `${size}: no picture, no marks`);
+    assert.deepEqual(errors, []);
+    await done();
+  }
+});
+
 test('walk-keyboard: from the mat to the reply without a mouse', { skip }, async () => {
   const { page, errors, done } = await visit();
   await press(page, 'A letter came');

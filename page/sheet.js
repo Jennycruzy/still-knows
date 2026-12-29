@@ -35,23 +35,28 @@ function cropOf(boxes, marks, reach) {
 function picture(paper, page, marks, crop, alt) {
   const [l, t, r, b] = crop;
   const img = h('img', { src: paper.src ?? `/api/papers/${paper.paper_id}/pages/${page}?picture=1`, alt, decoding: 'async' });
-  const photo = h('div', { class: 'photo' }, img, marks.map((m, i) => {
+  const photo = h('div', { class: 'photo' }, img);
+  const pencilled = () => marks.map((m, i) => {
     const line = h('i', { class: i >= paper.claims ? 'mark order' : 'mark' });
     Object.assign(line.style, { left: pct((m[0] - l) / (r - l)), top: pct((m[1] - t) / (b - t)), width: pct((m[2] - m[0]) / (r - l)), height: pct((m[3] - m[1]) / (b - t)), animationDelay: `${i * 160}ms` });
     return line;
-  }));
+  });
   Object.assign(img.style, { width: pct(1 / (r - l)), left: pct(-l / (r - l)) });
-  const shape = () => {
+  const shape = async () => {
     const ratio = img.naturalWidth / img.naturalHeight;
     if (!ratio) return;
     photo.style.aspectRatio = String(((r - l) / (b - t)) * ratio);
     img.style.top = pct(-t / (b - t));
+    // The pencil waits for the picture: a mark is only there once the words under it can be seen, and never without them.
+    await img.decode();
+    const lines = pencilled();
     // On a leaning photo the pencil leans with the words, from the end where they sit lowest.
-    marks.forEach((m, i) => m[4] && Object.assign(photo.querySelectorAll('.mark')[i].style, { rotate: `${Math.atan(m[4] / ratio)}rad`, transformOrigin: m[4] > 0 ? 'right bottom' : 'left bottom' }));
+    marks.forEach((m, i) => m[4] && Object.assign(lines[i].style, { rotate: `${Math.atan(m[4] / ratio)}rad`, transformOrigin: m[4] > 0 ? 'right bottom' : 'left bottom' }));
+    photo.replaceChildren(img, ...lines);
     photo.dispatchEvent(new CustomEvent('shaped', { bubbles: true }));
   };
   photo.style.aspectRatio = String(((r - l) / (b - t)) * 0.707);
-  img.addEventListener('load', shape);
+  img.addEventListener('load', () => shape().catch(() => {}));
   return photo;
 }
 

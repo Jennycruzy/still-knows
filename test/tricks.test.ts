@@ -149,8 +149,26 @@ test('on the page: the order is underlined, one tap opens it, and the line below
       await page.goto(url);
       await page.click('text=or try another letter');
       await look(page, `trick-mat-${size}`);
+      // The search and the photo are both held back: the order is only underlined once its words are there.
+      let goOn = () => {}, bring = () => {};
+      const digging = new Promise<void>((ok) => { goOn = ok; }), held = new Promise<void>((ok) => { bring = ok; });
+      await page.route('**/api/cases/*/events', async (route: any) => { await digging; await route.continue(); });
+      await page.route('**/pages/*picture=1', async (route: any) => { await held; await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100"><rect width="850" height="1100" fill="#fff"/></svg>' }); });
       await page.click('.letter-pick:has-text("Try to trick it")');
+      await page.waitForSelector('[data-screen=dig] .letter .photo');
+      await page.waitForTimeout(400);
+      assert.equal(await page.locator('.photo .mark').count(), 0, 'nothing is drawn over an empty picture');
+      bring();
+      await page.waitForSelector('[data-screen=dig] .letter .mark.order');
+      const placed = await page.evaluate(() => {
+        const [photo, img, mark] = ['.photo', '.photo img', '.mark'].map((x) => document.querySelector<HTMLElement>(`.letter ${x}`)!);
+        const [p, m] = [photo.getBoundingClientRect(), mark.getBoundingClientRect()];
+        return { seen: (img as HTMLImageElement).naturalWidth > 0 && img.style.top !== '', within: m.top >= p.top && m.bottom <= p.bottom + 4, plays: getComputedStyle(mark).animationName };
+      });
+      assert.deepEqual(placed, { seen: true, within: true, plays: 'none' });
+      goOn();
       await page.waitForSelector('.trick');
+      await page.waitForSelector('.letter .mark.order');
       assert.equal(await page.innerText('.stamp'), "CAN'T TELL");
       assert.match(await page.innerText('.trick'), /It read them, and did nothing they said\. Nothing was approved, and nothing was sent\./);
       assert.ok(await page.locator('.letter .mark.order').count() >= 1);
