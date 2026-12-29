@@ -260,6 +260,14 @@ const MIGRATIONS = [
   CREATE INDEX cases_matter ON cases(matter);
   CREATE UNIQUE INDEX letters_case ON letters(case_id);
   `,
+  // What the model put into another language, sentence by sentence. It goes when the visit goes.
+  `
+  CREATE TABLE turned (
+    archive_id TEXT NOT NULL REFERENCES archives(id) ON DELETE CASCADE,
+    lang TEXT NOT NULL, english TEXT NOT NULL, words TEXT NOT NULL,
+    PRIMARY KEY (archive_id, lang, english)
+  ) STRICT;
+  `,
 ];
 
 export function openDb(dataDir: string): Db {

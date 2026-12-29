@@ -237,6 +237,42 @@ test('only our own answer or reply is read out, and only so much in a day', asyn
   assert.equal(spoken.length, 2);
 });
 
+test('the answer is read out in the language she chose, from the same words the page shows, whole or not at all', async () => {
+  const a = await browser();
+  const { case_id, reply: reply_id } = judgedLetter(db, a.id);
+  const say = (what: unknown) => a.ask('POST', '/api/speech', {}, what);
+  const told: string[] = [];
+  let theirs: Record<string, string> = {};
+  const own = serve({ ...site, inWords: async () => theirs, speech: speechFrom(db, tempDir('aloud-'), voice, 200, 4, async (text, lang) => (told.push(`${lang} ${text}`), Buffer.from(`${lang} ${text}`))) });
+  await new Promise<void>((ok) => own.listen(0, '127.0.0.1', ok));
+  const at = (own.address() as AddressInfo).port;
+  const sayThere = async (what: unknown) => { const r = await fetch(`http://127.0.0.1:${at}/api/speech`, { method: 'POST', headers: { cookie: a.cookie.split(';')[0], origin: `http://127.0.0.1:${at}` }, body: JSON.stringify(what) }); return { code: r.status, body: await r.text() }; };
+  try {
+    const row = db.prepare('SELECT * FROM cases WHERE id = ?').get(case_id);
+    db.prepare("UPDATE replies SET body = 'Please confirm in writing that nothing is owed.' WHERE id = ?").run(reply_id);
+    assert.deepEqual(await sayThere({ reply_id, in: 'es' }), { code: 200, body: 'es Por favor, confirmen por escrito que no se debe nada.' });
+    assert.equal((await sayThere({ reply_id, in: 'es' })).code, 200);
+    assert.equal(told.length, 1, 'the same words are bought once');
+    db.prepare("UPDATE replies SET body = 'Kindly leave him be.' WHERE id = ?").run(reply_id);
+    assert.equal((await sayThere({ reply_id, in: 'de' })).code, 409);
+    theirs = { 'Kindly leave him be.': 'Bitte lassen Sie ihn in Ruhe.' };
+    assert.equal((await sayThere({ reply_id, in: 'de' })).body, 'de Bitte lassen Sie ihn in Ruhe.');
+    for (const bad of ['en', 'pt', 'ES', '', 7, ['es']]) assert.equal((await sayThere({ reply_id, in: bad })).code, 400);
+    assert.equal(told.length, 2);
+    theirs = { 'Kindly leave him be.': 'x'.repeat(200) };
+    assert.equal((await sayThere({ reply_id, in: 'fr' })).code, 503, 'and no more in a day than in English');
+    assert.deepEqual(db.prepare('SELECT * FROM cases WHERE id = ?').get(case_id), row);
+  } finally {
+    own.close();
+  }
+  assert.equal((await say({ reply_id, in: 'es' })).code, 409);
+  // Another visitor's letter stays out of reach in every language.
+  const b = await browser();
+  assert.equal((await a.ask('GET', `/api/cases/${case_id}/in/es`)).code, 200);
+  assert.equal((await b.ask('GET', `/api/cases/${case_id}/in/es`)).code, 404);
+  assert.equal((await a.ask('GET', `/api/cases/${case_id}/in/pt`)).code, 404);
+});
+
 test('a spoken question comes back as words to mend, and the sound is not kept', async () => {
   const a = await browser();
   const say = (sound: Buffer) => a.ask('POST', '/api/speech/ask', {}, sound);

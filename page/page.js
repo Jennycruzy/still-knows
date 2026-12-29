@@ -1,4 +1,5 @@
 import { ask as call, at, follow, Refused, wokenFor } from './live.js';
+import { explain, leave, spokenIn } from './family.js';
 import { dropped, hisPapers, lookWhatIsHeld, nextPaper, ownLetter, startHolding, trickSlip } from './own.js';
 import { hush, sound } from './sound.js';
 import { button, coverLines, h, pencil, sheet } from './sheet.js';
@@ -15,6 +16,7 @@ const wait = (ms) => new Promise((ok) => setTimeout(ok, calm.matches ? 0 : ms));
 let here = new AbortController();
 function show(name, ...inside) {
   quiet();
+  leave();
   document.body.dataset.screen = name;
   screen.classList.remove('fresh');
   screen.replaceChildren(...inside.filter(Boolean));
@@ -99,7 +101,7 @@ async function letterCame(sample) {
 
 const letterSheet = (letter, more) => sheet(ask, letter, { kind: 'letter', title: HEADS.letter, alt: `Photo of the letter from ${letter.sender ?? 'a company'}. Its words are below.`, open: BUTTONS.wholeLetter, ...more });
 const proofSheet = (proof, more) => sheet(ask, proof, { kind: 'proof', alt: `${proof.name}. Its words are below.`, open: BUTTONS.whole, ...more });
-const saying = (who, words) => (words ? h('p', { class: 'says' }, h('b', {}, who), ` “${words}”`) : null);
+const saying = (who, words) => (words ? h('p', { class: 'says' }, h('b', {}, who), ' ', h('span', { translate: 'no' }, `“${words}”`)) : null);
 const paperSays = (p, kept) => p && saying(p.from_company ? SAYS.theirPaper : about(kept).hisPaper, p.says);
 
 // One sound at a time. The player is started by the tap itself, or a phone will not let it play.
@@ -335,7 +337,7 @@ async function sideBySide(id, card, justNow, signal) {
   const verdict = h('section', { class: `verdict ${card.answer}` }, h('h1', { class: 'stamp' }, STAMPS[card.answer]), h('div', {}, under ? h('p', { class: 'caption' }, under) : null, cleared ? null : why));
   const dealt = dealtButton(id, card.reply ? 'plain' : 'main', () => acts, [toPile(), toMat()]);
   const tell = h('p', { role: 'status' });
-  const read = soundButton(BUTTONS.read, (stopped) => readToHer({ case_id: id }, stopped), () => { tell.textContent = SAYS.noVoice; });
+  const read = soundButton(BUTTONS.read, (stopped) => readToHer({ case_id: id, ...spokenIn() }, stopped), () => { tell.textContent = SAYS.noVoice; });
   const acts = h('div', { class: 'acts' }, card.reply ? h('a', { class: 'main', href: `#letter/${id}/reply` }, card.messages.length ? BUTTONS.answer : BUTTONS.reply) : card.state === 'judged' && card.mine ? dealt : null, toMat());
   const words = h('section', { class: 'matched' }, h('h2', {}, HEADS.found), cleared ? why : null, saying(SAYS.letter, card.letter.says), paperSays(card.proof, card.kept), paperSays(card.proof2, card.kept), card.heard.map((n) => heSaid(n, card.kept)), h('div', { class: 'acts' }, read, card.kept ? h('a', { class: 'link', href: '#papers' }, BUTTONS.more) : toAsk(), tell));
   const checks = h('section', { class: 'checks' }, h('h2', {}, HEADS.checks), h('ul', { class: 'steps' }, card.checks.map(checkLine)), card.first_ever ? h('p', {}, SAYS.first) : null, toLog());
@@ -344,6 +346,7 @@ async function sideBySide(id, card, justNow, signal) {
   // With no paper to lay beside the letter, the word about its orders lies there.
   const pair = h('div', { class: 'pair' }, letter, h('div', { class: 'slot' }, proof ?? trick, second ?? null));
   show('side', wroteSince(card), verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, card.look_again ? newPapers(id) : lookFor(id, card, signal), closed, pair, proof ? trick : null, acts, h('div', { class: 'reasons' }, words, checks), twoAtWork(id, card), earlierLetters(card));
+  explain(card, STAMPS[card.answer], { signal, read, quiet: () => quiet() });
   if (closed && card.work.reader.wiping) untilClean(id, card, closed, signal);
   if (justNow) {
     screen.classList.add('fresh');
@@ -392,7 +395,7 @@ async function reply(id, card, signal, tell = '') {
       button(BUTTONS.leave, () => { box.replaceWith(body); acts.replaceChildren(...usual); newWords.focus(); }));
     box.focus();
   });
-  const read = soundButton(BUTTONS.read, (stopped) => readToHer({ reply_id: r.id }, stopped), () => { note.textContent = SAYS.noVoice; });
+  const read = soundButton(BUTTONS.read, (stopped) => readToHer({ reply_id: r.id, ...spokenIn() }, stopped), () => { note.textContent = SAYS.noVoice; });
   const usual = toPost
     ? [once(BUTTONS.posted, 'main', () => change('POST', `/api/replies/${r.id}/posted`, {}, SAYS.notDone)), button(BUTTONS.print, printIt)]
     : card.token ? [once(byPost ? BUTTONS.print : card.kept ? BUTTONS.keepIt : BUTTONS.yes, 'main', sayYes), newWords, read] : [read];
@@ -401,6 +404,7 @@ async function reply(id, card, signal, tell = '') {
   const paper = h('article', { class: 'reply' }, h('h1', {}, HEADS.reply), h('p', { class: 'to' }, to), body);
   const under = toPost ? SAYS.toPost : byPost ? SAYS.noEmail : card.kept ? SAYS.keptHere : card.inbox_at ? SAYS.goesTo : null;
   show('reply', h('div', { class: 'left' }, letter), h('div', { class: 'right' }, wroteSince(card), chase, h('div', { class: 'clipped' }, h('i', { class: 'clip', 'aria-hidden': 'true' }), clipped, paper), under ? h('p', { class: 'goes-to' }, under) : null, note, acts, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back)), behind);
+  explain(card, null, { signal, read, quiet: () => quiet() });
 }
 
 // It has gone, and the inbox it went to is right there

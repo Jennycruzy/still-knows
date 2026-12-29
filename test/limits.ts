@@ -892,6 +892,10 @@ const ROWS: Record<keyof Limits, Row> = {
     assert.equal((await small()).text, 'yes');
     await assert.rejects(withLimits({ small_call_dollars: untouched.small_call_dollars + 0.01 }, small), /resting/);
   } },
+  // These three are tried in inwords.test.ts.
+  turned_chars: { guards: 'money', read_by: 'home/inwords.ts' },
+  turned_tokens: { guards: 'money', read_by: 'home/inwords.ts' },
+  turned_calls: { guards: 'money', read_by: 'home/inwords.ts' },
   mail_unsure_seconds: { guards: 'time', read_by: 'home/send.ts' },
   // Both are tried in send.test.ts, with a short wait.
   mail_again_seconds: { guards: 'time', read_by: 'home/send.ts' },

@@ -21,10 +21,12 @@ import { keepsakeFor, putKeepsakeAway } from './keepsake.ts';
 import { asleepFor } from './nap.ts';
 import { pagesOf, textOf, type PaperRow } from './search.ts';
 import type { Post } from './send.ts';
+import { LANGUAGES, type InWords, type Language } from './inwords.ts';
 import { NoWords, SaidEnough, type Speech } from './sound.ts';
 import { letterPage } from './letterpage.ts';
 import { asTyped, plainOrder, TRICK_FOLDER, trickLetter } from './tricks.ts';
 import { caseView, inThePile, linesOf } from './view.ts';
+import { joined, turn, wholly } from '../../page/tongue.js';
 import { deleteVisit, findVisit, forgetCookie, startVisit, type Visit } from './visits.ts';
 
 export type Home = {
@@ -37,6 +39,7 @@ export type Home = {
   unzip?: Unzip | null;
   cleared?: () => void; // tells the services that keep something for a visit that it is gone
   seat?: string; // whose pile this page is, when it is not each visitor's own
+  inWords?: InWords; // the answer in the family's language, where our own lines are not enough
   theirs?: boolean; // a family's own copy, where none of Walter's things are
 };
 
@@ -407,17 +410,34 @@ function answerAloud(db: Db, row: CaseRow): string | null {
   return `${first}${ALOUD[row.answer]} ${words ?? ''}`.trim();
 }
 
+// The same words in the family's language. Half in English and half not, it is not read out at all.
+async function aloudIn(home: Home, row: CaseRow, english: string, lang: Language): Promise<string> {
+  const said = (await home.inWords?.(row, lang)) ?? {};
+  const lines = english.split('\n').filter((l) => l.trim()).map((l) => turn(l, lang, said));
+  if (!lines.every(wholly)) throw new Refused(409);
+  return lines.map(joined).join('\n');
+}
+
+// The page puts our own lines into the family's language by itself. This gives it the sentences that are not on its list.
+async function inTheirLanguage({ home, visit, res, id, url }: Call) {
+  const row = seeCase(home.db, id, visit.id);
+  if (!row) throw new Refused(404);
+  json(res, 200, { said: (await home.inWords?.(row, url.pathname.slice(-2) as Language)) ?? {} });
+}
+
 // Only an answer or a reply can be read out, found by its number. Words sent by the browser never are.
 async function readOut({ home, visit, req, res }: Call) {
-  const body = await bodyOf(req);
+  const { in: lang, ...body } = await bodyOf(req);
+  if (lang !== undefined && !LANGUAGES.includes(lang as Language)) throw new Refused(400);
   const [[what, id], ...more] = Object.entries(body).length ? Object.entries(body) : [['', 0]];
   if (more.length || !['case_id', 'reply_id'].includes(what) || !Number.isSafeInteger(id)) throw new Refused(400);
   const reply = what === 'reply_id' ? replyOf(home.db, id as number, visit.id) ?? replyOf(home.db, id as number, FAMILY) : undefined;
   const row = what === 'case_id' ? seeCase(home.db, id as number, visit.id) : undefined;
-  const words = reply?.body ?? (row && answerAloud(home.db, row));
-  if (!words) throw new Refused(404);
+  const english = reply?.body ?? (row && answerAloud(home.db, row));
+  if (!english) throw new Refused(404);
   if (!home.speech) throw new Refused(503);
-  const sound = await home.speech.say(visit.id, words).catch((e) => { throw e instanceof SaidEnough ? new Refused(503, 'resting') : e; });
+  const words = lang ? await aloudIn(home, row ?? seeCase(home.db, reply!.case_id, visit.id)!, english, lang as Language) : english;
+  const sound = await home.speech.say(visit.id, words, lang as Language | undefined).catch((e) => { throw e instanceof SaidEnough ? new Refused(503, 'resting') : e; });
   res.writeHead(200, { 'content-type': 'audio/mpeg', 'content-length': sound.length, 'cache-control': 'no-store' });
   res.end(sound);
 }
@@ -481,6 +501,7 @@ const ROUTES: [method: string, path: RegExp, run: (call: Call) => void | Promise
   ['GET', /^\/api\/cases$/, pile],
   ['GET', /^\/api\/diary$/, ({ home, res }) => json(res, 200, { wakes: diary(home.db) })],
   ['GET', /^\/api\/cases\/(\d{1,12})$/, oneCase],
+  ['GET', /^\/api\/cases\/(\d{1,12})\/in\/(?:es|fr|de|it)$/, inTheirLanguage],
   ['POST', /^\/api\/letters$/, letterCame],
   ['GET', /^\/api\/letters\/(\d{1,12})$/, letterRead],
   ['PUT', /^\/api\/papers\/([0-9a-f]{64})$/, paperCame],

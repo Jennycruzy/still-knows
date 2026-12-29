@@ -75,6 +75,12 @@ export const config = {
   spoken_questions_per_day: 100,
   read_aloud_chars: 1500,
   spoken_chars_per_day: 30_000,
+
+  // the answer in the family's language
+  turned_chars: 4000, // of sentences that are not on our list, for one letter
+  turned_tokens: 1500,
+  turned_calls: 3, // for one letter and language: the answer, a reply she changed, and once more
+
   zip_files: 20,
   zip_unpacked_mb: 25,
   reader_seconds_per_file: 90,

@@ -18,6 +18,8 @@ import { clearSpaces, MeaningAway, meaningFromStart, placeLetters, placeNew } fr
 import { startCompany } from './play_company.ts';
 import { blackOutAt, readerAt, unzipAt } from './reader_client.ts';
 import { serve, type Home } from './routes.ts';
+import { inWordsFrom } from './inwords.ts';
+import { tonguesAt } from './speakin.ts';
 import { speechFrom } from './sound.ts';
 import { startPost } from './send.ts';
 import { clearOldVisits } from './visits.ts';
@@ -123,7 +125,7 @@ if (import.meta.main) {
   const site: Home = {
     db, dataDir, digs, post, cameIn, woke: () => nap.justWoke(), day, company, meaning, cleared, ...(theirs ? { seat: FAMILY, theirs } : {}),
     read: READER_URL ? readAll : null, unzip: READER_URL ? unzipAt(READER_URL) : null,
-    speech: voice && speechFrom(db, dataDir, voice), blackOut: READER_URL ? blackOutAt(READER_URL) : null,
+    speech: voice && speechFrom(db, dataDir, voice, undefined, undefined, tonguesAt(process.env.VOICE_URL!)), inWords: inWordsFrom(db, small), blackOut: READER_URL ? blackOutAt(READER_URL) : null,
     pageDir: join(import.meta.dirname, '../../page'),
   };
   const page = serve(site);

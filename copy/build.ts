@@ -1,5 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { LANGUAGES } from '../src/home/inwords.ts';
 
 // Makes the backup copy of the page: files only, with no server and no model behind them. It walks a home that has been
 // started without a model, so what it keeps is what that home plays back from its own recordings, and it stops at anything else.
@@ -31,6 +32,13 @@ export async function build({ from, live, out, say = () => {} }: { from: string;
     return res;
   };
   const get = async (path: string) => (await ask('GET', path)).json();
+  // A part that is still in English is not read out in another language, here as on the live page.
+  const aloudIn = async (body: Record<string, number>, name: string, lang: string) => {
+    const res = await fetch(new URL('/api/speech', from), { method: 'POST', body: JSON.stringify({ ...body, in: lang }), headers: { cookie, origin: new URL(from).origin, 'content-type': 'application/json' } });
+    if (res.ok) return keep(`${name}-in-${lang}.mp3`, res);
+    if (res.status !== 409) throw new Error(`reading ${name} out in ${lang}: ${res.status}`);
+    say(`${name} is not read out in ${lang}`);
+  };
   mkdirSync(join(out, 'runs'), { recursive: true });
   const keep = async (name: string, res: Response) => writeFileSync(join(out, 'runs', name), Buffer.from(await res.arrayBuffer()));
 
@@ -77,6 +85,11 @@ export async function build({ from, live, out, say = () => {} }: { from: string;
     if (card.reply) {
       await keep(`reply_id-${card.reply.id}.mp3`, await ask('POST', '/api/speech', { reply_id: card.reply.id }));
       if (card.reply.attached_pages.length) await keep(`replies-${card.reply.id}-picture.png`, await ask('GET', `/api/replies/${card.reply.id}/picture`));
+    }
+    for (const lang of LANGUAGES) {
+      runs[case_id].more[`in/${lang}`] = await get(`/api/cases/${case_id}/in/${lang}`);
+      await aloudIn({ case_id }, `case_id-${case_id}`, lang);
+      if (card.reply) await aloudIn({ reply_id: card.reply.id }, `reply_id-${card.reply.id}`, lang);
     }
     say(`${sample}: ${card.answer}, run of ${new Date(card.recorded).toISOString()}, ${steps.length} steps in ${(steps.reduce((ms, s) => ms + s.after, 0) / 1000).toFixed(1)} seconds`);
   }

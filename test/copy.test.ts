@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { build, LETTERS } from '../copy/build.ts';
 import { startDigs } from '../src/home/digs.ts';
+import { inWordsFrom, LANGUAGES } from '../src/home/inwords.ts';
 import { serve } from '../src/home/routes.ts';
 import { startPost } from '../src/home/send.ts';
 import { localMail, PLAN, wholeHouse, type Id } from './desk.ts';
@@ -30,7 +31,7 @@ before(async () => {
   const { db, dataDir, ask } = await wholeHouse();
   const post = startPost({ db, dataDir, mailer: localMail().mailer });
   const speech = { say: async (_: string, text: string) => Buffer.from(`said: ${text}`), ask: async () => '' };
-  const site = (model: typeof ask | null) => listen(serve({ db, dataDir, post, speech, blackOut: null, pageDir: join(import.meta.dirname, '../page'), digs: startDigs({ db, dataDir, ask: model, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }) }));
+  const site = (model: typeof ask | null) => listen(serve({ db, dataDir, post, speech, inWords: inWordsFrom(db, async () => { throw new Error('away'); }), blackOut: null, pageDir: join(import.meta.dirname, '../page'), digs: startDigs({ db, dataDir, ask: model, day: 100, limits: { steps: 25, spend: 0.2, seconds: 120 } }) }));
   withModel = await site(ask);
   for (const sample of LETTERS) {
     const cookie = (await fetch(withModel)).headers.getSetCookie()[0].split(';')[0];
@@ -58,7 +59,12 @@ test('nothing private goes along, and every file it asks for is there', () => {
     if (/\.(html|css)$/.test(f)) assert.doesNotMatch(text, /["(]\/page\//, `${f} works from a folder of any name`);
   }
   const { runs } = JSON.parse(readFileSync(join(out, 'runs/runs.json'), 'utf8'));
-  for (const id of Object.keys(runs)) assert.ok(existsSync(join(out, `runs/case_id-${id}.mp3`)));
+  for (const id of Object.keys(runs)) {
+    assert.ok(existsSync(join(out, `runs/case_id-${id}.mp3`)));
+    for (const lang of LANGUAGES) assert.ok(runs[id].more[`in/${lang}`].said, `${id} in ${lang}`);
+  }
+  const pinefield = JSON.parse(readFileSync(join(out, 'runs/runs.json'), 'utf8')).letters.pinefield;
+  for (const lang of LANGUAGES) assert.doesNotMatch(readFileSync(join(out, `runs/case_id-${pinefield}-in-${lang}.mp3`), 'utf8'), /Not owed|cancelled/, lang);
 });
 
 test('the copy opens from a folder with nothing behind it: letter, search, answer, reply, and nothing it cannot do', { skip }, async () => {
@@ -93,6 +99,12 @@ test('the copy opens from a folder with nothing behind it: letter, search, answe
       assert.equal(await page.innerText('.stamp'), 'NOT OWED');
       assert.match(await page.innerText('.sample'), /Recorded run, not live\. This ran on/);
       assert.doesNotMatch(await offered(), never);
+      for (const [name, means] of [['Español', 'No se debe.'], ['Français', 'Ce n’est pas dû.'], ['Deutsch', 'Das ist nicht geschuldet.'], ['Italiano', 'Non è dovuto.']]) {
+        await page.click(`.tongues >> text=${name}`);
+        await page.waitForSelector(`.meaning:has-text("${means}")`);
+        assert.equal(await page.innerText('.stamp'), 'NOT OWED');
+      }
+      await page.click('.tongues >> text=English');
       await page.click('text=See the reply');
       await page.waitForSelector('.reply .typed');
       assert.match(await page.innerText('.reply .typed'), /\w/);
