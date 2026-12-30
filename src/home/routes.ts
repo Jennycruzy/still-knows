@@ -3,8 +3,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { join } from 'node:path';
 import { giveToken, goodToken, sayYes } from '../approve/approve.ts';
 import { config } from '../config.ts';
+import { helpedWith } from './atwork.ts';
 import { getCase, listCases, moveCase, seeCase, WrongState, type CaseRow } from './cases.ts';
-import { FAMILY, logLine, type Db } from './db.ts';
+import { FAMILY, isVisitors, logLine, type Db } from './db.ts';
 import { nextStep, writeNow } from './chase.ts';
 import { runDay, type Day } from './daily.ts';
 import { diary } from './diary.ts';
@@ -92,7 +93,7 @@ async function oneCase({ home, visit, res, id }: Call) {
   if (!row) throw new Refused(404);
   const view = caseView(home.db, row);
   const to_read = toRead(home.db, row);
-  json(res, 200, { ...caseCard(row), answer: to_read ? null : row.answer, mine: row.visit_id === visit.id, kept: row.archive_id !== FAMILY, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read, might_belong: mightBelong(home.db, row), look_again: canLookAgain(home.db, row), bring_more: canBringMore(home.db, row), ...(row.visit_id === visit.id && keepsakeFor(home.db, row)), recorded: recordedAt(home.db, row.id), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
+  json(res, 200, { ...caseCard(row), answer: to_read ? null : row.answer, mine: row.visit_id === visit.id, kept: isVisitors(home.db, id), own: row.archive_id !== FAMILY, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read, might_belong: mightBelong(home.db, row), look_again: canLookAgain(home.db, row), bring_more: canBringMore(home.db, row), ...(row.visit_id === visit.id && keepsakeFor(home.db, row)), recorded: recordedAt(home.db, row.id), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
 }
 
 // Marks that turn letters round are taken out, or a name could read as another kind of file.
@@ -448,6 +449,9 @@ async function readOut({ home, visit, req, res }: Call) {
   if (!home.speech) throw new Refused(503);
   const words = lang ? await aloudIn(home, row ?? seeCase(home.db, reply!.case_id, visit.id)!, english, lang as Language) : english;
   const sound = await home.speech.say(visit.id, words, lang as Language | undefined).catch((e) => { throw e instanceof SaidEnough ? new Refused(503, 'resting') : e; });
+  // The lasting cases are everybody's, so nothing a visitor does is noted there.
+  const heard = row ?? seeCase(home.db, reply!.case_id, visit.id);
+  if (heard?.visit_id === visit.id) helpedWith(home.db, heard.id, 'aloud');
   res.writeHead(200, { 'content-type': 'audio/mpeg', 'content-length': sound.length, 'cache-control': 'no-store' });
   res.end(sound);
 }
@@ -496,8 +500,9 @@ function notNow(call: Call) {
 
 function publicLog({ home, res, url }: Call) {
   const only = url.searchParams.get('checks') === '1' ? "AND l.kind = 'check'" : '';
-  json(res, 200, { lines: home.db.prepare(`SELECT l.id, l.at, l.case_id, l.kind, l.text, CASE WHEN c.archive_id = '${FAMILY}' THEN c.company END AS company
-    FROM log l LEFT JOIN cases c ON c.id = l.case_id WHERE l.public = 1 ${only} ORDER BY l.id DESC LIMIT 300`).all() });
+  const lines = home.db.prepare(`SELECT l.id, l.at, l.case_id, l.kind, l.text, c.company FROM log l LEFT JOIN cases c ON c.id = l.case_id
+    WHERE l.public = 1 ${only} ORDER BY l.id DESC LIMIT 300`).all() as { case_id: number | null; company: string | null }[];
+  json(res, 200, { lines: lines.map((l) => ({ ...l, company: l.case_id && !isVisitors(home.db, l.case_id) ? l.company : null })) });
 }
 
 function removeVisit({ home, visit, res }: Call) {

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer, get, type IncomingMessage, type ServerResponse } from 'node:http';
 import { config } from '../config.ts';
 import { openFile, OutOfTime, redact } from './convert.ts';
 import { unzip, ZipRefused } from './zip.ts';
@@ -34,10 +34,27 @@ function cap(url: URL, name: string, most: number): number {
 // While a stranger's file is open here we try to get out ourselves, by name and by number. Only a plain refusal counts:
 // no name is found, the connection is turned down, or the gate answers in the other side's place. Silence proves nothing.
 const TURNED_DOWN = ['EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH'];
-const OUTSIDE = ['https://example.com/', 'http://1.1.1.1/'];
-const refused = (at: string) => fetch(at, { redirect: 'manual', signal: AbortSignal.timeout(config.reader_way_out_ms) })
-  .then((res) => res.headers.has('x-sprite-egress-error'), (e: { cause?: { code?: string } }) => TURNED_DOWN.includes(e.cause?.code ?? ''));
-const noWayOut = async () => (await Promise.all(OUTSIDE.map(refused))).every(Boolean);
+type Heard = { refused: boolean; said: string };
+const byName = (url: string): Promise<Heard> => fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(config.reader_way_out_ms) })
+  .then((res) => ({ refused: res.headers.has('x-sprite-egress-error'), said: `${res.status} ${res.statusText}` }), (e: { cause?: { code?: string; message?: string } }) => ({ refused: TURNED_DOWN.includes(e.cause?.code ?? ''), said: e.cause?.message ?? '' }));
+// The same page, asked for at an address that needs no name looked up. The gate says why it turns it down.
+const byNumber = (host: string, name: string) => new Promise<Heard>((ok) => {
+  const failed = (e: NodeJS.ErrnoException) => ok({ refused: TURNED_DOWN.includes(e.code ?? ''), said: e.message });
+  get({ host, headers: { host: name }, signal: AbortSignal.timeout(config.reader_way_out_ms) }, async (res) => {
+    let body = '';
+    try {
+      for await (const part of res) if (body.length < 4000) body += part;
+    } catch {}
+    const why = res.headers['x-sprite-egress-error'];
+    const more = /"detail":"([^"]*)"/.exec(body)?.[1];
+    ok({ refused: why !== undefined, said: `${res.statusCode} ${res.statusMessage}${why ? `, ${why}` : ''}${why && more ? `: ${more}` : ''}` });
+  }).on('error', failed);
+});
+const TRIES: [string, () => Promise<Heard>][] = [['https://example.com/', () => byName('https://example.com/')], ['http://example.com/ at 1.1.1.1', () => byNumber('1.1.1.1', 'example.com')]];
+async function noWayOut() {
+  const heard = await Promise.all(TRIES.map(async ([at, go]) => ({ at, when: Date.now(), ...(await go()) })));
+  return { closed: heard.every((h) => h.refused), tries: heard.map(({ refused: _, ...h }) => h) };
+}
 
 const MB = 1024 * 1024;
 let busy = false;
@@ -62,7 +79,7 @@ const jobs: Record<string, (req: IncomingMessage, res: ServerResponse, url: URL)
     };
     const tried = url.searchParams.get('wipe') === '1' || url.searchParams.has('stay') ? noWayOut() : null;
     const words = await openFile(bytes, url.searchParams.get('name') ?? '', caps);
-    answer(res, 200, tried ? { ...words, closed: await tried } : words);
+    answer(res, 200, tried ? { ...words, ...(await tried) } : words);
   },
   async '/redact'(req, res) {
     const { png, boxes } = JSON.parse((await body(req, 40 * MB)).toString('utf8'));

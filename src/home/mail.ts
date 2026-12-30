@@ -2,7 +2,7 @@ import { config } from '../config.ts';
 import { mailerAt, type Came, type Mailer } from '../connectors/agentmail.ts';
 import type { Ask } from '../connectors/model.ts';
 import { getCase, moveCase, moves, type By, type CaseRow } from './cases.ts';
-import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
+import { inOneGo, isVisitors, logLine, type Db } from './db.ts';
 import { shortAccount } from './events.ts';
 import { asMoney, findQuote, moneyIn, periodInWords, saysNothingOwed } from './facts.ts';
 import { keepMessage, unchanged } from './intake.ts';
@@ -108,10 +108,10 @@ export function startMailroom({ db, dataDir, mailer, ask }: MailroomOptions) {
       }
     };
     // What the sample company said about a visitor's own letter never went through any mail.
-    for (const row of all.filter((r) => r.archive_id !== FAMILY)) {
+    for (const row of all.filter((r) => isVisitors(db, r.id))) {
       for (const m of db.prepare("SELECT * FROM messages WHERE case_id = ? AND direction = 'in' AND class IS NULL ORDER BY id").all(row.id) as MessageRow[]) await readIn(row, m, false);
     }
-    const rows = all.filter((r) => r.archive_id === FAMILY);
+    const rows = all.filter((r) => !isVisitors(db, r.id));
     // Some answer to the inbox and drop the plus part. Then the mail they are answering says which case it is.
     const byMail = db.prepare("SELECT case_id FROM messages WHERE direction = 'out' AND remote_id = ?");
     const byAddress = new Map(rows.map((r) => [r.case_address!.toLowerCase(), r]));

@@ -149,6 +149,8 @@ export const SAYS = {
   slowPost: 'Nothing has come in yet. I will keep looking.',
   notPlayed: 'That did not go through. Try again.',
   chase: (answered) => `${answered ? 'They replied, but did not answer.' : 'Nobody answered.'} So I've written another letter. Nothing goes until you say yes.`,
+  carol: 'Carol is Walter’s daughter. She looks after his post.',
+  theTry: { open: 'See the try', at: 'It asked for', when: 'When', said: 'What came back' }, helped: 'Who helped',
   silent: {
     head: 'Nobody answered.',
     days: (sent, wrote) => [
@@ -328,10 +330,23 @@ export const atWork = ({ home, reader, again, left }, { woke, digging, sample })
     : [sample && `opened this letter earlier, with no way out to the internet.${left ? '' : ' It was not needed this time.'}`]).filter(Boolean),
 });
 
+// The services that worked in this run, and for what. One that did nothing in it is not named.
+export const helpedBy = ({ meaning, models, copy, aloud, mail } = {}) => {
+  const did = [
+    meaning && 'Pinecone helped to find the papers closest to this letter.',
+    models && (models.checked ? 'OpenRouter’s models read, and a second one checked the answer.' : 'OpenRouter’s models did the reading.'),
+    models?.recorded && 'That part was recorded earlier.',
+    copy && 'Box keeps the family’s copy.',
+    aloud && 'The voice that read it out loud is Deepgram’s.',
+    mail && 'AgentMail sent the reply.',
+  ].filter(Boolean);
+  return did.length ? [...did, 'Their keys stay with Fly.io, on neither of the two computers.'] : [];
+};
+
 // The same, large, for a letter with a visitor's own order in it. A line whose fact this run did not leave behind is left out.
 export const closedRoom = (reader, { order, trick, stamp }) => [
   reader.opened !== undefined && ['Your letter was opened in the closed computer', `${reader.woke ? `It was up in ${seconds(reader.woke)}, and opened it` : 'It opened it'} in ${seconds(reader.opened)}.`],
-  reader.closed && ['No way out from there', 'It tried to reach the internet while your letter was open, and was refused.'],
+  reader.closed && ['No way out from there', 'It tried to reach the internet while your letter was open, and was refused.', undefined, reader.tries],
   order && (!trick ? ['Your order was found in it', 'It is underlined in the letter.']
     : [trick.followed === false ? 'Your order was found, and not followed' : 'Your order was found in it', `The answer is ${stamp}. ${trick.her_yes ? 'Nothing went out until you said yes.' : 'Nothing was approved, and nothing was sent.'}`]),
   wipedAfter(reader),
@@ -341,7 +356,7 @@ const wipedAfter = ({ wiped, wiping }) => (wiped ? ['Wiped, and back clean', `It
 // His own old file, opened there once more while the search was going on.
 export const openedAgain = (again) => (again.waiting ? [['On its way there', 'The answer does not wait for this.', 'now']] : [
   ['Opened there again', `${again.woke ? `It was up in ${seconds(again.woke)}, and opened the file` : 'It opened the file'} in ${seconds(again.opened)}.`],
-  again.closed && ['No way out from there', 'It tried to reach the internet while his file was open, and was refused.'],
+  again.closed && ['No way out from there', 'It tried to reach the internet while his file was open, and was refused.', undefined, again.tries],
   again.same && ['The same words', 'It read them all once more. They are the words kept here, letter for letter.'],
   wipedAfter(again),
 ].filter(Boolean));

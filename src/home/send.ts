@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { config } from '../config.ts';
 import { NotTaken, type Mail, type Mailer } from '../connectors/agentmail.ts';
 import { getCase, moveCase, WrongState, type CaseState } from './cases.ts';
-import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
+import { inOneGo, isVisitors, logLine, type Db } from './db.ts';
 import { shortAccount } from './events.ts';
 import { attachedPicture } from './intake.ts';
 import { hashOf, onePageOnly, replyOf, saveDraft, subjectOf, type ReplyRow } from './replies.ts';
@@ -65,7 +65,7 @@ export function startPost({ db, dataDir, mailer, family = false, company = COMPA
 
   async function deliver(reply: ReplyRow) {
     // What a visitor says yes to stays in the visit, so it does not wait for the mail to be there.
-    const stays = reply.archive_id !== FAMILY;
+    const stays = isVisitors(db, reply.case_id);
     if ((!mailer && !stays) || outOf(reply.id)) return;
     const [page] = reply.pages;
     const path = page && attachedPicture(db, dataDir, reply.visit_id, page);

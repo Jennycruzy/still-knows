@@ -1,17 +1,20 @@
 import { config } from '../config.ts';
 import { getCase, moves, openCase, WrongState, type CaseRow } from './cases.ts';
-import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
+import { FAMILY, inOneGo, isVisitors, logLine, type Db } from './db.ts';
 import { shortAccount } from './events.ts';
 import { datesIn, holds, squash } from './facts.ts';
 import { textOf } from './search.ts';
+import { TRICK_FOLDER } from './tricks.ts';
 
 // They write again, under the same name or a new one. Every letter is a case of its own and is looked into by itself. Letters
 // about one matter are kept together, so no answer to an earlier one can be taken for the answer to a later one.
 
 type Known = Pick<CaseRow, 'id' | 'state' | 'company' | 'account' | 'opened' | 'matter'>;
 const matterOf = (c: Pick<CaseRow, 'id' | 'matter'>) => c.matter ?? c.id;
+// A trick is our own letter with a visitor's words in it. Every one stands alone.
+const isAlone = (db: Db, row: { id: number; archive_id: string }) => row.archive_id === FAMILY && isVisitors(db, row.id);
 // A sample letter and one of her own never meet, even in the same visit.
-const others = (db: Db, visitId: string, archiveId: string) => db.prepare('SELECT id, state, company, account, opened, matter FROM cases WHERE visit_id = ? AND archive_id = ? ORDER BY id').all(visitId, archiveId) as Known[];
+const others = (db: Db, visitId: string, archiveId: string) => (db.prepare('SELECT * FROM cases WHERE visit_id = ? AND archive_id = ? ORDER BY id').all(visitId, archiveId) as CaseRow[]).filter((c) => !isAlone(db, c)) as Known[];
 
 // Clear means the letter prints both the company and the account of one matter, and of no other.
 function earlierMatter(db: Db, paper_id: number, visitId: string, archiveId: string): Known | null {
@@ -34,9 +37,11 @@ export function openLetter(db: Db, paper_id: number, visitId: string): { case_id
     const had = db.prepare('SELECT case_id FROM letters WHERE paper_id = ? AND visit_id = ?').get(paper_id, visitId) as { case_id: number } | undefined;
     const same = had?.case_id ?? sameWords(db, paper_id, visitId);
     if (same) return { case_id: same, again: true };
-    const { archive_id } = db.prepare('SELECT archive_id FROM papers WHERE id = ?').get(paper_id) as { archive_id: string };
-    const old = earlierMatter(db, paper_id, visitId, archive_id);
-    const case_id = openCase(db, archive_id, visitId);
+    const paper = db.prepare('SELECT archive_id, folder FROM papers WHERE id = ?').get(paper_id) as { archive_id: string; folder: string };
+    const trick = paper.folder === TRICK_FOLDER;
+    const old = trick ? null : earlierMatter(db, paper_id, visitId, paper.archive_id);
+    // A trick is looked into among Walter's papers, like the letter it was made from.
+    const case_id = openCase(db, trick ? FAMILY : paper.archive_id, visitId);
     db.prepare('INSERT INTO letters(case_id, visit_id, paper_id, received) VALUES (?,?,?,?)').run(case_id, visitId, paper_id, Date.now());
     if (old) {
       db.prepare('UPDATE cases SET matter = ? WHERE id = ?').run(matterOf(old), case_id);
@@ -55,7 +60,7 @@ export function toRead(db: Db, row: CaseRow): boolean {
 
 // Not clear enough to put together by itself, but she may know. Two different numbers from one company are two matters.
 export function mightBelong(db: Db, row: CaseRow): { case_id: number; company: string | null; opened: number } | null {
-  if (!JOINS.includes(row.state) || row.matter || wrote(db, row.id)) return null;
+  if (!JOINS.includes(row.state) || row.matter || isAlone(db, row) || wrote(db, row.id)) return null;
   const same = (a: string | null, b: string | null) => !!a && !!b && squash(a) === squash(b);
   const near = others(db, row.visit_id, row.archive_id).filter((c) => c.id < row.id && c.state !== 'digging')
     .filter((c) => same(c.account, row.account) || (same(c.company, row.company) && !(c.account && row.account)));
@@ -85,7 +90,7 @@ export function joinCases(db: Db, id: number, other: number, visitId: string): n
   return inOneGo(db, () => {
     const [row, old] = [getCase(db, id, visitId), getCase(db, other, visitId)];
     if (!row || !old) throw new WrongState('no such case');
-    if (old.archive_id !== row.archive_id || old.id >= row.id || row.matter || !JOINS.includes(row.state) || old.state === 'digging' || wrote(db, row.id)) throw new WrongState('these cannot be put together now');
+    if (old.archive_id !== row.archive_id || isAlone(db, row) || isAlone(db, old) || old.id >= row.id || row.matter || !JOINS.includes(row.state) || old.state === 'digging' || wrote(db, row.id)) throw new WrongState('these cannot be put together now');
     db.prepare('UPDATE cases SET matter = ? WHERE ifnull(matter, id) = ?').run(matterOf(old), matterOf(row));
     logLine(db, { case_id: row.id, kind: 'letter', text: `she put two letters together, account ${shortAccount(old.account ?? row.account)}`, public: true });
     return row.id;

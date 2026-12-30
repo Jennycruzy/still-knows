@@ -4,8 +4,10 @@ import { through } from '../gate.ts';
 // The only file that asks the reader to open something. What comes back is words and pictures, never the file.
 
 // How long it took to wake up, if it was asleep, and then to open the file. `closed` is there only when it tried to reach
-// the internet while the file was open, and says whether it was turned down.
-export type Took = { woke: number | null; opened: number; closed?: boolean };
+// the internet while the file was open, and says whether it was turned down. `tries` is each address it tried, when, and the
+// very words that came back.
+export type Try = { at: string; when: number; said: string };
+export type Took = { woke: number | null; opened: number; closed?: boolean; tries?: Try[] };
 type Line = { start: number; end: number; box: number[] | null };
 export type ReadPage = { page: number; text: string; lines: Line[]; png: string | null };
 export type ReadChunk = { page: number; char_start: number; char_end: number; box: number[] | null; text: string };
@@ -27,6 +29,15 @@ export class ReaderAway extends Error {}
 
 export type BlackOut = (png: Buffer, boxes: number[][], wipe?: boolean) => Promise<Buffer>;
 
+// What anybody may read of it: only the outside addresses we know it tries, and no address of a machine of ours.
+const OUTSIDE = ['https://example.com/', 'http://example.com/ at 1.1.1.1'];
+export function triesIn(tried: unknown): Try[] {
+  if (!Array.isArray(tried)) return [];
+  return tried.filter((t) => OUTSIDE.includes(t?.at) && Number.isSafeInteger(t.when) && typeof t.said === 'string' && t.said).slice(0, OUTSIDE.length).map(({ at, when, said }) => ({
+    at, when, said: said.replace(/[^\x20-\x7e]/g, ' ').replace(/\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?|(?:[0-9a-f]{0,4}:){2,}[0-9a-f]{0,4}/gi, (a: string) => (a === '1.1.1.1' ? a : '…')).slice(0, 200).trim(),
+  }));
+}
+
 const wait = (seconds: number) => new Promise((ok) => setTimeout(ok, seconds * 1000));
 
 export function readerAt(base: string, busyWait = config.reader_busy_wait_seconds): Reader {
@@ -36,8 +47,9 @@ export function readerAt(base: string, busyWait = config.reader_busy_wait_second
     const woke = wipe || stay ? await waking(at, until || undefined) : null;
     const asked = new URLSearchParams({ name, pages: String(pages), ...(sound_seconds ? { sound_seconds: String(sound_seconds) } : {}), ...(wipe ? { wipe: '1' } : {}), ...(stay ? { stay } : {}) });
     const { status, body, ms } = await (until ? askedOnce(`${at}/open?${asked}`, bytes, until) : handOver(`${at}/open?${asked}`, bytes, busyWait));
-    const { closed, ...said } = body as Read & { closed?: unknown };
-    return { ...(status === 200 ? (said as Read) : { how: 'unopened', why: status === 504 ? 'took too long' : 'damaged' } as const), took: { woke, opened: ms, ...(typeof closed === 'boolean' && { closed }) } };
+    const { closed, tries: tried, ...said } = body as Read & { closed?: unknown; tries?: unknown };
+    const tries = closed === true ? triesIn(tried) : [];
+    return { ...(status === 200 ? (said as Read) : { how: 'unopened', why: status === 504 ? 'took too long' : 'damaged' } as const), took: { woke, opened: ms, ...(typeof closed === 'boolean' && { closed }), ...(tries.length && { tries }) } };
   };
   read.clean = () => backClean(at);
   return read;

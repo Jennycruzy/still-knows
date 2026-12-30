@@ -303,9 +303,12 @@ const OWN_LINES: Record<string, string> = {
 };
 const IN_WORDS: Record<string, string> = { not_owed: 'not owed', owed: 'owed', cant_tell: "can't tell" };
 
+// The words of this letter are a visitor's. A trick is looked into among Walter's papers, and even so its letter lies with the visit.
+export const isVisitors = (db: Db, case_id: number) => !!db.prepare(`SELECT 1 FROM cases c WHERE c.id = ? AND (c.archive_id != '${FAMILY}'
+  OR EXISTS (SELECT 1 FROM letters l JOIN papers p ON p.id = l.paper_id WHERE l.case_id = c.id AND p.archive_id != '${FAMILY}'))`).get(case_id);
+
 function ownLine(db: Db, case_id: number, kind: string, text: string): string | null {
-  const row = db.prepare('SELECT archive_id FROM cases WHERE id = ?').get(case_id) as { archive_id: string } | undefined;
-  if (!row || row.archive_id === FAMILY) return null;
+  if (!isVisitors(db, case_id)) return null;
   const [, check, how] = (kind === 'check' && /^(\w+) (passed|failed)\b/.exec(text)) || [];
   const answer = kind === 'verdict' ? IN_WORDS[/^\w+/.exec(text)?.[0] ?? ''] : undefined;
   return `Visitor letter ${case_id}: ${check ? `${check} ${how}` : answer ?? OWN_LINES[kind] ?? 'one step more'}`;

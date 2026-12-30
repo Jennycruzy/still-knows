@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { config } from '../config.ts';
 import type { Mailer } from '../connectors/agentmail.ts';
 import { getCase, WrongState, type CaseRow } from './cases.ts';
-import { FAMILY, inOneGo, logLine, type Db } from './db.ts';
+import { inOneGo, isVisitors, logLine, type Db } from './db.ts';
 import { shortAccount } from './events.ts';
 import { inWords, isDate, periodInWords } from './facts.ts';
 
@@ -46,7 +46,7 @@ export function startCompany({ db, mailer, inbox }: { db: Db; mailer: Mailer | n
       going.add(case_id);
       try {
         // Each turn is its own mail, because the same words may be sent again after the next letter. One that failed is the same turn again.
-        if (body && row.archive_id === FAMILY) await mailer!.send({ from: inbox, to: row.case_address!, subject: 'Your letter', body, picture: null, turn: played });
+        if (body && !isVisitors(db, case_id)) await mailer!.send({ from: inbox, to: row.case_address!, subject: 'Your letter', body, picture: null, turn: played });
       } finally {
         going.delete(case_id);
       }
@@ -54,7 +54,7 @@ export function startCompany({ db, mailer, inbox }: { db: Db; mailer: Mailer | n
         // The visit may have been cleared away meanwhile.
         if (!getCase(db, case_id, visit_id)) return;
         // About a visitor's own letter nothing leaves the visit, so what the company says is put straight in.
-        if (body && row.archive_id !== FAMILY) db.prepare("INSERT INTO messages(case_id, direction, remote_id, sender, received, body) VALUES (?,'in',?,?,?,?)").run(case_id, `kept-${randomBytes(8).toString('hex')}`, inbox, Date.now(), body);
+        if (body && isVisitors(db, case_id)) db.prepare("INSERT INTO messages(case_id, direction, remote_id, sender, received, body) VALUES (?,'in',?,?,?,?)").run(case_id, `kept-${randomBytes(8).toString('hex')}`, inbox, Date.now(), body);
         logLine(db, { case_id, kind: 'play', text: `a visitor played the company${body ? ' and wrote back' : ': no answer'}, account ${account}`, public: true });
       });
     },

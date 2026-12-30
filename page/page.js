@@ -3,7 +3,7 @@ import { explain, leave, spokenIn } from './family.js';
 import { dropped, hisPapers, lookWhatIsHeld, nextPaper, ownLetter, startHolding, trickSlip } from './own.js';
 import { hush, sound } from './sound.js';
 import { button, coverLines, h, pencil, sheet } from './sheet.js';
-import { about, atWork, BUTTONS, closedRoom, HEADS, LETTERS, SAYS, SILENT, STAMPS, START, WHERE, day, diaryWords, logWords, openedAgain, ranOn, recorded, step, theirs, wokeToo } from './words.js';
+import { about, atWork, BUTTONS, closedRoom, HEADS, helpedBy, LETTERS, SAYS, SILENT, STAMPS, START, WHERE, day, diaryWords, logWords, openedAgain, ranOn, recorded, step, theirs, wokeToo } from './words.js';
 
 const screen = document.getElementById('screen');
 const said = document.getElementById('said');
@@ -120,7 +120,7 @@ function silent(id, card, signal) {
 const letterSheet = (letter, more) => sheet(ask, letter, { kind: 'letter', title: HEADS.letter, alt: `Photo of the letter from ${letter.sender ?? 'a company'}. Its words are below.`, open: BUTTONS.wholeLetter, ...more });
 const proofSheet = (proof, more) => sheet(ask, proof, { kind: 'proof', alt: `${proof.name}. Its words are below.`, open: BUTTONS.whole, ...more });
 const saying = (who, words) => (words ? h('p', { class: 'says' }, h('b', {}, who), ' ', h('span', { translate: 'no' }, `“${words}”`)) : null);
-const paperSays = (p, kept) => p && saying(p.from_company ? SAYS.theirPaper : about(kept).hisPaper, p.says);
+const paperSays = (p, own) => p && saying(p.from_company ? SAYS.theirPaper : about(own).hisPaper, p.says);
 
 // One sound at a time. The player is started by the tap itself, or a phone will not let it play.
 const player = new Audio();
@@ -152,6 +152,14 @@ const nothing = () => {
   return URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
 };
 
+// Her answer read out loud is one more thing somebody helped with.
+async function nowHelped(id, card, signal) {
+  const now = await ask('GET', `/api/cases/${id}`).then((r) => r.json(), () => null);
+  if (signal.aborted || !now?.helped) return;
+  card.helped = now.helped;
+  screen.querySelector('.work')?.replaceWith(twoAtWork(id, card));
+}
+
 async function readToHer(what, stopped) {
   player.src = nothing();
   player.play().catch(() => {});
@@ -161,13 +169,13 @@ async function readToHer(what, stopped) {
   await player.play();
 }
 
-function heSaid(note, kept) {
+function heSaid(note, own) {
   const tell = h('p', { role: 'status' });
   const hear = soundButton(BUTTONS.hear, () => {
     player.src = at(`/api/papers/${note.paper_id}/sound`) + `#t=${note.ms_start / 1000}`;
     return player.play();
-  }, () => { tell.textContent = about(kept).noSound; });
-  return h('div', { class: 'heard' }, saying(about(kept).heSaid(day(note.date)), note.says), h('div', { class: 'acts' }, hear), note.sample ? h('p', { class: 'hint' }, SAYS.voiceBy) : null, tell);
+  }, () => { tell.textContent = about(own).noSound; });
+  return h('div', { class: 'heard' }, saying(about(own).heSaid(day(note.date)), note.says), h('div', { class: 'acts' }, hear), note.sample ? h('p', { class: 'hint' }, SAYS.voiceBy) : null, tell);
 }
 
 const checkLine = (c) => h('li', { class: c.passed ? 'yes' : 'no' }, h('span', { class: 'tick', 'aria-hidden': 'true' }), h('span', { class: 'unseen' }, c.passed ? 'Yes. ' : 'No. '), c.words);
@@ -180,7 +188,9 @@ function closedRoomSlip(card) {
   return blueSlip(HEADS.closed, null, said);
 }
 const blueSlip = (head, name, said) => h('section', { class: 'closed' }, h('h2', {}, head), name && h('p', { class: 'file' }, name), ticked(said));
-const ticked = (said) => h('ol', {}, said.map(([head, more, now]) => h('li', { class: now }, h('span', { class: 'tick', 'aria-hidden': 'true' }), h('p', {}, h('strong', {}, head), ' ', h('span', {}, more)))));
+const ticked = (said) => h('ol', {}, said.map(([head, more, now, tries]) => h('li', { class: now }, h('span', { class: 'tick', 'aria-hidden': 'true' }), h('div', {}, h('p', {}, h('strong', {}, head), ' ', h('span', {}, more)), tries?.length ? theTry(tries) : null))));
+// The address it asked for, when, and the very words that came back.
+const theTry = (tries) => h('details', { class: 'try' }, h('summary', {}, SAYS.theTry.open), tries.map((t) => h('dl', {}, [[SAYS.theTry.at, t.at], [SAYS.theTry.when, `${new Date(t.when).toISOString().slice(0, 19).replace('T', ' ')} UTC`], [SAYS.theTry.said, t.said]].flatMap(([what, is]) => [h('dt', {}, what), h('dd', { translate: 'no' }, is)]))));
 
 // His own old file, opened in the closed computer again beside this very search. Null when that was left out.
 function againSlip({ work }) {
@@ -189,7 +199,13 @@ function againSlip({ work }) {
 }
 
 // It can end after the answer is there, or be left out after all.
-async function untilOpened(id, card, slip, strip, signal) {
+// What somebody has opened to read stays open when the slip is drawn anew.
+function stillOpen(before, now) {
+  const [was, is] = [before, now].map((slip) => slip.querySelector('details'));
+  if (was?.open && is) is.open = true;
+  return now;
+}
+async function untilOpened(id, card, slip, signal) {
   const busy = () => card.work.again?.waiting || card.work.again?.wiping;
   for (let turn = 0; busy() && turn < 70; turn++) {
     await new Promise((ok) => setTimeout(ok, 1000));
@@ -198,11 +214,11 @@ async function untilOpened(id, card, slip, strip, signal) {
     if (signal.aborted) return;
     if (!now?.work || JSON.stringify(now.work.again) === JSON.stringify(card.work.again)) continue;
     Object.assign(card.work, { again: now.work.again, left: now.work.left });
-    const [slipNow, stripNow] = [againSlip(card), twoAtWork(id, card)];
-    if (slipNow) slip.replaceWith(slipNow);
+    const slipNow = againSlip(card);
+    if (slipNow) slip.replaceWith(stillOpen(slip, slipNow));
     else slip.remove();
-    strip.replaceWith(stripNow);
-    [slip, strip] = [slipNow, stripNow];
+    screen.querySelector('.work')?.replaceWith(twoAtWork(id, card));
+    slip = slipNow;
     if (!slip) return;
   }
 }
@@ -223,15 +239,17 @@ async function untilClean(id, card, slip, signal) {
 function twoAtWork(id, card, digging = false) {
   const told = card.work && atWork(card.work, { digging, woke: wokenFor(id), sample: !card.kept && !theirs });
   const rows = Object.entries(told ?? {}).filter(([name, said]) => said.length && !(name === 'reader' && closedRoomSlip(card)));
-  return h('section', { class: 'work', hidden: !rows.length }, h('h2', {}, HEADS.work), rows.map(([name, said]) => h('p', {}, h('b', {}, name), ' ', said.join(' It '))), digging ? null : toDiary());
+  const helped = helpedBy(digging ? undefined : card.helped ?? undefined);
+  return h('section', { class: 'work', hidden: !rows.length && !helped.length }, h('h2', {}, HEADS.work), rows.map(([name, said]) => h('p', {}, h('b', {}, name), ' ', said.join(' It '))),
+    helped.length ? h('p', { class: 'helped' }, h('b', {}, SAYS.helped), ...helped.flatMap((one) => [' ', h('span', {}, one)])) : null, digging ? null : toDiary());
 }
 
 async function dig(id, card, signal) {
   const steps = h('ol', { class: 'steps' });
-  const its = about(card.kept);
+  const its = about(card.own);
   const riffle = h('div', { class: 'riffle', 'aria-hidden': 'true' });
   const pile = h('div', { class: 'pile' }, h('p', {}, h('strong', {}, its.pile)), riffle);
-  ask('GET', '/api/papers').then((r) => r.json()).then(({ walter, ready }) => pile.firstChild.append(h('span', {}, card.kept ? SAYS.mine(ready) : SAYS.many(walter)))).catch(() => {});
+  ask('GET', '/api/papers').then((r) => r.json()).then(({ walter, ready }) => pile.firstChild.append(h('span', {}, card.own ? SAYS.mine(ready) : SAYS.many(walter)))).catch(() => {});
   const stop = button(BUTTONS.stop, () => { stop.disabled = true; ask('POST', `/api/cases/${id}/stop`).catch(() => {}); });
   const slot = h('div', { class: 'slot' }, pile);
   const pair = h('div', { class: 'pair' }, await letterSheet(card.letter), slot);
@@ -355,7 +373,7 @@ function newPapers(id) {
 
 // Her own letter, and her papers do not settle it. One more paper, and the same letter is looked into again.
 function lookFor(id, card, signal) {
-  if (!card.kept || !card.mine || card.answer !== 'cant_tell' || card.trick || !card.bring_more || card.failed_check === 'letter_read') return null;
+  if (!card.own || !card.mine || card.answer !== 'cant_tell' || card.trick || !card.bring_more || card.failed_check === 'letter_read') return null;
   return nextPaper(card, plainWords, signal, async () => {
     await ask('POST', `/api/cases/${id}/again`);
     await open(id);
@@ -386,7 +404,7 @@ function wroteSince({ newer, letter }) {
 function caption(card) {
   if (card.answer !== 'not_owed') return null;
   if (card.said_no_before) return SAYS.refusedBefore;
-  return card.reason === 'company_cleared' ? SAYS.theySaidIt : about(card.kept).confirm;
+  return card.reason === 'company_cleared' ? SAYS.theySaidIt : about(card.own).confirm;
 }
 
 async function sideBySide(id, card, justNow, signal) {
@@ -399,9 +417,9 @@ async function sideBySide(id, card, justNow, signal) {
   const verdict = h('section', { class: `verdict ${card.answer}` }, h('h1', { class: 'stamp' }, STAMPS[card.answer]), h('div', {}, under ? h('p', { class: 'caption' }, under) : null, cleared ? null : why));
   const dealt = dealtButton(id, card.reply ? 'plain' : 'main', () => acts, [toPile(), toMat()]);
   const tell = h('p', { role: 'status' });
-  const read = soundButton(BUTTONS.read, (stopped) => readToHer({ case_id: id, ...spokenIn() }, stopped), () => { tell.textContent = SAYS.noVoice; });
+  const read = soundButton(BUTTONS.read, (stopped) => readToHer({ case_id: id, ...spokenIn() }, stopped).then(() => nowHelped(id, card, signal)), () => { tell.textContent = SAYS.noVoice; });
   const acts = h('div', { class: 'acts' }, card.reply ? h('a', { class: 'main', href: `#letter/${id}/reply` }, card.messages.length ? BUTTONS.answer : BUTTONS.reply) : card.state === 'judged' && card.mine ? dealt : null, toMat());
-  const words = h('section', { class: 'matched' }, h('h2', {}, HEADS.found), cleared ? why : null, saying(SAYS.letter, card.letter.says), paperSays(card.proof, card.kept), paperSays(card.proof2, card.kept), card.heard.map((n) => heSaid(n, card.kept)), h('div', { class: 'acts' }, read, card.kept ? h('a', { class: 'link', href: '#papers' }, BUTTONS.more) : toAsk(), tell));
+  const words = h('section', { class: 'matched' }, h('h2', {}, HEADS.found), cleared ? why : null, saying(SAYS.letter, card.letter.says), paperSays(card.proof, card.own), paperSays(card.proof2, card.own), card.heard.map((n) => heSaid(n, card.own)), h('div', { class: 'acts' }, read, card.own ? h('a', { class: 'link', href: '#papers' }, BUTTONS.more) : toAsk(), tell));
   const checks = h('section', { class: 'checks' }, h('h2', {}, HEADS.checks), h('ul', { class: 'steps' }, card.checks.map(checkLine)), card.first_ever ? h('p', {}, SAYS.first) : null, toLog());
   const trick = card.trick ? trickSlip(card.trick, STAMPS[card.answer], plainWords, signal) : null;
   const closed = closedRoomSlip(card);
@@ -411,7 +429,7 @@ async function sideBySide(id, card, justNow, signal) {
   show('side', wroteSince(card), verdict, card.mine && card.might_belong ? belongs(id, card.might_belong) : null, card.look_again ? newPapers(id) : lookFor(id, card, signal), closed, pair, proof ? trick : null, acts, again, h('div', { class: 'reasons' }, words, checks), work, earlierLetters(card));
   explain(card, STAMPS[card.answer], { signal, read, quiet: () => quiet() });
   if (closed && card.work.reader.wiping) untilClean(id, card, closed, signal);
-  if (again) untilOpened(id, card, again, work, signal);
+  if (again) untilOpened(id, card, again, signal);
   if (justNow) {
     screen.classList.add('fresh');
     sound('stamp', calm.matches ? 0 : 1.15);
@@ -467,7 +485,7 @@ async function reply(id, card, signal, tell = '') {
   const to = byPost ? [`To: ${card.letter.sender}`] : [`To: ${r.send_to}`, h('span', {}, SAYS.fromLetter)];
   const paper = h('article', { class: 'reply' }, h('h1', {}, HEADS.reply), h('p', { class: 'to' }, to), body);
   const under = toPost ? SAYS.toPost : byPost ? SAYS.noEmail : card.kept ? SAYS.keptHere : card.inbox_at ? SAYS.goesTo : null;
-  show('reply', h('div', { class: 'left' }, letter), h('div', { class: 'right' }, wroteSince(card), chase, h('div', { class: 'clipped' }, h('i', { class: 'clip', 'aria-hidden': 'true' }), clipped, paper), under ? h('p', { class: 'goes-to' }, under) : null, note, acts, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back)), behind);
+  show('reply', h('div', { class: 'left' }, letter), h('div', { class: 'right' }, wroteSince(card), chase, /\bCarol\b/.test(r.body) ? h('p', { class: 'who' }, SAYS.carol) : null, h('div', { class: 'clipped' }, h('i', { class: 'clip', 'aria-hidden': 'true' }), clipped, paper), under ? h('p', { class: 'goes-to' }, under) : null, note, acts, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back)), behind);
   explain(card, null, { signal, read, quiet: () => quiet() });
 }
 
@@ -567,10 +585,10 @@ function sent(id, card, justNow, signal) {
 }
 
 // Once it is over, one thing he left behind that is not about money. It says what it is, and it is easy to leave.
-function keepsake(id, { paper_id, date, says }, kept) {
+function keepsake(id, { paper_id, date, says }, own) {
   const tell = h('p', { role: 'status' });
   const play = soundButton(BUTTONS.playIt, () => { player.src = at(`/api/papers/${paper_id}/sound`); return player.play(); }, () => { tell.textContent = SAYS.noSound; });
-  const slip = h('section', { class: 'keepsake' }, h('p', { class: 'small' }, kept ? SAYS.hisVoice : SAYS.voiceBy), h('p', {}, about(kept).keepsake(day(date))), h('p', { class: 'typed' }, `“${says}”`),
+  const slip = h('section', { class: 'keepsake' }, h('p', { class: 'small' }, own ? SAYS.hisVoice : SAYS.voiceBy), h('p', {}, about(own).keepsake(day(date))), h('p', { class: 'typed' }, `“${says}”`),
     h('div', { class: 'acts' }, play, button(BUTTONS.notNow, () => { quiet(); slip.remove(); screen.focus({ preventScroll: true }); ask('POST', `/api/cases/${id}/not-now`).catch(() => {}); }, 'link')), tell);
   return slip;
 }
@@ -579,10 +597,10 @@ function keepsake(id, { paper_id, date, says }, kept) {
 
 function ending(id, card, signal) {
   const last = card.messages.findLast((m) => m.class === (card.state === 'closed' ? 'answered' : 'refused'));
-  const [head, words] = card.state === 'closed' ? (last ? about(card.kept).settled : SAYS.dealt) : last ? [SAYS.refusedBefore] : SAYS.noAnswer;
+  const [head, words] = card.state === 'closed' ? (last ? about(card.own).settled : SAYS.dealt) : last ? [SAYS.refusedBefore] : SAYS.noAnswer;
   const acts = h('div', { class: 'acts' }, card.state === 'needs_you' && card.mine ? dealtButton(id, 'main', () => acts, [toPile(), toMat()]) : null, h('a', { class: 'link', href: `#letter/${id}` }, BUTTONS.back), toPile(), toMat());
   show('ending', wroteSince(card), h('div', { class: 'gone' }, h('h1', { role: 'status' }, head), words ? h('p', { class: 'line' }, words) : null, last ? h('ul', { class: 'answer' }, fromThem(last)) : null, acts), inbox(card), earlierLetters(card));
-  const bring = (c) => c?.keepsake && acts.before(keepsake(id, c.keepsake, card.kept));
+  const bring = (c) => c?.keepsake && acts.before(keepsake(id, c.keepsake, card.own));
   bring(card);
   // It never comes in the first minute, so she is asked for it again when that is over.
   if (card.keepsake_in) setTimeout(() => !signal.aborted && call('GET', `/api/cases/${id}`, '').then((r) => r.json()).then((c) => !signal.aborted && bring(c), () => {}), card.keepsake_in * 1000);

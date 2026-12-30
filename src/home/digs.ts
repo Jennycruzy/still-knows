@@ -1,6 +1,7 @@
 import type { ServerResponse } from 'node:http';
 import { config } from '../config.ts';
 import { modelAt, ModelFailed, NoCredit, type Ask, type Question, type Said } from '../connectors/model.ts';
+import { helpedWith } from './atwork.ts';
 import { getCase, moveCase, WrongState, type CaseRow } from './cases.ts';
 import type { Db } from './db.ts';
 import { LAST, latestTry, startSteps, stepsSince, tell } from './events.ts';
@@ -138,6 +139,7 @@ export function startDigs(o: DigsOptions) {
         return real(q);
       });
       said.push({ ...one, job: q.job });
+      helpedWith(db, case_id, q.job);
       return one;
     };
     const ticking = setInterval(() => send(dig), 150);

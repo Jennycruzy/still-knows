@@ -226,6 +226,7 @@ test('only our own answer or reply is read out, and only so much in a day', asyn
   const { case_id, reply: reply_id } = judgedLetter(db, a.id);
   const say = (what: unknown, who = a) => who.ask('POST', '/api/speech', {}, what);
   assert.deepEqual([(await say({ reply_id })).code, (await say({ reply_id })).body], [200, 'sound of Nothing is owed on account PF-20417.']);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM log WHERE case_id = ? AND kind = 'helped' AND text = 'aloud'").get(case_id)!.n, 1, 'so the page may name the voice');
   assert.match((await say({ case_id })).body, /^sound of Not owed\./);
   assert.equal(spoken.length, 2, 'the same words are bought once');
   assert.equal((await say({ reply_id }, b)).code, 404);

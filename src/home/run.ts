@@ -141,7 +141,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
 
     const { hits: near, meaning_used } = await nearest;
     await likened;
-    tell(db, case_id, 'search', { hits: near.length });
+    tell(db, case_id, 'search', { hits: near.length, ...(meaning_used && { by_meaning: true }) });
 
     const reach = papersReach(db, scope, letter, row.opened, today);
     if (reach.last) db.prepare('INSERT OR REPLACE INTO coverage(archive_id, visit_id, company, last_date, paper_id) VALUES (?,?,?,?,?)').run(scope.archive_id, visit_id, creditor, reach.last, reach.paper_id);

@@ -1,6 +1,6 @@
-import { atWork } from './atwork.ts';
+import { atWork, helpedBy } from './atwork.ts';
 import { sameMatter, type CaseRow } from './cases.ts';
-import { FAMILY, type Db } from './db.ts';
+import { FAMILY, isVisitors, type Db } from './db.ts';
 import { stepsSince } from './events.ts';
 import { daySaid, findQuote, isDate, moneyIn, periodInWords } from './facts.ts';
 import { subjectOf } from './replies.ts';
@@ -126,7 +126,7 @@ export function inThePile(db: Db, row: CaseRow) {
   const l = letterOf(db, row.id);
   const to_read = toRead(db, row);
   // A visitor's reply that would have been mailed stays here, and that is what the page says of it.
-  const stayed = row.archive_id !== FAMILY && db.prepare("SELECT how FROM replies WHERE case_id = ? AND posted_at IS NOT NULL ORDER BY id DESC LIMIT 1").get(row.id)?.how === 'mail';
+  const stayed = isVisitors(db, row.id) && db.prepare("SELECT how FROM replies WHERE case_id = ? AND posted_at IS NOT NULL ORDER BY id DESC LIMIT 1").get(row.id)?.how === 'mail';
   return { case_id: row.id, matter: row.matter ?? row.id, state: row.state, answer: to_read ? null : row.answer, to_read, stayed, sender: l?.sender ?? null, amount: l?.amount ?? null, months: l ? monthsOf(l) : null, received: l?.received ?? row.opened };
 }
 
@@ -164,6 +164,7 @@ export function caseView(db: Db, row: CaseRow) {
     checks: checks.map((c) => ({ check: c.check_id, passed: c.passed === 1, words: shown(c.detail) })),
     trick: judged && its_paper && isTrick(its_paper) ? howItHeld(db, row, its_paper, put.answer, shown((checks.find((c) => c.check_id === verdict?.failed_check) ?? checks.find((c) => !c.passed))?.detail ?? null)) : null,
     work: its_paper ? atWork(db, row, its_paper) : null,
+    helped: judged ? helpedBy(db, row) : null,
     proof: judged ? proofView(db, put.proof_paper_id, put.pointer, put.quote) : null,
     proof2: judged ? proofView(db, put.proof2_paper_id, put.pointer2, put.quote2) : null,
     heard: judged ? heard(db, put.clues) : [],

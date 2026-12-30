@@ -3,13 +3,13 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { config } from '../src/config.ts';
-import { atWork } from '../src/home/atwork.ts';
+import { atWork, helpedBy, helpedWith } from '../src/home/atwork.ts';
 import { openCase, type CaseRow } from '../src/home/cases.ts';
 import { FAMILY, openDb } from '../src/home/db.ts';
 import { startDigs } from '../src/home/digs.ts';
 import { startSteps, stepsSince, tell } from '../src/home/events.ts';
 import { keepFile, readWaiting } from '../src/home/intake.ts';
-import { readerAt, wakerOf, type Reader } from '../src/home/reader_client.ts';
+import { readerAt, triesIn, wakerOf, type Reader } from '../src/home/reader_client.ts';
 import { serve } from '../src/home/routes.ts';
 import { startPost } from '../src/home/send.ts';
 import { takesWords } from './desk.ts';
@@ -30,6 +30,16 @@ function letterFrom(archive: string, name: string) {
   return { paper_id: id, case_id };
 }
 
+const TRIED = [{ at: 'https://example.com/', when: 1798588800000, said: 'getaddrinfo ENOTFOUND example.com' }, { at: 'http://example.com/ at 1.1.1.1', when: 1798588800001, said: "403 Forbidden, policy_denied: This Sprite's network policy does not allow this request." }];
+
+test('of what the reader tried, only the outside addresses are kept, and no address of a machine of ours', () => {
+  assert.deepEqual(triesIn(TRIED), TRIED);
+  assert.deepEqual(triesIn([{ at: 'http://10.0.0.4/secret', when: 1, said: 'no' }, { at: 'https://example.com/', when: 'x', said: 'no' }, { at: 'https://example.com/', when: 1, said: '' }, null]), []);
+  for (const odd of [undefined, null, 'x', {}, 7]) assert.deepEqual(triesIn(odd), []);
+  const [one] = triesIn([{ at: 'https://example.com/', when: 1, said: `connect ECONNREFUSED 10.0.0.4:443\n fdf:1::3 1.1.1.1:80 ${'x'.repeat(500)}` }]);
+  assert.ok(!/10\.0|fdf|\n/.test(one.said) && one.said.length <= 200, one.said);
+});
+
 test('the reader is timed as it wakes, opens and comes back clean', async () => {
   const seen: string[] = [];
   let slow = config.reader_was_asleep_ms + 60;
@@ -41,7 +51,7 @@ test('the reader is timed as it wakes, opens and comes back clean', async () => 
       await pause(slow);
       return res.end('ready');
     }
-    if (req.url !== '/open?pages=0') return res.end(req.url!.includes('wipe=1') ? '{"how":"locked","closed":true}' : '{"how":"locked"}');
+    if (req.url !== '/open?pages=0') return res.end(req.url!.includes('wipe=1') ? JSON.stringify({ how: 'locked', closed: true, tries: TRIED }) : '{"how":"locked"}');
     const code = after.shift()!;
     if (!code) return req.destroy(); // it goes away in the middle, as a machine that is wiped does
     res.writeHead(code).end();
@@ -51,7 +61,8 @@ test('the reader is timed as it wakes, opens and comes back clean', async () => 
   const first = await read(Buffer.from('x'), 'a.jpg', 1, { wipe: true });
   assert.ok(first.took!.woke! >= config.reader_was_asleep_ms);
   assert.ok(first.took!.opened < config.reader_was_asleep_ms);
-  assert.deepEqual([first.took!.closed, 'closed' in first], [true, false], 'whether it was refused a way out is kept with the times');
+  assert.deepEqual([first.took!.closed, 'closed' in first, 'tries' in first], [true, false, false], 'whether it was refused a way out is kept with the times');
+  assert.deepEqual(first.took!.tries, TRIED);
   const clean = await read.clean!();
   assert.ok(clean! >= 200, 'it was asked until it was back');
   assert.equal(after.length, 0);
@@ -138,4 +149,27 @@ test('the request that woke the machine is told how long it slept, once, and it 
   const rows = db.prepare("SELECT text FROM log WHERE kind = 'wake' AND public = 1").all() as { text: string }[];
   assert.deepEqual(rows.map((r) => r.text), ['someone opened the page and woke me after 57 minutes asleep']);
   server.close();
+});
+
+test('only the services that worked in this run are named', () => {
+  const { case_id } = letterFrom(FAMILY, 'helped.txt');
+  const did = () => helpedBy(db, caseOf(case_id));
+  assert.deepEqual(did(), {});
+  startSteps(db, case_id);
+  tell(db, case_id, 'search', { hits: 10 });
+  assert.deepEqual(did(), {}, 'a search by words alone names nobody');
+  tell(db, case_id, 'search', { hits: 10, by_meaning: true });
+  helpedWith(db, case_id, 'read');
+  assert.deepEqual(did(), { meaning: true, models: { read: true, checked: false, recorded: false } });
+  for (const job of ['doubt', 'doubt', 'aloud']) helpedWith(db, case_id, job);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM log WHERE case_id = ? AND kind = 'helped'").get(case_id)!.n, 3);
+  const out = (id: string) => db.prepare("INSERT INTO messages(case_id, direction, remote_id, sender, received, body) VALUES (?, 'out', ?, 'a@b.example', 1, 'x')").run(case_id, id);
+  out('kept-1');
+  assert.deepEqual(did(), { meaning: true, models: { read: true, checked: true, recorded: false }, aloud: true });
+  out('mail-1');
+  assert.equal(did().mail, true);
+  startSteps(db, case_id);
+  tell(db, case_id, 'recorded', { run_at: 1798588800000 });
+  helpedWith(db, case_id, 'read');
+  assert.deepEqual([did().meaning, did().aloud, did().models], [undefined, undefined, { read: true, checked: false, recorded: true }], 'an earlier try does not count');
 });

@@ -283,15 +283,34 @@ test('his old Word file is opened in the closed computer again beside the search
       assert.match(await page.innerText('.work'), /reader opened this letter earlier, with no way out to the internet\.\n/);
       assert.doesNotMatch(await page.innerText('.work'), /not needed/, 'it was asked, and did not come through');
     } else {
-      tell(db, asked, 'again', { woke: null, opened: 812, closed: true, same: true });
+      tell(db, asked, 'again', { woke: null, opened: 812, closed: true, same: true, tries: [{ at: 'https://example.com/', when: Date.UTC(2026, 11, 30, 9, 8, 7), said: 'getaddrinfo EAI_AGAIN example.com' }, { at: 'http://example.com/ at 1.1.1.1', when: Date.UTC(2026, 11, 30, 9, 8, 7), said: "403 Forbidden, policy_denied: This Sprite's network policy does not allow this request." }] });
       await page.waitForSelector('.closed >> text=Being wiped now');
+      assert.equal(await page.locator('.try dl').first().isVisible(), false);
+      await page.click('text=See the try');
       tell(db, asked, 'again', { wiped: 5204 });
       await page.waitForSelector('.closed >> text=Wiped, and back clean');
       assert.match(await page.innerText('.closed'), /opened his old file again.*It opened the file in 0\.8 seconds\..*was refused\..*The same words.*It took 5\.2 seconds\./s);
       assert.match(await page.innerText('.work'), /reader opened his old file again in 0\.8 seconds, with no way out to the internet\. It was wiped, and back clean in 5\.2 seconds\./);
+      assert.match(await page.innerText('.try'), /See the try\s+It asked for\s+https:\/\/example\.com\/\s+When\s+2026-12-30 09:08:07 UTC\s+What came back\s+getaddrinfo EAI_AGAIN example\.com\s+It asked for.*403 Forbidden, policy_denied: /s, 'it stays open while the slip is drawn anew');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.match(await page.innerText('.work'), /Who helped OpenRouter’s models read, and a second one checked the answer\. Their keys stay with Fly\.io, on neither of the two computers\./);
+      assert.doesNotMatch(await page.innerText('.work'), /Pinecone|Box|Deepgram|AgentMail/, 'what did nothing here is not named');
+      const caption = letter === 'club' ? 99 : await page.locator('.caption').evaluate((el: Element) => parseFloat(getComputedStyle(el).fontSize));
+      assert.ok(caption >= (size === 'phone' ? 23 : 29), `${caption} is easy to read beside the stamp`);
       const words = await page.locator('.closed strong').first().evaluate((el: Element) => parseFloat(getComputedStyle(el).fontSize));
       assert.ok(words >= 17, 'large enough to notice');
-      await look(page, `again-${size}`);
+      await look(page, `again-${size}-${letter}`);
+      await page.click('text=See the reply');
+      await page.waitForSelector('#reply-words');
+      if (letter === 'club') assert.equal(await page.locator('.who').count(), 0, 'nobody is introduced whom the reply does not name');
+      else {
+        const [who, paper] = await Promise.all(['.who', '.reply'].map((w) => page.locator(w).boundingBox()));
+        assert.equal(await page.innerText('.who'), 'Carol is Walter’s daughter. She looks after his post.');
+        assert.ok(who.y + who.height <= paper.y, 'she is introduced before the reply speaks of her');
+      }
+      await look(page, `reply-who-${size}-${letter}`);
+      await page.goBack();
+      await page.waitForSelector('.stamp');
       await page.click('.work >> text=What it did while nobody was here');
       await page.waitForSelector('[data-screen=diary] h1');
     }
