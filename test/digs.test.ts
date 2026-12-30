@@ -254,6 +254,35 @@ test('out of money for today: the samples play back a real run, and say so', asy
   fresh();
 });
 
+test('a letter read twice plays back as it went, and a letter misread twice never becomes the record', async () => {
+  const slips = (times: number) => {
+    let reads = 0;
+    return async (q: Parameters<typeof house.ask>[0]) => {
+      const said = await house.ask(q);
+      return q.job === 'read' && reads++ < times ? { ...said, text: said.text.replace('Brindlemoth Accounts', 'Brindlemooth Accounts') } : said;
+    };
+  };
+  const watch = async () => {
+    const a = await browser();
+    const id = await a.letter('pinefield');
+    const s = a.watch(id);
+    await s.ended;
+    return { s, card: (await a.ask('GET', `/api/cases/${id}`)).body };
+  };
+  const recorded = () => db.prepare("SELECT run_at, said FROM recordings WHERE sample = 'pinefield'").get() as { run_at: number; said: string };
+  fresh({ ask: slips(1) });
+  assert.equal((await watch()).card.answer, 'not_owed');
+  const good = recorded();
+  assert.deepEqual((JSON.parse(good.said) as { job: string }[]).slice(0, 3).map((t) => t.job), ['read', 'read', 'propose']);
+  fresh({ ask: slips(Infinity) });
+  assert.equal((await watch()).card.answer, 'cant_tell');
+  assert.deepEqual(recorded(), good);
+  fresh({ day: 0 });
+  const played = await watch();
+  assert.deepEqual([played.s.steps[0].event, played.card.answer, names(played.s.steps).filter((e) => e === 'letter_read').length], ['recorded', 'not_owed', 1]);
+  fresh();
+});
+
 test('a second look: both are paid for today, only the one that counted is kept to play back, and a bad ending never takes its place', async () => {
   const badly = (times: number, cost: number) => {
     let put = 0;

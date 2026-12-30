@@ -69,18 +69,34 @@ function metered(ask: Ask, limits: Limits, stop?: AbortSignal) {
 
 const FIELDS = ['sender', 'creditor', 'amount', 'account', 'name', 'period_start', 'period_end', 'letter_date', 'printed_email'] as const;
 
-async function readLetter(ask: Ask, text: string, picture?: Buffer): Promise<Record<(typeof FIELDS)[number], string | null>> {
-  const letter = picture ? READ_LETTER : `${READ_LETTER}\n\n${fromFile(text)}`;
+type Reading = Record<(typeof FIELDS)[number], string | null>;
+
+async function readOnce(ask: Ask, letter: string, text: string, picture?: Buffer): Promise<Reading | null> {
   for (let turn = 0; turn <= config.retries_on_failure; turn++) {
     const said = await ask({ job: 'read', messages: [{ role: 'user', text: turn ? `${letter}\n\n${TRY_AGAIN}` : letter, picture }], max_tokens: config.second_reader_tokens });
     try {
       const v = JSON.parse(said.text.slice(said.text.indexOf('{'), said.text.lastIndexOf('}') + 1));
       const right = Object.keys(v).length === FIELDS.length && FIELDS.every((f) => v[f] === null || typeof v[f] === 'string');
       const dates = ['period_start', 'period_end', 'letter_date'].every((f) => v[f] === null || isDate(v[f]));
-      if (right && dates) return v;
+      if (right && dates) return { ...v, sender: whoWrites(v.sender, v.creditor, text) };
     } catch {}
   }
-  throw new Stuck('the letter could not be read');
+  return null;
+}
+
+const AS_PRINTED = ['sender', 'creditor', 'name', 'account'] as const;
+const COPY_AGAIN = 'A name or a number in your last answer does not stand in the letter like that. Read the letter again and copy each one letter by letter, as it is printed. Use null for what you cannot read for sure.';
+
+// A name or an account that does not stand in the letter was copied badly. Then the letter is read once more, and only once.
+// The second reading counts only when all of it stands there. If not, the first one stays, and the check refuses it as ever.
+async function readLetter(ask: Ask, text: string, picture?: Buffer): Promise<Reading & { misread: boolean }> {
+  const letter = picture ? READ_LETTER : `${READ_LETTER}\n\n${fromFile(text)}`;
+  const first = await readOnce(ask, letter, text, picture);
+  if (!first) throw new Stuck('the letter could not be read');
+  if (AS_PRINTED.every((f) => first[f] === null || holds(text, first[f]))) return { ...first, misread: false };
+  const second = await readOnce(ask, `${letter}\n\n${COPY_AGAIN}`, text, picture);
+  const right = !!second && AS_PRINTED.every((f) => (second[f] === null ? first[f] === null : holds(text, second[f])));
+  return right ? { ...second, misread: false } : { ...first, misread: true };
 }
 
 function pastCases(db: Db, scope: Scope, company: string): PastCase[] {
@@ -141,9 +157,11 @@ export async function runLetter(run: Run): Promise<Outcome> {
     const nearest = find(text); // while the letter is being read
     // A question for her at most, so the answer never fails for it.
     const likened = run.meaning && letter.paper_id ? likenLetter(db, run.meaning, case_id, letter.paper_id).catch(() => {}) : null;
+    let misread = false;
     if (letter.sender === null) {
-      Object.assign(letter, await readLetter(meter.ask, text, run.picture));
-      letter.sender = whoWrites(letter.sender, letter.creditor, text);
+      const { misread: twice, ...read } = await readLetter(meter.ask, text, run.picture);
+      misread = twice;
+      Object.assign(letter, read);
       const day = !letter.period_start && !letter.period_end ? dayCharged(text) : null;
       if (day) [letter.period_start, letter.period_end] = day;
       if (letter.printed_email && !text.toLowerCase().includes(letter.printed_email.toLowerCase())) letter.printed_email = null;
@@ -268,7 +286,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
     // A reply drafted for an earlier answer that nobody said yes to is not put before her again.
     db.prepare('DELETE FROM replies WHERE case_id = ? AND posted_at IS NULL AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.reply_id = replies.id)').run(case_id);
     if (reply) tell(db, case_id, 'reply_ready', { reply_id: saveDraft(db, { case_id, kind: 'first', ...reply, send_to: run.by_post ? null : letter.printed_email }) });
-    return { ...done('judged', decision), inexact };
+    return { ...done('judged', decision), inexact: inexact || misread };
   } catch (e) {
     if (run.signal?.aborted) {
       if (run.signal.reason !== CUT_SHORT) tell(db, case_id, 'stopped');

@@ -242,3 +242,76 @@ test('her "Stop" in the second look stops it, and nothing is decided', async () 
   assert.equal((await s.run({ signal: hand.signal })).state, 'stopped');
   assert.deepEqual([s.state().answer, s.events().at(-1)!.event], [null, 'stopped']);
 });
+
+// The letter prints "Carroway". Once the first model copied it as "Carrowway", and all else it said was right. These are its answers.
+const ONE_W = { sender: 'Brindlemoth Accounts, PO Box 40, Carroway', creditor: 'Pinefield Health Club', amount: '89.00', account: 'PF-20417', name: 'Walter Pruett', period_start: '2010-01-01', period_end: '2010-03-31', letter_date: '2026-12-02', printed_email: 'accounts@brindlemoth.example' };
+const TWO_WS = { ...ONE_W, sender: 'Brindlemoth Accounts, PO Box 40, Carrowway' };
+function reads(...answers: (object | string)[]) {
+  const s = setUp('pinefield');
+  const asked: Parameters<Ask>[0][] = [];
+  const ask: Ask = async (q) => {
+    if (q.job !== 'read') return s.ask(q);
+    asked.push(q);
+    const one = answers[Math.min(asked.length, answers.length) - 1];
+    return says(typeof one === 'string' ? one : JSON.stringify(one), [], 0.01);
+  };
+  const failed = () => s.db.prepare('SELECT check_id FROM checks WHERE passed = 0').all().map((c) => c.check_id);
+  const kept = () => s.db.prepare('SELECT * FROM letters').get() as Record<string, unknown>;
+  const count = (event: string) => stepsSince(s.db, s.case_id, 0).filter((e) => e.event === event).length;
+  return { ...s, asked, failed, kept, count, run: (more: object = {}) => s.go({ ask, ...more }) };
+}
+
+test('a sender copied with one letter wrong is read once more, and the right reading is what counts', async () => {
+  const s = reads(TWO_WS, ONE_W);
+  const out = await s.run();
+  assert.deepEqual([s.state().answer, s.failed(), out.inexact, s.asked.length], ['not_owed', [], false, 2]);
+  assert.equal(s.kept().sender, ONE_W.sender);
+  assert.deepEqual([s.count('letter_read'), s.count('verdict')], [1, 1], 'she sees one letter read and one stamp');
+  assert.ok(!JSON.stringify(s.asked[1].messages).includes('Carrowway'), 'what it said before is not said to it again');
+  assert.equal(s.state().company, 'Pinefield Health Club');
+});
+
+test("the same slip twice is can't tell, and the letter is not read a third time", async () => {
+  const s = reads(TWO_WS, TWO_WS, ONE_W);
+  const out = await s.run();
+  assert.deepEqual([s.state().answer, s.failed(), s.asked.length], ['cant_tell', ['letter_read'], 2]);
+  assert.equal(out.inexact, true, 'it is not kept to be played back');
+  assert.equal(s.count('verdict'), 1);
+});
+
+test('a sender, a company, a name or an account that is not in the letter is never let through', async () => {
+  for (const wrong of [{ sender: 'Keystone Recovery' }, { creditor: 'Pinefield Golf Club' }, { name: 'Walter Pruitt' }, { account: 'PF-20471' }]) {
+    const s = reads({ ...ONE_W, ...wrong });
+    await s.run();
+    assert.deepEqual([s.state().answer, s.failed().includes('letter_read'), s.asked.length], ['cant_tell', true, 2], JSON.stringify(wrong));
+  }
+  // Another slip in the second reading, a field left out of it, or no form at all is no better.
+  for (const second of [{ ...ONE_W, name: 'Walter Pruitt' }, { ...ONE_W, sender: null }, { ...ONE_W, period_start: 'January' }, 'I read it again.']) {
+    const s = reads(TWO_WS, second);
+    await s.run();
+    assert.deepEqual([s.state().answer, s.failed().includes('letter_read'), s.kept().sender], ['cant_tell', true, TWO_WS.sender], JSON.stringify(second));
+  }
+  // The rest of a second reading is checked as strictly as a first one.
+  const s = reads(TWO_WS, { ...ONE_W, amount: '98.00' });
+  await s.run();
+  assert.deepEqual([s.state().answer, s.failed().includes('letter_read')], ['cant_tell', true]);
+});
+
+test('a right first reading is not read twice, and neither is one that leaves out what it cannot read', async () => {
+  const s = reads(ONE_W);
+  assert.equal((await s.run()).inexact, false);
+  assert.deepEqual([s.state().answer, s.asked.length], ['not_owed', 1]);
+  const none = reads({ ...ONE_W, account: null });
+  await none.run();
+  assert.deepEqual([none.state().answer, none.asked.length], ['cant_tell', 1]);
+});
+
+test('the second reading is paid for, and shares the one limit of money and time', async () => {
+  const [once, twice] = [reads(ONE_W), reads(TWO_WS, ONE_W)];
+  const more = (await twice.run()).cost - (await once.run()).cost;
+  assert.ok(Math.abs(more - 0.01) < 1e-9);
+  const poor = reads(TWO_WS, ONE_W);
+  await poor.run({ limits: { ...LIMITS, spend: 0.01 } });
+  assert.equal(poor.asked.length, 1);
+  stuck(poor);
+});
