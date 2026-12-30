@@ -85,7 +85,8 @@ async function readOnce(ask: Ask, letter: string, text: string, picture?: Buffer
 }
 
 const AS_PRINTED = ['sender', 'creditor', 'name', 'account'] as const;
-const COPY_AGAIN = 'A name or a number in your last answer does not stand in the letter like that. Read the letter again and copy each one letter by letter, as it is printed. Use null for what you cannot read for sure.';
+// Said to the model only, she never reads it.
+const copyAgain = (letter: string) => `${letter}\n\nA name or a number in your last answer does not stand in the letter like that. Read the letter again and copy each one letter by letter, as it is printed. Use null for what you cannot read for sure.`;
 
 // A name or an account that does not stand in the letter was copied badly. Then the letter is read once more, and only once.
 // The second reading counts only when all of it stands there. If not, the first one stays, and the check refuses it as ever.
@@ -94,7 +95,7 @@ async function readLetter(ask: Ask, text: string, picture?: Buffer): Promise<Rea
   const first = await readOnce(ask, letter, text, picture);
   if (!first) throw new Stuck('the letter could not be read');
   if (AS_PRINTED.every((f) => first[f] === null || holds(text, first[f]))) return { ...first, misread: false };
-  const second = await readOnce(ask, `${letter}\n\n${COPY_AGAIN}`, text, picture);
+  const second = await readOnce(ask, copyAgain(letter), text, picture);
   const right = !!second && AS_PRINTED.every((f) => (second[f] === null ? first[f] === null : holds(text, second[f])));
   return right ? { ...second, misread: false } : { ...first, misread: true };
 }
