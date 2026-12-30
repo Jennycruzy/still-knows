@@ -20,6 +20,7 @@ import { askPapers } from './question.ts';
 import { changeReply, isOpen, replyOf, type Page, type ReplyRow } from './replies.ts';
 import { keepsakeFor, putKeepsakeAway } from './keepsake.ts';
 import { asleepFor } from './nap.ts';
+import { BILL, isOurs, letterOf, PAIR, pairOf, RECEIPT } from './samplepapers.ts';
 import { pagesOf, textOf, type PaperRow } from './search.ts';
 import type { Post } from './send.ts';
 import { LANGUAGES, type InWords, type Language } from './inwords.ts';
@@ -57,7 +58,7 @@ export class Refused extends Error {
   }
 }
 
-const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', png: 'image/png', webp: 'image/webp', mp3: 'audio/mpeg' };
+const TYPES: Record<string, string> = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', png: 'image/png', jpg: 'image/jpeg', doc: 'application/msword', webp: 'image/webp', mp3: 'audio/mpeg' };
 
 const SAFETY = {
   'content-security-policy': "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
@@ -85,6 +86,9 @@ function playing({ db, company, day, post }: Home, row: CaseRow, visit: Visit) {
   return { plays: (mine && company?.plays(row)) || [], later: mine && visit.id !== FAMILY && !!day && !!post.inbox && row.state === 'waiting', next: mine && day ? nextStep(db, row) : null };
 }
 
+// Our sample bill with our sample old paper, brought in the way she brings her own.
+const areOurs = (db: Db, row: CaseRow) => row.archive_id !== FAMILY && !!pairOf(db, letterOf(db, row.id));
+
 async function oneCase({ home, visit, res, id }: Call) {
   const before = seeCase(home.db, id, visit.id);
   if (!before) throw new Refused(404);
@@ -93,7 +97,7 @@ async function oneCase({ home, visit, res, id }: Call) {
   if (!row) throw new Refused(404);
   const view = caseView(home.db, row);
   const to_read = toRead(home.db, row);
-  json(res, 200, { ...caseCard(row), answer: to_read ? null : row.answer, mine: row.visit_id === visit.id, kept: isVisitors(home.db, id), own: row.archive_id !== FAMILY, ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read, might_belong: mightBelong(home.db, row), look_again: canLookAgain(home.db, row), bring_more: canBringMore(home.db, row), ...(row.visit_id === visit.id && keepsakeFor(home.db, row)), recorded: recordedAt(home.db, row.id), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
+  json(res, 200, { ...caseCard(row), answer: to_read ? null : row.answer, mine: row.visit_id === visit.id, kept: isVisitors(home.db, id), own: row.archive_id !== FAMILY, ours: areOurs(home.db, row), ...view, inbox_at: home.post.inbox, ...playing(home, row, visit), to_read, might_belong: mightBelong(home.db, row), look_again: canLookAgain(home.db, row), bring_more: canBringMore(home.db, row) && !areOurs(home.db, row), ...(row.visit_id === visit.id && keepsakeFor(home.db, row)), recorded: recordedAt(home.db, row.id), token: view.reply && giveToken(home.db, view.reply.id, visit.id) });
 }
 
 // Marks that turn letters round are taken out, or a name could read as another kind of file.
@@ -130,18 +134,18 @@ async function fileIn(call: Call, most_mb: number, what: string): Promise<Buffer
   return bytes;
 }
 
-// A letter counts from when it is looked into. A photo she changed her mind about was only opened.
+// A letter counts from when it is looked into. A photo she changed her mind about was only opened. Our sample papers never count.
 const noMoreLetters = (db: Db, visit: Visit) =>
-  visit.id !== FAMILY && (db.prepare('SELECT count(*) AS n FROM letters l JOIN papers p ON p.id = l.paper_id WHERE l.visit_id = ? AND p.archive_id = ?').get(visit.id, visit.id) as { n: number }).n >= config.own_letters_per_visit;
+  visit.id !== FAMILY && (db.prepare('SELECT count(*) AS n FROM letters l JOIN papers p ON p.id = l.paper_id WHERE l.visit_id = ? AND p.archive_id = ? AND p.sha256 != ?').get(visit.id, visit.id, BILL) as { n: number }).n >= config.own_letters_per_visit;
 
 // One visit may only bring so much. The same file again is no second file.
 function putAway(call: Call, f: Pick<NewFile, 'folder' | 'name' | 'bytes' | 'role'>): { id: number; fresh: boolean } {
   const { home: { db, dataDir }, visit } = call;
   const mine = { archive_id: visit.id, visit_id: visit.id };
   const had = db.prepare('SELECT role FROM papers WHERE archive_id = ? AND visit_id = ? AND sha256 = ?').get(visit.id, visit.id, shaOf(f.bytes)) as { role: string } | undefined;
-  if (visit.id !== FAMILY) {
+  if (visit.id !== FAMILY && !isOurs(shaOf(f.bytes))) {
     const { kept, papers, photos } = db.prepare(`SELECT ifnull(sum(bytes), 0) AS kept, count(*) FILTER (WHERE role = 'paper') AS papers, count(*) FILTER (WHERE role = 'demand' AND state != 'unopened') AS photos
-      FROM papers WHERE archive_id = ? AND visit_id = ? AND role IN ('paper','demand')`).get(visit.id, visit.id) as { kept: number; papers: number; photos: number };
+      FROM papers WHERE archive_id = ? AND visit_id = ? AND role IN ('paper','demand') AND sha256 NOT IN (?, ?)`).get(visit.id, visit.id, BILL, RECEIPT) as { kept: number; papers: number; photos: number };
     if (!had && kept + f.bytes.length > config.visit_total_mb * 1e6) throw new Refused(413);
     if (!had && f.role === 'paper' && papers >= config.files_per_intake.visit) throw new Refused(429);
     if (had?.role !== 'demand' && f.role === 'demand' && (photos >= config.letter_photos_per_visit || noMoreLetters(db, visit))) throw new Refused(429);
@@ -152,8 +156,11 @@ function putAway(call: Call, f: Pick<NewFile, 'folder' | 'name' | 'bytes' | 'rol
 // Her own letter. It is opened on the other machine first, so the page asks again until there is a case.
 async function ownLetter(call: Call, name: { folder: string; name: string }) {
   const { home, res } = call;
-  if (!home.read || !home.digs.canStart(null)) throw new Refused(503, 'resting');
+  const can = home.read && home.digs.canStart(null);
+  // Our sample bill can still be shown from its recording when there is nothing left for her own.
+  if (!home.read || (!can && !home.digs.canStart(PAIR))) throw new Refused(503, 'resting');
   const bytes = await fileIn(call, config.letter_photo_mb, 'a letter');
+  if (!can && shaOf(bytes) !== BILL) throw new Refused(503, 'resting');
   const { id } = putAway(call, { ...name, bytes, role: 'demand' });
   home.read();
   json(res, 202, { paper_id: id });
@@ -177,7 +184,7 @@ function letterRead({ home: { db }, visit, res, id }: Call) {
   if (!paper) throw new Refused(404);
   if (['waiting', 'reading'].includes(paper.state)) return json(res, 200, { waiting: true, opening: paper.state === 'reading' });
   if (paper.state !== 'done' || !textOf(db, id).trim()) return json(res, 200, { failed: true });
-  if (!db.prepare('SELECT 1 FROM letters WHERE paper_id = ?').get(id) && noMoreLetters(db, visit)) throw new Refused(429);
+  if (paper.sha256 !== BILL && !db.prepare('SELECT 1 FROM letters WHERE paper_id = ?').get(id) && noMoreLetters(db, visit)) throw new Refused(429);
   json(res, 200, openLetter(db, id, visit.id));
 }
 
@@ -473,16 +480,18 @@ async function askHisPapers({ home, visit, req, res }: Call) {
 
 function papers({ home, visit, res, url }: Call) {
   // She is about to bring something, so the machine that opens it can get up already.
-  if (url.searchParams.get('soon') === '1' && home.digs.canStart(null)) home.wake?.();
-  const count = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper'");
-  const now = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND state IN ('waiting','reading')").get(visit.id, visit.id) as { n: number };
-  const unopened = home.db.prepare("SELECT name FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND state = 'unopened' ORDER BY name").all(visit.id, visit.id) as { name: string }[];
+  if (url.searchParams.get('soon') === '1' && (home.digs.canStart(null) || home.digs.canStart(PAIR))) home.wake?.();
+  // Our sample paper is not one of hers, so it is told of by itself.
+  const count = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND sha256 != ?");
+  const sample = home.db.prepare('SELECT state FROM papers WHERE archive_id = ? AND visit_id = ? AND sha256 = ?').get(visit.id, visit.id, RECEIPT) as { state: string } | undefined;
+  const now = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND sha256 != ? AND state IN ('waiting','reading')").get(visit.id, visit.id, RECEIPT) as { n: number };
+  const unopened = home.db.prepare("SELECT name FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND sha256 != ? AND state = 'unopened' ORDER BY name").all(visit.id, visit.id, RECEIPT) as { name: string }[];
   const locked = home.db.prepare("SELECT name FROM papers WHERE archive_id = ? AND visit_id = ? AND state = 'locked' ORDER BY name").all(visit.id, visit.id) as { name: string }[];
-  const ready = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND state = 'done'").get(visit.id, visit.id) as { n: number };
+  const ready = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND sha256 != ? AND state = 'done'").get(visit.id, visit.id, RECEIPT) as { n: number };
   const letters = home.db.prepare("SELECT count(*) AS n FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'demand'").get(visit.id, visit.id) as { n: number };
   json(res, 200, {
-    walter: (count.get(FAMILY, FAMILY) as { n: number }).n,
-    mine: (count.get(visit.id, visit.id) as { n: number }).n,
+    walter: (count.get(FAMILY, FAMILY, RECEIPT) as { n: number }).n,
+    mine: (count.get(visit.id, visit.id, RECEIPT) as { n: number }).n,
     ready: ready.n,
     locked: locked.map((p) => p.name),
     unopened: visit.id === FAMILY && !home.theirs ? [] : unopened.map((p) => p.name),
@@ -490,6 +499,8 @@ function papers({ home, visit, res, url }: Call) {
     letters: visit.id === FAMILY ? 0 : letters.n,
     removable: !home.seat,
     resting: !home.digs.canStart(null),
+    sample: sample?.state,
+    samples: !home.theirs && !!home.read && home.digs.canStart(PAIR), // whether our sample papers can be looked into just now
   });
 }
 

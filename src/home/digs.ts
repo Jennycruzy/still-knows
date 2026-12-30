@@ -8,6 +8,7 @@ import { LAST, latestTry, startSteps, stepsSince, tell } from './events.ts';
 import { letterPicture, SAMPLES, unchanged, type SampleId } from './intake.ts';
 import { noteSpent, spentToday } from './money.ts';
 import { CUT_SHORT, runLetter, usualLimits, type Limits, type Run } from './run.ts';
+import { PAIR, pairOf, renumbered, type Pair } from './samplepapers.ts';
 import type { PaperRow } from './search.ts';
 import { stepShown } from './shown.ts';
 
@@ -18,6 +19,9 @@ export type DigsOptions = { db: Db; dataDir: string; ask: Ask | null; meaning?: 
 type Dig = { case_id: number; visit_id: string; hand: AbortController; watchers: Set<ServerResponse>; running: boolean; alone?: boolean; done?: Promise<void>; over?: () => void; leave?: NodeJS.Timeout; recorded?: Recording };
 type Recording = { run_at: number; case_id: number; said: Turn[] };
 type Turn = Said & { job: Question['job'] };
+// Our letters, by the name their recording has.
+type Ours = SampleId | typeof PAIR;
+const KEPT_AS: Pair = { bill: -1, receipt: -2 };
 
 export type Digs = ReturnType<typeof startDigs>;
 
@@ -58,11 +62,11 @@ export function startDigs(o: DigsOptions) {
   const queue = () => [...digs.values()].filter((d) => !d.running);
 
   const letterOf = (case_id: number) => db.prepare('SELECT l.id AS letter_id, p.* FROM letters l JOIN papers p ON p.id = l.paper_id WHERE l.case_id = ? ORDER BY l.id DESC LIMIT 1').get(case_id) as (PaperRow & { letter_id: number }) | undefined;
-  const sampleOf = (case_id: number): SampleId | null => {
+  const sampleOf = (case_id: number): Ours | null => {
     const paper = letterOf(case_id);
-    return (paper?.folder === 'letters' && SAMPLES.find((s) => paper.name === `${s}.jpg`)) || null;
+    return (paper?.folder === 'letters' && SAMPLES.find((s) => paper.name === `${s}.jpg`)) || (pairOf(db, paper) && PAIR);
   };
-  const recordingOf = (sample: SampleId | null): Recording | undefined => {
+  const recordingOf = (sample: Ours | null): Recording | undefined => {
     const row = sample && (db.prepare('SELECT * FROM recordings WHERE sample = ?').get(sample) as { run_at: number; case_id: number; said: string } | undefined);
     return row ? { ...row, said: JSON.parse(row.said) } : undefined;
   };
@@ -76,7 +80,7 @@ export function startDigs(o: DigsOptions) {
     return over(spentToday(db), day) || (own && over(spentToday(db, true), day * (1 - config.sample_share_of_day)));
   }
 
-  const canStart = (sample: SampleId | null) => !resting(!sample) || !!recordingOf(sample);
+  const canStart = (sample: Ours | null) => !resting(!sample) || !!recordingOf(sample);
 
   function send(dig: Dig) {
     for (const res of dig.watchers) flush(dig.case_id, res);
@@ -118,6 +122,8 @@ export function startDigs(o: DigsOptions) {
     const { case_id, visit_id } = dig;
     const paper = letterOf(case_id)!;
     const sample = sampleOf(case_id);
+    const pair = pairOf(db, paper);
+    const played = (r: Recording) => playBack(pair ? { ...r, said: renumbered(r.said, KEPT_AS, pair) } : r, case_id);
     if (resting(!sample, dig)) {
       dig.recorded = recordingOf(sample);
       if (!dig.recorded) {
@@ -128,7 +134,7 @@ export function startDigs(o: DigsOptions) {
     }
     const said: Turn[] = [];
     let from = 0;
-    let real = dig.recorded ? playBack(dig.recorded, case_id) : ask!;
+    let real = dig.recorded ? played(dig.recorded) : ask!;
     const kept: Ask = async (q) => {
       const one = await real(q).catch((e) => {
         if (!(e instanceof NoCredit)) throw e;
@@ -136,7 +142,7 @@ export function startDigs(o: DigsOptions) {
         dig.recorded = said.length ? undefined : recordingOf(sample);
         if (!dig.recorded) throw e;
         tell(db, case_id, 'recorded', { run_at: dig.recorded.run_at });
-        real = playBack(dig.recorded, case_id);
+        real = played(dig.recorded);
         return real(q);
       });
       said.push({ ...one, job: q.job });
@@ -161,7 +167,7 @@ export function startDigs(o: DigsOptions) {
         // Only a run that began with the letter itself is whole enough to play back.
         // What was thrown away is not kept, and neither is a run whose proof was never copied exactly.
         const counted = said.filter((t, i) => t.job === 'read' || i >= from);
-        if (sample && out.state === 'judged' && !out.inexact && said[0]?.job === 'read') db.prepare('INSERT OR REPLACE INTO recordings(sample, run_at, case_id, said) VALUES (?,?,?,?)').run(sample, Date.now(), case_id, JSON.stringify(counted));
+        if (sample && out.state === 'judged' && !out.inexact && said[0]?.job === 'read') db.prepare('INSERT OR REPLACE INTO recordings(sample, run_at, case_id, said) VALUES (?,?,?,?)').run(sample, Date.now(), case_id, JSON.stringify(pair ? renumbered(counted, pair, KEPT_AS) : counted));
       }
     } finally {
       clearInterval(ticking);

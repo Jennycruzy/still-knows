@@ -12,6 +12,7 @@ import { likenLetter, searchBoth } from './meaning.ts';
 import { fromFile, READ_LETTER, TRY_AGAIN } from './prompts.ts';
 import { whoFor } from './people.ts';
 import { cancelledReply, detailsReply, replyProblem, saveDraft, withSignOff, type Facts, type Proof } from './replies.ts';
+import { lookIn } from './samplepapers.ts';
 import { pagesOf, paperInScope, textOf, type Hit, type PaperRow, type Scope } from './search.ts';
 
 // Takes one letter from "it came" to an answer and a draft. Nothing here can say yes or send.
@@ -127,7 +128,7 @@ export async function runLetter(run: Run): Promise<Outcome> {
   const today = new Date(now).toISOString().slice(0, 10);
   const row = getCase(db, case_id, visit_id);
   if (!row) throw new Error('no such case');
-  const scope: Scope = { archive_id: row.archive_id, visit_id };
+  const scope: Scope = { archive_id: row.archive_id, visit_id, ...lookIn(db, row) };
   // Looking once more is a move of its own.
   moveCase(db, case_id, visit_id, ['new', 'stuck'].includes(row.state) ? 'dig' : 'new_letter', 'her');
   const limits = run.limits ?? usualLimits();

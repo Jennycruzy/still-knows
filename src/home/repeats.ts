@@ -3,6 +3,7 @@ import { getCase, moves, openCase, WrongState, type CaseRow } from './cases.ts';
 import { FAMILY, inOneGo, isVisitors, logLine, type Db } from './db.ts';
 import { shortAccount } from './events.ts';
 import { datesIn, holds, squash } from './facts.ts';
+import { lookIn } from './samplepapers.ts';
 import { textOf } from './search.ts';
 import { TRICK_FOLDER } from './tricks.ts';
 
@@ -106,7 +107,8 @@ export function canBringMore(db: Db, row: CaseRow): boolean {
 }
 
 export function canLookAgain(db: Db, row: CaseRow): boolean {
-  return canBringMore(db, row) && !!db.prepare("SELECT 1 FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND state = 'done' AND added > ?").get(row.archive_id, row.visit_id, row.opened);
+  const { only, leave } = lookIn(db, row);
+  return !only && canBringMore(db, row) && !!db.prepare("SELECT 1 FROM papers WHERE archive_id = ? AND visit_id = ? AND role = 'paper' AND state = 'done' AND added > ? AND sha256 != ?").get(row.archive_id, row.visit_id, row.opened, leave ?? '');
 }
 
 // It is as if the letter came now, so what she has brought in since counts among the papers he kept before it.

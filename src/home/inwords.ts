@@ -4,6 +4,7 @@ import { dateIn, monthsIn, turn } from '../../page/tongue.js';
 import type { CaseRow } from './cases.ts';
 import { FAMILY, type Db } from './db.ts';
 import { SAMPLES } from './intake.ts';
+import { letterOf, PAIR, pairOf } from './samplepapers.ts';
 import { caseView } from './view.ts';
 
 // The answer explained in the family's own language. It is decided before anyone gets here, and nothing here can change it.
@@ -132,8 +133,8 @@ export function inWordsFrom(db: Db, ask: Ask): InWords {
 
   // What the model said when a sample letter was read ahead. It is the same for everyone. All else belongs to one visit.
   function forEveryone(row: CaseRow): string {
-    const paper = db.prepare('SELECT p.name, p.folder FROM letters l JOIN papers p ON p.id = l.paper_id WHERE l.case_id = ?').get(row.id) as { name: string; folder: string | null } | undefined;
-    const sample = paper?.folder === 'letters' && SAMPLES.find((s) => paper.name === `${s}.jpg`);
+    const paper = letterOf(db, row.id);
+    const sample = (paper?.folder === 'letters' && SAMPLES.find((s) => paper.name === `${s}.jpg`)) || (pairOf(db, paper) && PAIR);
     const said = sample && (db.prepare('SELECT said FROM recordings WHERE sample = ?').get(sample) as { said: string } | undefined)?.said;
     return said ? bare(said) : '';
   }

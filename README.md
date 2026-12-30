@@ -27,13 +27,13 @@ Everything runs live, with no sign-in. Walter is our sample family.
 
 | Try this | What you will see | Time |
 |---|---|---|
-| Tap **A letter came** | His old papers open one by one, his 2009 letter slides in beside the bill, and the stamp comes down: **NOT OWED**. Meanwhile a second computer with no way out opens his old Word file again, reads the same words, and is wiped | about 10 seconds |
+| Tap **A letter came** | His old papers open one by one, his 2009 letter slides in beside the bill, and the stamp comes down: **NOT OWED**. Old files can carry hidden orders or viruses, so his old Word file is also opened on a second computer that cannot reach the internet, and that computer is then wiped. Tap that line to see the proof | about 10 seconds |
 | Tap **or try another letter**, then **Try to trick it** | A letter with orders to the computer hidden in it, and what it did about them. Then write your own: it becomes a real letter, opened on a computer with no way out, and that computer is wiped after | about 10 seconds |
 | Tap **See the reply**, then **Yes, send it** | A short letter with his old page clipped to it. It goes out as real email, and the page shows our record of what was sent | 1 minute |
 | Tap **Ignore them**, then **Two weeks later** | It notices the silence, writes again with the first letter's date and the proof, and asks before that goes | half a minute |
 | Tap **or try another letter**, then **Nobody answered** | A real silence, with its true dates. The first letter went out by email on 27 December. It woke by itself on the 29th and wrote the second, which waits for a yes | right away |
 | Tap **or try another letter**, then the motor club | It knows when not to guess: **CAN'T TELL**, and exactly what to check | 12 seconds |
-| Tap **Photograph my own letter** | Your letter gets the same reading and stamps, against one old paper, or a whole folder | under a minute |
+| Tap **Photograph my own letter** | No letter to hand? One tap on **Use our sample papers** puts a photo of a bill and an old Word file in place and looks into them. Your own letter gets the same reading and stamps, against one old paper, or a whole folder | under a minute |
 
 ## What it does
 
@@ -162,7 +162,7 @@ git clone https://github.com/Jennycruzy/still-knows && cd still-knows
 npm test
 ```
 
-Node 24, no packages to install, and 675 tests that need no key. A few wait for LibreOffice, Tesseract, ImageMagick or a browser.
+Node 24, no packages to install, and 684 tests that need no key. A few wait for LibreOffice, Tesseract, ImageMagick or a browser.
 
 [Settings, and how to start it](docs/SETTINGS.md). [A copy for your own family](docs/FAMILY-COPY.md), on your own Fly account.
 
@@ -175,6 +175,6 @@ Node 24, no packages to install, and 675 tests that need no key. A few wait for 
 - It knows only what his papers show. If he joined again and kept no paper, it can't tell.
 - Files with a password stay shut.
 - It pays no bills, calls nobody, and gives no legal or medical advice.
-- The public page has a daily spending limit. Past it, the sample letters play a recorded real run, marked as one.
+- The public page has a daily spending limit. Past it, the sample letters and sample papers play a recorded real run, marked as one.
 
 [MIT licence](LICENSE). The typefaces have [their own](page/licences).

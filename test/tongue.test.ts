@@ -80,3 +80,18 @@ test('a name taken from a letter is carried over as it stands, whatever it says'
   const en = 'You wrote about $5.00 on account Not owed.';
   for (const lang of LANGS) assert.match(joined(turn(en, lang)), /Not owed/);
 });
+
+test('the closed computer line says only what that run did, and it and the sample papers are known in every language', async () => {
+  Object.assign(globalThis, { document: { documentElement: { dataset: {} } } }); // the page's words ask the page whose copy it is
+  const { BUTTONS, SAYS, whyClosed } = await import('../page/words.js');
+  const why = 'Old files can carry hidden orders or viruses, so his old Word file ';
+  const lines = [
+    [{ waiting: true }, 'is being opened on a second computer, away from all his other papers.'],
+    [{ wiped: 5204 }, 'was opened on a second computer, away from all his other papers.'],
+    [{ closed: true }, 'was opened on a second computer that cannot reach the internet.'],
+    [{ closed: true, wiping: true }, 'was opened on a second computer that cannot reach the internet, and that computer is being wiped now.'],
+    [{ closed: true, wiped: 5204 }, 'was opened on a second computer that cannot reach the internet, and that computer was then wiped.'],
+  ] as const;
+  for (const [did, said] of lines) assert.equal(whyClosed(did as any), why + said);
+  for (const lang of LANGS) for (const line of [...lines.map(([did]) => whyClosed(did as any)), BUTTONS.samples, ...Object.values(SAYS.samples)]) assert.ok(wholly(turn(line as string, lang)), `${lang}: ${line}`);
+});

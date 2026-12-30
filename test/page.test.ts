@@ -300,7 +300,11 @@ test('his old Word file is opened in the closed computer again beside the search
     const all = await said();
     assert.match(all[0], /reader is getting ready to open his old file again, if one matters here\./);
     assert.ok(all.some((w) => w.includes('is opening his old file again now.')) && !all.some((w) => /earlier/.test(w)), all.join(' | '));
-    assert.match(await page.innerText('.closed'), /is opening his old file again\s+(cancel pinefield|evergreen cancel)\.doc\s+On its way there/);
+    const why = 'Old files can carry hidden orders or viruses, so his old Word file ';
+    assert.equal((await page.innerText('.closed')).trim(), `${why}is being opened on a second computer, away from all his other papers.`, 'one line, and the rest under it');
+    if (size === 'phone') await page.click('.why-closed > summary');
+    else await page.focus('.why-closed > summary').then(() => page.keyboard.press('Enter'));
+    assert.match(await page.innerText('.closed'), /other papers\.\s+(cancel pinefield|evergreen cancel)\.doc\s+On its way there/);
     assert.match(await page.innerText('.work'), /reader is opening his old file again now\./);
     if (ends === 'left') {
       tell(db, asked, 'again', { left: true });
@@ -309,11 +313,13 @@ test('his old Word file is opened in the closed computer again beside the search
     } else {
       tell(db, asked, 'again', { woke: null, opened: 812, closed: true, same: true, tries: [{ at: 'https://example.com/', when: Date.UTC(2026, 11, 30, 9, 8, 7), said: 'getaddrinfo EAI_AGAIN example.com' }, { at: 'http://example.com/ at 1.1.1.1', when: Date.UTC(2026, 11, 30, 9, 8, 7), said: "403 Forbidden, policy_denied: This Sprite's network policy does not allow this request." }] });
       await page.waitForSelector('.closed >> text=Being wiped now');
+      assert.equal(await page.innerText('.why-closed > summary'), `${why}was opened on a second computer that cannot reach the internet, and that computer is being wiped now.`);
+      if (size === 'desk') assert.ok(await page.evaluate(() => document.activeElement?.matches('.why-closed > summary')), 'the keyboard keeps its place while the slip is drawn anew');
       assert.equal(await page.locator('.try dl').first().isVisible(), false);
       await page.click('text=See the try');
       tell(db, asked, 'again', { wiped: 5204 });
       await page.waitForSelector('.closed >> text=Wiped, and back clean');
-      assert.match(await page.innerText('.closed'), /opened his old file again.*It opened the file in 0\.8 seconds\..*was refused\..*The same words.*It took 5\.2 seconds\./s);
+      assert.match(await page.innerText('.closed'), /a second computer that cannot reach the internet, and that computer was then wiped\.\s.*It opened the file in 0\.8 seconds\..*was refused\..*The same words.*It took 5\.2 seconds\./s);
       assert.match(await page.innerText('.work'), /reader opened his old file again in 0\.8 seconds, with no way out to the internet\. It was wiped, and back clean in 5\.2 seconds\./);
       assert.match(await page.innerText('.try'), /See the try\s+It asked for\s+https:\/\/example\.com\/\s+When\s+2026-12-30 09:08:07 UTC\s+What came back\s+getaddrinfo EAI_AGAIN example\.com\s+It asked for.*403 Forbidden, policy_denied: /s, 'it stays open while the slip is drawn anew');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
