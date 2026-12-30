@@ -62,6 +62,7 @@ export const BUTTONS = {
   folderToo: 'Bring in a whole folder',
   papers: 'Bring in old papers',
   more: 'Bring in more old papers',
+  samples: 'No letter to hand? Use our sample papers',
   keepIt: 'Yes, keep it here',
   write: 'Write to them again now',
   folder: 'Add a folder',
@@ -199,6 +200,7 @@ export const SAYS = {
   thenOne: 'Then one old paper about it. A cancellation, a receipt or an old bill will do.',
   oneOld: 'Now one old paper about it: a cancellation, a receipt or an old bill. A photo or a file. I start as soon as you choose it.',
   openingOne: 'Opening your old paper.',
+  samples: { bill: 'Our sample bill, a photo', paper: 'Our sample old paper, a Word file', now: 'These two go the same way as your own. I start now.', opening: 'Opening the sample old paper.', these: 'These are our sample papers.' },
   sameAsLetter: 'That is the letter itself. I need an older paper to lay beside it.',
   hadThat: 'You gave me that one already. Another paper may help.',
   lockedOne: "That one is locked, and we don't break passwords. Another paper may help.",
@@ -270,7 +272,7 @@ if (theirs) {
   });
 }
 
-export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', second: 'The second letter', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'What does the company do?', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'What they wrote before', newer: 'The new letter', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: 'The old papers', lookFor: 'What to look for next', log: 'Everything I did', trick: 'Your order to the computer', work: 'Two small computers at work', closed: 'What the closed computer did with your trick', again: 'Meanwhile, the closed computer opened his old file again', opening: 'Meanwhile, the closed computer is opening his old file again', diary: 'What it did while nobody was here' };
+export const HEADS = { letter: 'The letter', pile: "Dad's papers", dig: 'Looking through his papers', checks: 'What was checked', found: 'What I found', reply: 'The reply', second: 'The second letter', attached: 'The page that goes with it', inbox: "The company's inbox", wrote: 'They wrote back', play: 'What does the company do?', stack: 'The pile', mine: 'Your letters', lasting: 'From before', history: 'What they wrote before', newer: 'The new letter', read: 'Read the words', ask: 'Ask his papers', own: 'Your own letter', papers: 'The old papers', lookFor: 'What to look for next', log: 'Everything I did', trick: 'Your order to the computer', work: 'Two small computers at work', closed: 'What the closed computer did with your trick', diary: 'What it did while nobody was here' };
 if (theirs) Object.assign(HEADS, { inbox: 'The mail, out and in', own: 'A letter that came' });
 
 // Papers that somebody brings in may be a woman's. About those the page says "their", and leaves Walter's words to Walter.
@@ -353,7 +355,11 @@ export const closedRoom = (reader, { order, trick, stamp }) => [
 ].filter(Boolean);
 const wipedAfter = ({ wiped, wiping }) => (wiped ? ['Wiped, and back clean', `It took ${seconds(wiped)}.`] : wiping && ['Being wiped now', 'The whole computer goes back to how it was.', 'now']);
 
-// His own old file, opened there once more while the search was going on.
+// His own old file, opened there once more while the search was going on. First why, in one line that is true for this run.
+export const whyClosed = ({ waiting, closed, wiped, wiping }) => `Old files can carry hidden orders or viruses, so his old Word file ${
+  waiting ? 'is being opened on a second computer, away from all his other papers'
+  : !closed ? 'was opened on a second computer, away from all his other papers'
+  : `was opened on a second computer that cannot reach the internet${wiped ? ', and that computer was then wiped' : wiping ? ', and that computer is being wiped now' : ''}`}.`;
 export const openedAgain = (again) => (again.waiting ? [['On its way there', 'The answer does not wait for this.', 'now']] : [
   ['Opened there again', `${again.woke ? `It was up in ${seconds(again.woke)}, and opened the file` : 'It opened the file'} in ${seconds(again.opened)}.`],
   again.closed && ['No way out from there', 'It tried to reach the internet while his file was open, and was refused.', undefined, again.tries],

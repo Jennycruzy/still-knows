@@ -27,7 +27,7 @@ function chooser(words, kind, took, props) {
 // "Remove my files now" stays in sight for as long as there is anything of hers here.
 const holding = document.getElementById('holding');
 function hold(has) {
-  holding.hidden = !(has.removable && (has.mine || has.letters));
+  holding.hidden = !(has.removable && (has.mine || has.letters || has.sample));
 }
 export function lookWhatIsHeld() {
   call('GET', '/api/papers', '').then((r) => r.json()).then(hold, () => {});
@@ -134,6 +134,30 @@ export function nextPaper(card, plainWords, signal, lookAgain) {
   return h('section', { class: 'slip next' }, h('h2', {}, HEADS.lookFor), h('p', {}, (SAYS.helps[card.failed_check] ?? SAYS.helps.other)(months, account)), h('div', { class: 'acts' }, pick, input, h('a', { class: 'link', href: '#papers' }, BUTTONS.folderToo)), tell);
 }
 
+// Somebody with no letter to hand can use ours. From here on they are two files like any other.
+const SAMPLES = { bill: ['sample-bill.jpg', 'Boat yard bill.jpg'], paper: ['sample-receipt.doc', 'Boat yard receipt 2014.doc'], shown: 'sample-receipt.jpg' };
+const oursAt = (name) => `/page/${name}`;
+const ourFile = ([name, called]) => fetch(oursAt(name)).then(async (r) => { if (!r.ok) throw new TypeError(name); return new File([await r.blob()], called); });
+function ourTwo() {
+  const one = (words, file, shown = file) => h('figure', {}, h('a', { href: oursAt(shown), target: '_blank', rel: 'noopener', ...(shown === file && { tabindex: '-1', 'aria-hidden': 'true' }) }, h('img', { src: oursAt(shown), alt: words })), h('figcaption', {}, h('a', { href: oursAt(file), target: '_blank', rel: 'noopener' }, words)));
+  return h('div', { class: 'our-two' }, one(SAYS.samples.bill, SAMPLES.bill[0]), one(SAYS.samples.paper, SAMPLES.paper[0], SAMPLES.shown));
+}
+// Gives back the letter's number once both are there, or nothing when one could not be opened.
+async function bringOurs(signal, tell) {
+  const [bill, paper] = await Promise.all([ourFile(SAMPLES.bill), ourFile(SAMPLES.paper)]);
+  const paper_id = await sendLetter(bill);
+  if (signal.aborted) return null;
+  tell(SAYS.samples.opening);
+  await send('PUT', `/api/papers/${await hashOf(paper)}`, paper, paper.name);
+  while (!signal.aborted) {
+    const { sample } = await have();
+    if (sample === 'done') return paper_id;
+    if (!['waiting', 'reading'].includes(sample)) return null;
+    await wait(250, signal);
+  }
+  return null;
+}
+
 // The letter she photographs, or drops anywhere on the mat
 
 let chosen = null;
@@ -170,12 +194,14 @@ export async function ownLetter({ show, failed, plainWords, signal, toMat }) {
   const [pick, input] = chooser(chosen ? BUTTONS.other : BUTTONS.choose, chosen ? 'link' : 'main', ([file]) => choose(file), { accept: PICTURES });
   const [one, oneInput] = chosen ? chooser(needsOne ? BUTTONS.oneOld : BUTTONS.oneMore, needsOne ? 'main' : 'plain', ([file]) => bring(chosen, file), { accept: NEEDED }) : [];
   const read = chosen && button(needsOne ? BUTTONS.without : BUTTONS.readIt, () => bring(chosen), needsOne ? 'plain' : 'main');
+  const samples = !theirs && button(BUTTONS.samples, useOurs);
+  const ourPlace = h('div', {});
   const folder = h('a', { class: 'link', href: '#papers' }, chosen ? BUTTONS.folderToo : BUTTONS.papers);
   const slip = h('section', { class: 'slip question' }, h('h1', {}, HEADS.own),
     chosen ? [h('p', { class: 'chosen' }, chosen.name, ' ', pick, input), needsOne && h('p', { class: 'ask-one' }, SAYS.oneOld)] : [h('p', {}, SAYS.own), h('p', {}, SAYS.thenOne), h('p', { class: 'small wide' }, SAYS.drop)], privacy(),
-    h('div', { class: 'acts' }, chosen ? (needsOne ? [one, oneInput, read] : [read, one, oneInput]) : [pick, input]), about, folder);
+    h('div', { class: 'acts' }, chosen ? (needsOne ? [one, oneInput, read] : [read, one, oneInput]) : [pick, input], samples), ourPlace, about, folder);
   show('own', slip, tell, h('div', { class: 'acts' }, toMat()));
-  const buttons = [pick, one, read].filter(Boolean);
+  const buttons = [pick, one, read, samples].filter(Boolean);
   const known = (now) => {
     if (signal.aborted || !now) return;
     about.hidden = !now.ready;
@@ -184,13 +210,36 @@ export async function ownLetter({ show, failed, plainWords, signal, toMat }) {
     if (!now.resting) return;
     tell.textContent = SAYS.restingNow;
     if (chosen) read.disabled = one.disabled = true;
+    if (samples) samples.disabled = !now.samples;
   };
   if (chosen) known(has);
   else have(SOON).then(known, () => {});
   if (needsOne && !has?.resting) beside = (file) => bring(chosen, file);
 
+  // What she chose herself stays chosen, and is there when she comes back.
+  async function useOurs() {
+    const were = buttons.map((b) => b.disabled);
+    for (const b of buttons) b.disabled = true;
+    ourPlace.replaceChildren(ourTwo());
+    ourPlace.firstChild.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    tell.textContent = SAYS.samples.now;
+    let wrong = SAYS.unread;
+    try {
+      const paper_id = await bringOurs(signal, (words) => { tell.textContent = words; });
+      const said = paper_id && await onceRead(paper_id, signal);
+      if (signal.aborted) return;
+      if (said?.case_id) return void (location.hash = `#letter/${said.case_id}`);
+    } catch (e) {
+      if (signal.aborted) return;
+      wrong = plainWords(e);
+    }
+    tell.textContent = wrong;
+    buttons.forEach((b, i) => { b.disabled = were[i]; });
+    samples.focus({ preventScroll: true });
+  }
+
   async function bring(file, paper) {
-    if (buttons.some((b) => b.disabled)) return;
+    if (buttons.some((b) => b.disabled && b !== samples)) return;
     if (file.size > LETTER_MB * 1e6) return void (tell.textContent = SAYS.letterTooBig(LETTER_MB));
     const wait = (yes) => { for (const b of buttons) b.disabled = yes; };
     const stay = (words) => { tell.textContent = words; wait(false); };

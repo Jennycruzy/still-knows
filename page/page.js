@@ -3,7 +3,7 @@ import { explain, leave, spokenIn } from './family.js';
 import { dropped, hisPapers, lookWhatIsHeld, nextPaper, ownLetter, startHolding, trickSlip } from './own.js';
 import { hush, sound } from './sound.js';
 import { button, coverLines, h, pencil, sheet } from './sheet.js';
-import { about, atWork, BUTTONS, closedRoom, HEADS, helpedBy, LETTERS, SAYS, SILENT, STAMPS, START, WHERE, day, diaryWords, logWords, openedAgain, ranOn, recorded, step, theirs, wokeToo } from './words.js';
+import { about, atWork, BUTTONS, closedRoom, HEADS, helpedBy, LETTERS, SAYS, SILENT, STAMPS, START, WHERE, day, diaryWords, logWords, openedAgain, ranOn, recorded, step, theirs, whyClosed, wokeToo } from './words.js';
 
 const screen = document.getElementById('screen');
 const said = document.getElementById('said');
@@ -35,7 +35,7 @@ function failed(words, ...buttons) {
 // A letter played back from an earlier run says so on the magnet, on every screen it has.
 const magnet = document.getElementById('sample');
 const live = theirs ? SAYS.onMagnet : magnet.textContent;
-const onMagnet = (at) => { magnet.textContent = at ? `${SAYS.sample} ${ranOn(at)}` : live; };
+const onMagnet = (at, ours) => { magnet.textContent = at ? `${ours ? SAYS.samples.these : SAYS.sample} ${ranOn(at)}` : live; };
 
 // The mat
 
@@ -185,24 +185,25 @@ function closedRoomSlip(card) {
   const reader = card.work?.reader;
   if (!reader || !(card.trick ? card.trick.own && card.trick.found : card.letter.order)) return null;
   const said = closedRoom(reader, { order: true, trick: card.trick, stamp: STAMPS[card.answer] });
-  return blueSlip(HEADS.closed, null, said);
+  return h('section', { class: 'closed' }, h('h2', {}, HEADS.closed), ticked(said));
 }
-const blueSlip = (head, name, said) => h('section', { class: 'closed' }, h('h2', {}, head), name && h('p', { class: 'file' }, name), ticked(said));
 const ticked = (said) => h('ol', {}, said.map(([head, more, now, tries]) => h('li', { class: now }, h('span', { class: 'tick', 'aria-hidden': 'true' }), h('div', {}, h('p', {}, h('strong', {}, head), ' ', h('span', {}, more)), tries?.length ? theTry(tries) : null))));
 // The address it asked for, when, and the very words that came back.
 const theTry = (tries) => h('details', { class: 'try' }, h('summary', {}, SAYS.theTry.open), tries.map((t) => h('dl', {}, [[SAYS.theTry.at, t.at], [SAYS.theTry.when, `${new Date(t.when).toISOString().slice(0, 19).replace('T', ' ')} UTC`], [SAYS.theTry.said, t.said]].flatMap(([what, is]) => [h('dt', {}, what), h('dd', { translate: 'no' }, is)]))));
 
-// His own old file, opened in the closed computer again beside this very search. Null when that was left out.
+// His own old file, opened in the closed computer again beside this very search: one line, and the rest under it. Null when that was left out.
 function againSlip({ work }) {
   const again = work?.again;
-  return again ? blueSlip(again.waiting ? HEADS.opening : HEADS.again, again.name, openedAgain(again)) : null;
+  return again ? h('section', { class: 'closed' }, h('details', { class: 'why-closed' }, h('summary', {}, whyClosed(again)), h('p', { class: 'file' }, again.name), ticked(openedAgain(again)))) : null;
 }
 
 // It can end after the answer is there, or be left out after all.
 // What somebody has opened to read stays open when the slip is drawn anew.
 function stillOpen(before, now) {
-  const [was, is] = [before, now].map((slip) => slip.querySelector('details'));
-  if (was?.open && is) is.open = true;
+  const [was, is] = [before, now].map((slip) => [...slip.querySelectorAll('details')]);
+  is.forEach((one, i) => { one.open = !!was[i]?.open; });
+  const at = was.findIndex((one) => one.firstChild === document.activeElement);
+  if (at >= 0) queueMicrotask(() => is[at]?.firstChild.focus({ preventScroll: true }));
   return now;
 }
 async function untilOpened(id, card, slip, signal) {
@@ -249,7 +250,7 @@ async function dig(id, card, signal) {
   const its = about(card.own);
   const riffle = h('div', { class: 'riffle', 'aria-hidden': 'true' });
   const pile = h('div', { class: 'pile' }, h('p', {}, h('strong', {}, its.pile)), riffle);
-  ask('GET', '/api/papers').then((r) => r.json()).then(({ walter, ready }) => pile.firstChild.append(h('span', {}, card.own ? SAYS.mine(ready) : SAYS.many(walter)))).catch(() => {});
+  ask('GET', '/api/papers').then((r) => r.json()).then(({ walter, ready }) => pile.firstChild.append(h('span', {}, card.ours ? SAYS.samples.these : card.own ? SAYS.mine(ready) : SAYS.many(walter)))).catch(() => {});
   const stop = button(BUTTONS.stop, () => { stop.disabled = true; ask('POST', `/api/cases/${id}/stop`).catch(() => {}); });
   const slot = h('div', { class: 'slot' }, pile);
   const pair = h('div', { class: 'pair' }, await letterSheet(card.letter), slot);
@@ -281,7 +282,7 @@ async function dig(id, card, signal) {
       card.work.again = data.left ? undefined : { ...did, waiting: did.opened === undefined, wiping: did.opened !== undefined && did.wiped === undefined };
       const now = againSlip(card);
       if (!now) reopened?.remove();
-      else if (reopened) reopened.replaceWith(now);
+      else if (reopened) reopened.replaceWith(stillOpen(reopened, now));
       else {
         steps.parentNode.append(now);
         now.scrollIntoView({ block: 'nearest' });
@@ -313,7 +314,7 @@ async function dig(id, card, signal) {
       await wait(350);
     });
     else if (step[event]) inTurn(() => {
-      if (event === 'recorded') onMagnet(data.run_at);
+      if (event === 'recorded') onMagnet(data.run_at, card.ours);
       add(h('li', { class: event }, step[event](data)));
     });
   });
@@ -409,12 +410,12 @@ function caption(card) {
 
 async function sideBySide(id, card, justNow, signal) {
   const near = { reach: [0.03, 0.03], words: false };
-  const [letter, proof, second] = await Promise.all([letterSheet(card.letter, near), card.proof && proofSheet(card.proof, near), (card.proof2 ?? card.doubt_paper) && proofSheet(card.proof2 ?? card.doubt_paper, near)]);
+  const [letter, proof, second] = await Promise.all([letterSheet(card.letter, near), card.proof && proofSheet(card.proof, near), (card.proof2 ?? card.doubt_paper ?? card.look_at) && proofSheet(card.proof2 ?? card.doubt_paper ?? card.look_at, near)]);
   if (signal.aborted) return;
   const under = caption(card);
   const why = [h('p', { class: 'why' }, card.words), card.what_to_check ? h('p', {}, `${SAYS.check} ${card.what_to_check}`) : null];
   const cleared = card.answer === 'not_owed';
-  const verdict = h('section', { class: `verdict ${card.answer}` }, h('h1', { class: 'stamp' }, STAMPS[card.answer]), h('div', {}, under ? h('p', { class: 'caption' }, under) : null, cleared ? null : why));
+  const verdict = h('section', { class: `verdict ${card.answer}` }, h('h1', { class: 'stamp' }, STAMPS[card.answer]), h('div', {}, under ? h('p', { class: 'caption' }, under) : null, card.ours ? h('p', {}, SAYS.samples.these) : null, cleared ? null : why));
   const dealt = dealtButton(id, card.reply ? 'plain' : 'main', () => acts, [toPile(), toMat()]);
   const tell = h('p', { role: 'status' });
   const read = soundButton(BUTTONS.read, (stopped) => readToHer({ case_id: id, ...spokenIn() }, stopped).then(() => nowHelped(id, card, signal)), () => { tell.textContent = SAYS.noVoice; });
@@ -772,7 +773,7 @@ async function open(id, { justNow = false, landed = false, tell, after } = {}) {
   try {
     const card = await (await ask('GET', `/api/cases/${id}`)).json();
     if (signal.aborted) return;
-    onMagnet(card.recorded);
+    onMagnet(card.recorded, card.ours);
     unjudged = !card.answer && card.earlier.length ? card : null;
     const wentOut = card.inbox.length || card.messages.length || card.reply?.posted_at;
     if (!card.answer || card.state === 'digging' || (card.mine && card.to_read && !justNow)) await dig(id, card, signal);
