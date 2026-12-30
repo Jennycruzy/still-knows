@@ -223,7 +223,7 @@ test('the two computers are shown at work under the answer, and a wake-up only b
   await page.waitForSelector('.stamp');
   const work = await page.innerText('.work');
   assert.match(work, /home was asleep for 57 minutes, and answered in \d+\.\d seconds\. It looked through the papers and checked the answer in \d+\.\d seconds\./);
-  assert.match(work, /reader opened this letter earlier, with no way out to the internet\. It was not needed this time\./);
+  assert.match(work, /reader opened the photo of this letter earlier and read its words, with no way out to the internet\.\n/);
   const [stamp, strip] = [await page.locator('.stamp').boundingBox(), await page.locator('.work').boundingBox()];
   assert.ok(strip.y > stamp.y + stamp.height, 'it lies under the answer');
   await page.waitForTimeout(1500);
@@ -232,6 +232,31 @@ test('the two computers are shown at work under the answer, and a wake-up only b
   await page.click('text=A letter came');
   await page.waitForSelector('.stamp');
   assert.doesNotMatch(await page.innerText('.work'), /asleep/);
+  assert.deepEqual(errors, []);
+  await done();
+});
+
+test('a zero has no line through it, and is as wide as the one it stands in for', { skip }, async () => {
+  const { page, errors, done } = await visit(undefined, { extraHTTPHeaders: { 'x-forwarded-for': '10.9.8.2' } });
+  await page.click('text=A letter came');
+  await page.waitForSelector('.stamp');
+  await page.evaluate(() => Promise.all([400, 700].map((w) => (document as any).fonts.load(`${w} 18px Atkinson`, '10'))));
+  const seen = await page.evaluate(async () => {
+    const rules = [...document.styleSheets].flatMap((s) => [...s.cssRules]).filter((r) => r instanceof CSSFontFaceRule) as CSSFontFaceRule[];
+    const own = [400, 700].map((w) => rules.find((r) => r.style.getPropertyValue('font-family') === 'Atkinson' && r.style.getPropertyValue('font-weight') === String(w) && !r.style.getPropertyValue('unicode-range'))!);
+    for (const [i, r] of own.entries()) (document as any).fonts.add(await new FontFace('Before', r.style.getPropertyValue('src'), { weight: String([400, 700][i]) }).load());
+    const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    x.canvas.width = x.canvas.height = 300;
+    const middle = (font: string) => {
+      x.clearRect(0, 0, 300, 300); x.font = font; x.fillText('0', 20, 250);
+      return x.getImageData(20 + Math.round(x.measureText('0').width / 2), 250 - 67, 1, 1).data[3];
+    };
+    return [400, 700].map((w) => {
+      const wide = (font: string) => { x.font = `${w} 18px ${font}`; return ['0', '$89.00', 'PF-20417', '30 November 2009'].map((t) => x.measureText(t).width); };
+      return { before: middle(`${w} 200px Before`), now: middle(`${w} 200px Atkinson`), typed: middle('200px "Courier Prime"'), slab: middle('700 200px Zilla'), same: wide('Atkinson').every((n, i) => Math.abs(n - wide('Before')[i]) < 0.05) };
+    });
+  });
+  for (const s of seen) assert.deepEqual(s, { before: 255, now: 0, typed: 0, slab: 0, same: true });
   assert.deepEqual(errors, []);
   await done();
 });
@@ -248,14 +273,14 @@ async function stripSaid(page: any): Promise<() => Promise<string[]>> {
   return () => page.evaluate(() => (window as any).strip);
 }
 
-test('that it was not needed is said only when the search is over and it did nothing in it', { skip }, async () => {
+test('what it did for the letter earlier is said only when the search is over and it did nothing in it', { skip }, async () => {
   const { page, errors, done } = await visit(undefined, { extraHTTPHeaders: { 'x-forwarded-for': '10.9.8.1' } });
   const said = await stripSaid(page);
   await page.click('text=or try another letter');
   await page.click('.letter-pick >> text=Try to trick it');
   await page.waitForSelector('.stamp');
   const all = await said();
-  assert.deepEqual(all.map((w) => /not needed/.test(w)), all.map((_, i) => i === all.length - 1), all.join(' | '));
+  assert.deepEqual(all.map((w) => /earlier/.test(w)), all.map((_, i) => i === all.length - 1), all.join(' | '));
   assert.match(all[0], /reader is getting ready/);
   assert.deepEqual(errors, []);
   await done();
@@ -271,17 +296,16 @@ test('his old Word file is opened in the closed computer again beside the search
     if (letter === 'club') await page.click('text=or try another letter');
     await page.click(letter === 'gym' ? 'text=A letter came' : '.letter-pick >> text=Evergreen');
     await page.waitForSelector('.stamp');
-    // From the tap to the answer the strip says what it is doing, and never that it was not needed.
+    // From the tap to the answer the strip says what it is doing, and never what it did earlier.
     const all = await said();
     assert.match(all[0], /reader is getting ready to open his old file again, if one matters here\./);
-    assert.ok(all.some((w) => w.includes('is opening his old file again now.')) && !all.some((w) => /not needed|earlier/.test(w)), all.join(' | '));
+    assert.ok(all.some((w) => w.includes('is opening his old file again now.')) && !all.some((w) => /earlier/.test(w)), all.join(' | '));
     assert.match(await page.innerText('.closed'), /is opening his old file again\s+(cancel pinefield|evergreen cancel)\.doc\s+On its way there/);
     assert.match(await page.innerText('.work'), /reader is opening his old file again now\./);
     if (ends === 'left') {
       tell(db, asked, 'again', { left: true });
       await page.waitForSelector('.closed', { state: 'detached' });
-      assert.match(await page.innerText('.work'), /reader opened this letter earlier, with no way out to the internet\.\n/);
-      assert.doesNotMatch(await page.innerText('.work'), /not needed/, 'it was asked, and did not come through');
+      assert.match(await page.innerText('.work'), /reader opened the photo of this letter earlier and read its words, with no way out to the internet\.\n/);
     } else {
       tell(db, asked, 'again', { woke: null, opened: 812, closed: true, same: true, tries: [{ at: 'https://example.com/', when: Date.UTC(2026, 11, 30, 9, 8, 7), said: 'getaddrinfo EAI_AGAIN example.com' }, { at: 'http://example.com/ at 1.1.1.1', when: Date.UTC(2026, 11, 30, 9, 8, 7), said: "403 Forbidden, policy_denied: This Sprite's network policy does not allow this request." }] });
       await page.waitForSelector('.closed >> text=Being wiped now');

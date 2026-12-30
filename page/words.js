@@ -312,7 +312,7 @@ export const step = {
 // What the two computers really did for this letter. Each line is said only when the record of this run has it.
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} seconds`;
 const asleepFor = (s) => (s < 120 ? `${s} seconds` : s < 7200 ? `${Math.round(s / 60)} minutes` : `${Math.round(s / 3600)} hours`);
-// That `reader` was not needed is said only when the run is over and it did nothing in it.
+// When it did nothing in this run, what it did for the letter before is said, once the run is over.
 export const atWork = ({ home, reader, again, left }, { woke, digging, sample }) => ({
   home: [
     woke && `was asleep for ${asleepFor(woke.slept)}, and answered in ${seconds(woke.ms)}.`,
@@ -327,7 +327,7 @@ export const atWork = ({ home, reader, again, left }, { woke, digging, sample })
     again.opened !== undefined && `opened his old file again in ${seconds(again.opened)}${again.closed ? ', with no way out to the internet' : ''}.`,
     again.wiped ? `was wiped, and back clean in ${seconds(again.wiped)}.` : again.wiping && 'is being wiped now.',
   ] : digging ? [sample && !left && 'is getting ready to open his old file again, if one matters here.']
-    : [sample && `opened this letter earlier, with no way out to the internet.${left ? '' : ' It was not needed this time.'}`]).filter(Boolean),
+    : [sample && 'opened the photo of this letter earlier and read its words, with no way out to the internet.']).filter(Boolean),
 });
 
 // The services that worked in this run, and for what. One that did nothing in it is not named.
