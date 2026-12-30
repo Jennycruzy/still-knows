@@ -94,8 +94,8 @@ async function visitor(at = open) {
     return { code: r.status, body: (await r.json().catch(() => null)) as any };
   };
   const bring = async (door = at) => {
-    const bill = await call('POST', '/api/letters', billFile, 'Sample bill.jpg', door);
-    const paper = bill.code < 300 ? await call('PUT', `/api/papers/${RECEIPT}`, receiptFile, 'Sample receipt 2014.doc', door) : null;
+    const bill = await call('POST', '/api/letters', billFile, 'Boat yard bill.jpg', door);
+    const paper = bill.code < 300 ? await call('PUT', `/api/papers/${RECEIPT}`, receiptFile, 'Boat yard receipt 2014.doc', door) : null;
     await reading;
     return { bill, paper, case_id: bill.code < 300 ? (await call('GET', `/api/letters/${bill.body.paper_id}`, undefined, '', door)).body.case_id as number : 0 };
   };
@@ -108,10 +108,10 @@ test('our sample papers go in by the same door, are opened on the other machine 
   opened.length = 0;
   const { bill, paper, case_id } = await a.bring();
   assert.deepEqual([bill.code, paper!.body.state], [202, 'stored']);
-  assert.deepEqual(opened.map((o) => o.name).filter((n) => n !== 'nothing.txt'), ['Sample bill.jpg', 'Sample receipt 2014.doc']);
+  assert.deepEqual(opened.map((o) => o.name).filter((n) => n !== 'nothing.txt'), ['Boat yard bill.jpg', 'Boat yard receipt 2014.doc']);
   await open.digs.alone(case_id, a.id);
   const c = await card(a, case_id);
-  assert.deepEqual([c.failed_check, c.answer, c.reason, c.proof.name, c.ours, c.own], [null, 'not_owed', 'paid', 'Sample receipt 2014.doc', true, true]);
+  assert.deepEqual([c.failed_check, c.answer, c.reason, c.proof.name, c.ours, c.own], [null, 'not_owed', 'paid', 'Boat yard receipt 2014.doc', true, true]);
   assert.deepEqual([c.look_again, c.bring_more], [false, false]);
   const b = await visitor();
   assert.equal((await b.call('GET', `/api/cases/${case_id}`)).code, 404);

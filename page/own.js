@@ -135,7 +135,7 @@ export function nextPaper(card, plainWords, signal, lookAgain) {
 }
 
 // Somebody with no letter to hand can use ours. From here on they are two files like any other.
-const SAMPLES = { bill: ['sample-bill.jpg', 'Sample bill.jpg'], paper: ['sample-receipt.doc', 'Sample receipt 2014.doc'], shown: 'sample-receipt.jpg' };
+const SAMPLES = { bill: ['sample-bill.jpg', 'Boat yard bill.jpg'], paper: ['sample-receipt.doc', 'Boat yard receipt 2014.doc'], shown: 'sample-receipt.jpg' };
 const oursAt = (name) => at(`/page/${name}`);
 const ourFile = ([name, called]) => fetch(oursAt(name)).then(async (r) => { if (!r.ok) throw new TypeError(name); return new File([await r.blob()], called); });
 function ourTwo() {
