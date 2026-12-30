@@ -1,0 +1,4 @@
+Plain Zero is one character, a zero without a line through it, drawn to sit among the letters of
+Atkinson Hyperlegible (Copyright 2020 Braille Institute of America, Inc.) and as wide as its own.
+It is a modified version of that font and is licensed under the same SIL Open Font License,
+Version 1.1. The full text is in atkinson-hyperlegible.txt beside this file.
