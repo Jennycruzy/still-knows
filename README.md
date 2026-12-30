@@ -162,7 +162,7 @@ git clone https://github.com/Jennycruzy/still-knows && cd still-knows
 npm test
 ```
 
-Node 24, no packages to install, and 665 tests that need no key. A few wait for LibreOffice, Tesseract, ImageMagick or a browser.
+Node 24, no packages to install, and 675 tests that need no key. A few wait for LibreOffice, Tesseract, ImageMagick or a browser.
 
 [Settings, and how to start it](docs/SETTINGS.md). [A copy for your own family](docs/FAMILY-COPY.md), on your own Fly account.
 
