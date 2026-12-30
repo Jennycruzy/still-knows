@@ -44,6 +44,7 @@ const BANS: [file: string, never: string[], except: string[], deep: boolean][] =
   ['src/home/decide.ts', [CONNECTORS, ...home('agent')], [MODEL], false],
   ['src/home/cases.ts', [CONNECTORS, ...home('agent')], [], false],
   ['src/home/repeats.ts', [APPROVE, CONNECTORS, ...home('agent', 'run', 'send')], [], false],
+  ['src/home/samplepapers.ts', ['src/'], home('db', 'intake', 'search'), false],
   ['src/home/people.ts', ['src/'], ['src/home/db.ts'], false],
   ['src/home/replies.ts', [CONNECTORS, ...home('agent')], [], false],
   ['src/approve/approve.ts', [CONNECTORS, ...home('agent', 'send')], [], true],

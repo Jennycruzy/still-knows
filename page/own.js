@@ -1,4 +1,4 @@
-import { ask as call, at } from './live.js';
+import { ask as call } from './live.js';
 import { button, h } from './sheet.js';
 import { BUTTONS, HEADS, recorded, SAYS, theirs } from './words.js';
 
@@ -136,7 +136,7 @@ export function nextPaper(card, plainWords, signal, lookAgain) {
 
 // Somebody with no letter to hand can use ours. From here on they are two files like any other.
 const SAMPLES = { bill: ['sample-bill.jpg', 'Boat yard bill.jpg'], paper: ['sample-receipt.doc', 'Boat yard receipt 2014.doc'], shown: 'sample-receipt.jpg' };
-const oursAt = (name) => at(`/page/${name}`);
+const oursAt = (name) => `/page/${name}`;
 const ourFile = ([name, called]) => fetch(oursAt(name)).then(async (r) => { if (!r.ok) throw new TypeError(name); return new File([await r.blob()], called); });
 function ourTwo() {
   const one = (words, file, shown = file) => h('figure', {}, h('a', { href: oursAt(shown), target: '_blank', rel: 'noopener', ...(shown === file && { tabindex: '-1', 'aria-hidden': 'true' }) }, h('img', { src: oursAt(shown), alt: words })), h('figcaption', {}, h('a', { href: oursAt(file), target: '_blank', rel: 'noopener' }, words)));
