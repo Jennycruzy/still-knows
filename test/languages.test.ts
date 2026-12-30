@@ -34,8 +34,8 @@ const WALLET = { es: 'Su cartera.', fr: 'Son portefeuille.', de: 'Seine Brieftas
 const SIZES = [['phone', { width: 390, height: 700 }], ['desk', { width: 1280, height: 850 }]] as const;
 
 type Turn = (lang: (typeof LANGS)[number], text: string) => Promise<string>;
-async function site(turned: Turn) {
-  const { db, dataDir, ask } = house!;
+async function site(turned: Turn, ask = house!.ask) {
+  const { db, dataDir } = house!;
   const mail = localMail();
   const post = startPost({ db, dataDir, mailer: mail.mailer });
   const room = startMailroom({ db, dataDir, mailer: mail.mailer, ask });
@@ -81,6 +81,30 @@ const leftOver = (page: any): Promise<string[]> => page.evaluate(() => {
 const decided = (c: any) => JSON.stringify([c.answer, c.state, c.words, c.failed_check, c.what_to_check, c.checks, c.trick, c.proof, c.reply]);
 
 for (const [size, viewport] of SIZES) {
+  test(`when the proof could not be copied exactly she is told so in her language, and the paper lies there for her (${size})`, { skip }, async () => {
+    const { db, ask, proofId } = house!;
+    const paper_id = proofId('water apr-jun 2026.jpg');
+    // The words are right, but no paper has that number.
+    const args = { answer: 'owed', reason: null, proof_paper_id: 10056, pointer: { paper_id: 10056 }, quote: '$44.10 is due for water', clues: [{ paper_id, pointer: { paper_id: 10056 }, quote: '$44.10 is due for water' }], what_to_check: '' };
+    const url = await site(async (_, text) => text, async (q) => (q.job === 'propose' ? says('', [{ id: 'put', name: 'propose', args }]) : ask(q)));
+    const v = await visit(url, viewport);
+    const id = await v.letter('water');
+    assert.equal(await v.page.innerText('.stamp'), "CAN'T TELL");
+    assert.match(await v.page.innerText('.verdict'), /I could not copy the proof exactly from this paper\. Look at the paper itself\./);
+    assert.match(await v.page.innerText('.slot .sheet'), /water apr-jun 2026\.jpg/);
+    assert.equal(await v.page.evaluate(() => fetch((document.querySelector('.slot .sheet img') as HTMLImageElement).src).then((r) => r.status)), 200);
+    if (process.env.PICTURES) await v.page.screenshot({ path: `${process.env.PICTURES}/exactly-${size}.png`, fullPage: true });
+    for (const lang of LANGS) {
+      await v.choose(NAMES[lang]);
+      await v.page.waitForFunction((l: string) => document.querySelector('.meaning')?.getAttribute('lang') === l, lang);
+      assert.deepEqual(await leftOver(v.page), [], lang);
+      assert.ok(await v.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing runs off the side');
+    }
+    assert.equal(db.prepare('SELECT answer FROM cases WHERE id = ?').get(id)!.answer, 'cant_tell');
+    assert.deepEqual(v.errors, []);
+    await v.done();
+  });
+
   test(`the four sample letters in every language (${size}): the same answer, all of it explained, and English again when she wants`, { skip }, async () => {
     const url = await site(async (lang, text) => text.replace('His wallet.', WALLET[lang]));
     const v = await visit(url, viewport);

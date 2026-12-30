@@ -127,6 +127,7 @@ export function startDigs(o: DigsOptions) {
       tell(db, case_id, 'recorded', { run_at: dig.recorded.run_at });
     }
     const said: Turn[] = [];
+    let from = 0;
     let real = dig.recorded ? playBack(dig.recorded, case_id) : ask!;
     const kept: Ask = async (q) => {
       const one = await real(q).catch((e) => {
@@ -149,6 +150,7 @@ export function startDigs(o: DigsOptions) {
         by_post: o.by_post,
         // For our own letters only, and only while someone is watching.
         ...(sample && !dig.alone && { beside: (p: PaperRow) => { try { o.beside?.(case_id, p); } catch (e) { console.error(e); } } }),
+        again: () => { from = said.length; },
         db, ask: kept, case_id, visit_id, meaning: o.meaning, signal: dig.hand.signal,
         limits: dig.recorded ? { ...limits(), spend: Infinity } : limits(),
         picture: letterPicture(dataDir, paper),
@@ -157,7 +159,9 @@ export function startDigs(o: DigsOptions) {
       if (!dig.recorded) {
         noteSpent(db, out.cost, !sample);
         // Only a run that began with the letter itself is whole enough to play back.
-        if (sample && out.state === 'judged' && said[0]?.job === 'read') db.prepare('INSERT OR REPLACE INTO recordings(sample, run_at, case_id, said) VALUES (?,?,?,?)').run(sample, Date.now(), case_id, JSON.stringify(said));
+        // What was thrown away is not kept, and neither is a run whose proof was never copied exactly.
+        const counted = said.filter((t, i) => t.job === 'read' || i >= from);
+        if (sample && out.state === 'judged' && !out.inexact && said[0]?.job === 'read') db.prepare('INSERT OR REPLACE INTO recordings(sample, run_at, case_id, said) VALUES (?,?,?,?)').run(sample, Date.now(), case_id, JSON.stringify(counted));
       }
     } finally {
       clearInterval(ticking);

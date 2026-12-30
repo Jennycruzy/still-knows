@@ -409,7 +409,7 @@ function caption(card) {
 
 async function sideBySide(id, card, justNow, signal) {
   const near = { reach: [0.03, 0.03], words: false };
-  const [letter, proof, second] = await Promise.all([letterSheet(card.letter, near), card.proof && proofSheet(card.proof, near), (card.proof2 ?? card.doubt_paper) && proofSheet(card.proof2 ?? card.doubt_paper, near)]);
+  const [letter, proof, second] = await Promise.all([letterSheet(card.letter, near), card.proof && proofSheet(card.proof, near), (card.proof2 ?? card.doubt_paper ?? card.look_at) && proofSheet(card.proof2 ?? card.doubt_paper ?? card.look_at, near)]);
   if (signal.aborted) return;
   const under = caption(card);
   const why = [h('p', { class: 'why' }, card.words), card.what_to_check ? h('p', {}, `${SAYS.check} ${card.what_to_check}`) : null];

@@ -63,7 +63,7 @@ test('what the code says is known in every language, and every sum, number and y
 });
 
 test('every fixed sentence in the decision and the replies is on the list', () => {
-  for (const file of ['decide', 'shown', 'replies', 'view']) {
+  for (const file of ['decide', 'run', 'shown', 'replies', 'view']) {
     const code = readFileSync(join(import.meta.dirname, `../src/home/${file}.ts`), 'utf8');
     const said = [...code.matchAll(/'((?:[^'\\\n]|\\.)+)'|"((?:[^"\\\n]|\\.)+)"/g)].map((m) => (m[1] ?? m[2]).replaceAll("\\'", "'")).filter((s) => /^[A-Z][a-z' ].* .*[.]$/.test(s) && !/JSON|^Dear/.test(s));
     for (const en of said) for (const lang of LANGS) assert.ok(wholly(turn(en, lang)), `${file}, ${lang}: ${en}`);

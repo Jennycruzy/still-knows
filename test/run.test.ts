@@ -10,6 +10,7 @@ import { getCase, openCase } from '../src/home/cases.ts';
 import { FAMILY } from '../src/home/db.ts';
 import { stepsSince } from '../src/home/events.ts';
 import { runLetter, type Limits } from '../src/home/run.ts';
+import { caseView } from '../src/home/view.ts';
 import { says } from './letters.ts';
 import { letterText, PLAN, sampleModel, type Id } from './desk.ts';
 import { freshDb, shelve, shelveWalter, visitArchive } from './shelf.ts';
@@ -142,4 +143,102 @@ test('stop: when she stops it, nothing is decided', async () => {
   assert.equal(out.state, 'stopped');
   assert.deepEqual([s.state().answer, s.reply()], [null, undefined]);
   assert.equal(stepsSince(s.db, s.case_id, 0).at(-1)!.event, 'stopped');
+});
+
+// A claim about the right paper with the wrong number on it, the way it came once: the words are right, but no paper has that number.
+const NO_PAPER = 10056;
+function clumsy(id: Id, times: number, then?: Ask, given: object = {}) {
+  const s = setUp(id);
+  const paper_id = (s.db.prepare('SELECT id FROM papers WHERE name = ?').get(PLAN[id].proof) as { id: number }).id;
+  const { answer, reason, quote } = PLAN[id];
+  const claim = { answer, reason, proof_paper_id: NO_PAPER, pointer: { paper_id: NO_PAPER }, quote: `"${quote}"`, proof2_paper_id: null, pointer2: null, quote2: null, ruled_out: null, clues: [{ paper_id, pointer: { paper_id: NO_PAPER }, quote }], what_to_check: 'None', ...given };
+  const asked: Parameters<Ask>[0][] = [];
+  const cleanStarts = () => asked.filter((q) => q.job === 'propose' && q.messages.length === 1).length;
+  let put = 0;
+  const ask: Ask = async (q) => {
+    asked.push({ ...q, messages: [...q.messages] });
+    return q.job !== 'propose' ? s.ask(q) : put++ < times ? says('', [{ id: 'put', name: 'propose', args: claim }], 0.01) : (then ?? s.ask)(q);
+  };
+  const events = () => stepsSince(s.db, s.case_id, 0);
+  const verdict = () => events().find((e) => e.event === 'verdict')!.data as Record<string, any>;
+  const why = () => (s.db.prepare("SELECT text FROM log WHERE kind = 'why' ORDER BY id").all() as { text: string }[]).map((w) => w.text);
+  const count = (table: string) => (s.db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
+  return { ...s, paper_id, asked, cleanStarts, events, verdict, why, count, run: (more: object = {}) => s.go({ ask, ...more }) };
+}
+const EXACTLY = 'I could not copy the proof exactly from this paper. Look at the paper itself.';
+
+test('a proof copied badly three times is looked for once more from a clean start, and then it is owed', async () => {
+  const s = clumsy('water', 3);
+  let again = 0;
+  const out = await s.run({ again: () => again++ });
+  assert.deepEqual([s.state().answer, out.inexact, again, s.cleanStarts()], ['owed', false, 1, 2]);
+  assert.ok(!JSON.stringify(s.asked.filter((q) => q.job === 'propose')[3].messages).includes('not accepted'), 'nothing of the first look is said in the second');
+  // She sees one search and one stamp, and only the answer that counts is kept.
+  const seen = s.events();
+  for (const event of ['letter_read', 'paper_found', 'verdict']) assert.equal(seen.filter((e) => e.event === event).length, 1, event);
+  const opened = seen.filter((e) => e.event === 'paper_opened').map((e) => e.data.paper_id);
+  assert.equal(new Set(opened).size, opened.length);
+  assert.equal(seen.at(-1)!.event, 'verdict');
+  assert.deepEqual([s.verdict().answer, s.verdict().proof_paper_id, 'look_at' in s.verdict()], ['owed', s.paper_id, false]);
+  const kept = s.db.prepare('SELECT answer, steps, cost FROM proposals').all() as { answer: string; steps: number; cost: number }[];
+  assert.deepEqual([kept.length, kept[0].answer, kept[0].steps], [1, 'owed', 6]);
+  assert.ok(Math.abs(out.cost - s.asked.length * 0.01) < 1e-9 && Math.abs(kept[0].cost - out.cost) < 1e-9, 'both looks are paid for');
+});
+
+test('it holds for every letter: his cancellation is found on the second look and its reply is ready', async () => {
+  const s = clumsy('pinefield', 3);
+  await s.run();
+  assert.deepEqual([s.state().answer, s.reply()!.body], ['not_owed', SAMPLES.find((x) => x.id === 'pinefield')!.reply]);
+});
+
+test("a proof copied badly in both looks is can't tell, said truly, with the paper beside it", async () => {
+  const s = clumsy('water', Infinity);
+  const out = await s.run();
+  assert.deepEqual([s.state().answer, out.inexact, s.cleanStarts(), s.asked.filter((q) => q.job === 'propose').length], ['cant_tell', true, 2, 6]);
+  assert.deepEqual([s.verdict().words, s.verdict().look_at, s.verdict().proof_paper_id], [EXACTLY, { paper_id: s.paper_id, page: 1 }, null]);
+  const card = caseView(s.db, s.state());
+  assert.deepEqual([card.words, card.look_at!.name, card.look_at!.marks, card.look_at!.says, card.proof], [EXACTLY, PLAN.water.proof, [], null, null]);
+  assert.equal(s.count('proposals'), 1);
+
+  const none = clumsy('water', Infinity, undefined, { clues: [] });
+  await none.run();
+  assert.deepEqual([none.verdict().words, 'look_at' in none.verdict(), caseView(none.db, none.state()).look_at], ['I could not copy the proof exactly. Look through his papers yourself.', false, null]);
+});
+
+test('the model that says it cannot tell is not asked again, however badly it says it', async () => {
+  for (const given of [{ answer: 'cant_tell', ruled_out: 'cancelled', reason: null }, { answer: 'cant_tell', proof_paper_id: null, pointer: null, quote: null, reason: null }]) {
+    const s = clumsy('water', Infinity, undefined, given);
+    const out = await s.run();
+    assert.deepEqual([s.state().answer, out.inexact, s.cleanStarts(), s.verdict().words], ['cant_tell', false, 1, 'His papers do not settle this.']);
+  }
+});
+
+test('an answer that a check stopped is not asked again', async () => {
+  const s = clumsy('pinefield', 0);
+  const out = await s.run({ unchanged: () => false });
+  assert.deepEqual([s.state().answer, out.inexact, s.cleanStarts(), out.decision!.failed_check], ['cant_tell', false, 1, 'proof_exists']);
+  // A letter that could not be read for sure is the reason by itself, whatever was claimed.
+  const unread = clumsy('water', Infinity);
+  unread.db.prepare("UPDATE letters SET sender = 'Tarnbeck Water', creditor = 'Tarnbeck Water', amount = '$999.00', account = '0000-00', name = 'Walter Pruett'").run();
+  const no = await unread.run();
+  assert.deepEqual([no.decision!.failed_check, no.inexact, unread.cleanStarts()], ['letter_read', false, 1]);
+});
+
+test('with no money, no time or no steps left the first answer stands', async () => {
+  const waits: Ask = ({ signal }) => new Promise((_, no) => signal!.addEventListener('abort', () => no(signal!.reason)));
+  for (const [limits, then] of [[{ spend: 0.04 }, undefined], [{ spend: 0.055 }, undefined], [{ seconds: 0.5 }, waits], [{ steps: 3 }, undefined], [{ steps: 4 }, undefined]] as const) {
+    const s = clumsy('water', 3, then);
+    const out = await s.run({ limits: { ...LIMITS, ...limits } });
+    const told = JSON.stringify([limits, s.why()]);
+    assert.deepEqual([out.state, s.state().answer, s.verdict().words, s.count('proposals')], ['judged', 'cant_tell', EXACTLY, 1], told);
+    assert.equal(s.events().filter((e) => e.event === 'verdict').length, 1);
+    assert.ok(out.cost <= (('spend' in limits && limits.spend) || 1) + 0.011 && out.seconds < 5, told);
+  }
+});
+
+test('her "Stop" in the second look stops it, and nothing is decided', async () => {
+  const hand = new AbortController();
+  const s = clumsy('water', 3, async () => { hand.abort(); throw hand.signal.reason; });
+  assert.equal((await s.run({ signal: hand.signal })).state, 'stopped');
+  assert.deepEqual([s.state().answer, s.events().at(-1)!.event], [null, 'stopped']);
 });

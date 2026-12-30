@@ -15,6 +15,8 @@ import { startPost } from '../src/home/send.ts';
 import { createServer } from 'node:http';
 import type { PaperRow } from '../src/home/search.ts';
 import { wholeHouse } from './desk.ts';
+import { says } from './letters.ts';
+import { spentToday } from '../src/home/money.ts';
 
 // The page's side of a dig: letters, live steps, stopping, waiting in line and running out of money.
 
@@ -249,6 +251,42 @@ test('out of money for today: the samples play back a real run, and say so', asy
   const c = await browser();
   const none = await c.ask('POST', '/api/letters', { sample: 'pinefield' });
   assert.deepEqual([none.code, none.body.error], [503, 'resting']);
+  fresh();
+});
+
+test('a second look: both are paid for today, only the one that counted is kept to play back, and a bad ending never takes its place', async () => {
+  const badly = (times: number, cost: number) => {
+    let put = 0;
+    return async (q: Parameters<typeof house.ask>[0]) => (q.job === 'propose' && put++ < times
+      ? says('', [{ id: 'put', name: 'propose', args: { answer: 'owed', reason: null, proof_paper_id: 10056, pointer: { paper_id: 10056 }, quote: 'x', clues: [], what_to_check: '' } }], cost) : { ...await house.ask(q), cost });
+  };
+  const watch = async () => {
+    const a = await browser();
+    const id = await a.letter('water');
+    const s = a.watch(id);
+    await s.ended;
+    return { s, card: (await a.ask('GET', `/api/cases/${id}`)).body };
+  };
+  const recorded = () => db.prepare("SELECT run_at, said FROM recordings WHERE sample = 'water'").get() as { run_at: number; said: string };
+  db.prepare("DELETE FROM recordings WHERE sample = 'water'").run();
+  const before = spentToday(db);
+  fresh({ ask: badly(3, 0.001) });
+  const one = await watch();
+  assert.equal(one.card.answer, 'owed');
+  assert.equal(names(one.s.steps).filter((e) => e === 'verdict').length, 1);
+  const jobs = (JSON.parse(recorded().said) as { job: string; calls: { args: { proof_paper_id?: number } }[] }[]);
+  assert.deepEqual([jobs[0].job, jobs.some((t) => t.calls.some((c) => c.args.proof_paper_id === 10056))], ['read', false]);
+  assert.ok(Math.abs(spentToday(db) - before - 0.001 * (jobs.length + 3)) < 1e-9, 'the three bad tries are paid for too');
+
+  const good = recorded();
+  fresh({ ask: badly(Infinity, 0.001) });
+  const two = await watch();
+  assert.deepEqual([two.card.answer, two.card.words], ['cant_tell', 'I could not copy the proof exactly. Look through his papers yourself.']);
+  assert.deepEqual(recorded(), good);
+
+  fresh({ day: 0.0001 });
+  const three = await watch();
+  assert.deepEqual([three.s.steps[0].event, three.card.answer], ['recorded', 'owed']);
   fresh();
 });
 

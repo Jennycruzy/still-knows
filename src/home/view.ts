@@ -154,6 +154,8 @@ export function caseView(db: Db, row: CaseRow) {
   const checks = judged ? (db.prepare('SELECT check_id, passed, detail FROM checks WHERE proposal_id = ? ORDER BY id').all(put.id) as { check_id: string; passed: number; detail: string }[]) : [];
   const from_company = db.prepare("SELECT id, received, class, quote, body FROM messages WHERE case_id = ? AND direction = 'in' ORDER BY id").all(row.id) as { class: string }[];
   const its_paper = letter && paperRow(db, letter.paper_id);
+  const look_at = judged ? (verdict?.look_at as { paper_id: number; page: number } | undefined) : undefined;
+  const to_see = look_at && paperRow(db, look_at.paper_id);
   const doubted = judged && second?.doubt === 'yes' && second.paper_id !== null && second.paper_id !== put.proof_paper_id ? paperRow(db, second.paper_id) : undefined;
   return {
     letter: letter ? letterView(db, letter) : null,
@@ -169,6 +171,8 @@ export function caseView(db: Db, row: CaseRow) {
     proof2: judged ? proofView(db, put.proof2_paper_id, put.pointer2, put.quote2) : null,
     heard: judged ? heard(db, put.clues) : [],
     doubt_paper: doubted ? { ...proofPaper(db, doubted), page: 1, says: null, marks: [] } : null,
+    // A paper for her to read herself. Nothing in it is underlined, because nothing in it was proved.
+    look_at: to_see ? { ...proofPaper(db, to_see), page: look_at.page, says: null, marks: [] } : null,
     reply: reply ? { ...reply, subject: subjectOf(row.account), attached_pages: JSON.parse(reply.attached_pages) } : null,
     late,
     inbox: gone.filter((g) => g.remote_id).map((g) => ({ id: g.message_id, reply_id: g.id, at: g.posted_at, subject: subjectOf(row.account), body: g.body, page: JSON.parse(g.attached_pages).length > 0 })),

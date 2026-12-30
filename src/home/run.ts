@@ -7,12 +7,12 @@ import { inOneGo, logLine, type Db } from './db.ts';
 import { centsOf, decide, papersReach, quoteAt, saysCleared, type Decision, type Since } from './decide.ts';
 import { keepWhy, shortAccount, shortNumbers, tell } from './events.ts';
 import { herWords } from './familycopy.ts';
-import { addMonths, dayCharged, daySaid, holds, inWords, isDate, squash, whoWrites, type Period } from './facts.ts';
+import { addMonths, dayCharged, daySaid, findQuote, holds, inWords, isDate, squash, whoWrites, type Period } from './facts.ts';
 import { likenLetter, searchBoth } from './meaning.ts';
 import { fromFile, READ_LETTER, TRY_AGAIN } from './prompts.ts';
 import { whoFor } from './people.ts';
 import { cancelledReply, detailsReply, replyProblem, saveDraft, withSignOff, type Facts, type Proof } from './replies.ts';
-import { textOf, type Hit, type PaperRow, type Scope } from './search.ts';
+import { pagesOf, paperInScope, textOf, type Hit, type PaperRow, type Scope } from './search.ts';
 
 // Takes one letter from "it came" to an answer and a draft. Nothing here can say yes or send.
 
@@ -24,6 +24,7 @@ export type Run = {
   unchanged: (paper: PaperRow) => boolean;
   meaning?: Meaning | null;
   beside?: (paper: PaperRow) => void; // told of the paper that matters, as soon as it is found. Nothing here waits for it
+  again?: () => void; // told when it looks once more from a clean start, so what was said before no longer counts
   by_post?: boolean; // a copy with no mail of its own prints every reply
   picture?: Buffer; limits?: Limits; signal?: AbortSignal; now?: number;
   came_in?: string; // for a set of letters only: the day this one came in. Otherwise it came today, whatever is printed on it
@@ -36,7 +37,7 @@ type LetterRow = {
   id: number; paper_id: number; sender: string | null; creditor: string | null; amount: string | null; account: string | null; name: string | null;
   period_start: string | null; period_end: string | null; letter_date: string | null; printed_email: string | null;
 };
-export type Outcome = { state: 'judged' | 'stuck' | 'stopped'; decision?: Decision; cost: number; seconds: number };
+export type Outcome = { state: 'judged' | 'stuck' | 'stopped'; decision?: Decision; cost: number; seconds: number; inexact?: boolean };
 
 // Counts money, time and tries for one letter. Past any limit nothing more is asked.
 function metered(ask: Ask, limits: Limits, stop?: AbortSignal) {
@@ -100,6 +101,19 @@ function finder({ db, case_id, meaning = null }: Run, scope: Scope) {
   };
 }
 
+// What a claim came with when its paper or its words were not copied exactly on any try. It never counts as proof.
+type Claimed = { proof_paper_id?: unknown; quote?: unknown; clues?: unknown };
+const LAST_TRY = /^(?:not_owed|owed)\b.*, the last try, so it is can't tell$/;
+
+// The paper such a claim was about, for her to look at herself.
+function lookAt(db: Db, scope: Scope, letter: number, { proof_paper_id, quote, clues }: Claimed): { paper_id: number; page: number } | null {
+  const named = [proof_paper_id, ...(Array.isArray(clues) ? clues.map((c) => c?.paper_id) : [])]
+    .filter((id): id is number => Number.isSafeInteger(id) && id !== letter && !!paperInScope(db, scope, id as number));
+  const words = typeof quote === 'string' ? quote.replace(/^[\s"“”']+|[\s"“”']+$/g, '') : '';
+  for (const paper_id of named) for (const [page, text] of pagesOf(db, paper_id)) if (findQuote(text, words)) return { paper_id, page };
+  return named.length ? { paper_id: named[0], page: 1 } : null;
+}
+
 const pointerText = (p: unknown) => (p ? JSON.stringify(p) : null);
 
 function saveProposal(db: Db, letter_id: number, p: Proposal): number {
@@ -153,29 +167,47 @@ export async function runLetter(run: Run): Promise<Outcome> {
       logLine(db, { case_id, kind: 'paper', text: `opened ${shortNumbers(name)}`, public: true });
     };
 
-    let proposal_id = 0;
-    let body: string | null = null;
-    const { proposal, steps } = await lookThrough({
-      db, scope, case_id, ask: meter.ask, letter: text, picture: run.picture, today: inWords(today), asks_cents: centsOf(amount), charged_from: letter.period_start, bill_since: addMonths(letter.period_start ?? today, -config.owed_lookback_months), papers_reach: reach.last ? inWords(reach.last) : 'no dated paper yet',
-      steps_max: limits.steps, signal: run.signal, near, note: sameMatter(db, row).map((c) => herWords(db, c.id)).filter(Boolean).join('\n') || null, find: async (words) => (await find(words)).hits,
-      pastCases: (company) => pastCases(db, scope, company),
-      proposed: (p) => { proposal_id = saveProposal(db, letter.id, p); },
-      drafted: (words) => {
-        const { answer, reason } = db.prepare('SELECT answer, reason FROM proposals WHERE id = ?').get(proposal_id) as Proposal;
-        const whole = withSignOff(words, who.sign);
-        const problem = answer === 'not_owed' && reason !== 'cancelled' ? replyProblem(whole, 'first', creditor, who.name, text) : null;
-        if (!problem) body = whole;
-        return problem;
-      },
-      tell: (event, fields) => {
-        tell(db, case_id, event as 'search', fields);
-        if (event === 'paper_opened') paperOpened(String(fields.name));
-      },
-      refused: (why) => keepWhy(db, case_id, why),
-    });
+    const toldOf = new Set<string>();
+    const look = async (steps_max: number, once_more = false) => {
+      let proposal_id = 0;
+      let body: string | null = null;
+      let given: Claimed = {};
+      let claimed: Claimed | null = null;
+      const ask: Ask = async (question) => {
+        const said = await meter.ask(question);
+        for (const c of said.calls) if (c.name === 'propose' && c.args && typeof c.args === 'object') given = c.args as Claimed;
+        return said;
+      };
+      const found = await lookThrough({
+        db, scope, case_id, ask, letter: text, picture: run.picture, today: inWords(today), asks_cents: centsOf(amount), charged_from: letter.period_start, bill_since: addMonths(letter.period_start ?? today, -config.owed_lookback_months), papers_reach: reach.last ? inWords(reach.last) : 'no dated paper yet',
+        steps_max, signal: run.signal, near, note: sameMatter(db, row).map((c) => herWords(db, c.id)).filter(Boolean).join('\n') || null, find: async (words) => (await find(words)).hits,
+        pastCases: (company) => pastCases(db, scope, company),
+        proposed: (p) => { proposal_id = saveProposal(db, letter.id, p); },
+        drafted: (words) => {
+          const { answer, reason } = db.prepare('SELECT answer, reason FROM proposals WHERE id = ?').get(proposal_id) as Proposal;
+          const whole = withSignOff(words, who.sign);
+          const problem = answer === 'not_owed' && reason !== 'cancelled' ? replyProblem(whole, 'first', creditor, who.name, text) : null;
+          if (!problem) body = whole;
+          return problem;
+        },
+        tell: (event, fields) => {
+          const what = `${event} ${fields.paper_id ?? fields.words}`;
+          // The page shows one search, so a second look does not tell it the same things again.
+          if (once_more && toldOf.has(what)) return;
+          toldOf.add(what);
+          tell(db, case_id, event as 'search', fields);
+          if (event === 'paper_opened') paperOpened(String(fields.name));
+        },
+        refused: (why) => {
+          keepWhy(db, case_id, why);
+          if (LAST_TRY.test(why)) claimed = given;
+        },
+      });
+      return { ...found, proposal_id, body, claimed: claimed as Claimed | null };
+    };
 
-    const decision = await decide({
-      db, scope, letter: { ...letter, text }, put: proposal, ask: meter.ask, papers_reach: reach.last, came_in: run.came_in ?? today, unchanged: run.unchanged, signal: run.signal,
+    const judge = (put: Proposal) => decide({
+      db, scope, letter: { ...letter, text }, put, ask: meter.ask, papers_reach: reach.last, came_in: run.came_in ?? today, unchanged: run.unchanged, signal: run.signal,
       near: meaning_used ? near.slice(0, config.second_reader_near_papers).map((h) => h.paper_id) : [],
       approved_domain: approvedDomain(db, scope, creditor, account),
       told: (paper) => cameFrom(db, paper.id),
@@ -185,6 +217,33 @@ export async function runLetter(run: Run): Promise<Outcome> {
         run.beside?.(paper);
       },
     });
+
+    let seen = await look(limits.steps);
+    let decision = await judge(seen.proposal);
+    // Nothing was found wrong with this answer. Its proof was only copied badly, each time. So it is thrown away and the
+    // papers are looked through once more, with the money, the time and the steps that are left. No check is any easier.
+    if (seen.claimed && !decision.failed_check && seen.steps < limits.steps) {
+      run.signal?.throwIfAborted();
+      const first = seen.proposal_id;
+      try {
+        run.again?.();
+        const second = await look(limits.steps - seen.steps, true);
+        const judged = await judge(second.proposal);
+        if (meter.spent.over) throw new Stuck(meter.spent.over);
+        db.prepare('DELETE FROM proposals WHERE id = ?').run(first);
+        [seen, decision] = [{ ...second, steps: seen.steps + second.steps }, judged];
+      } catch (e) {
+        if (run.signal?.aborted) throw e;
+        // It could not be finished, so the first answer stands.
+        db.prepare('DELETE FROM proposals WHERE letter_id = ? AND id > ?').run(letter.id, first);
+        meter.spent.over = '';
+        keepWhy(db, case_id, `the second look was not finished: ${e instanceof Stuck ? e.message : e instanceof Error ? e.name : 'no reason given'}`);
+      }
+    }
+    const { proposal, steps, proposal_id, body } = seen;
+    const inexact = !!seen.claimed && !decision.failed_check;
+    const look_at = inexact ? lookAt(db, scope, letter.paper_id, seen.claimed!) : null;
+    if (inexact) decision = { ...decision, words: look_at ? 'I could not copy the proof exactly from this paper. Look at the paper itself.' : 'I could not copy the proof exactly. Look through his papers yourself.' };
     run.signal?.throwIfAborted();
     if (meter.spent.over) throw new Stuck(meter.spent.over);
     if (getCase(db, case_id, visit_id)?.state !== 'digging') return done('stopped');
@@ -204,11 +263,11 @@ export async function runLetter(run: Run): Promise<Outcome> {
     });
     moveCase(db, case_id, visit_id, 'judge', 'code', { answer: decision.answer, reason: decision.reason, proposal_id });
     logLine(db, { case_id, kind: 'verdict', text: `${decision.answer}, account ${shortAccount(account)}`, public: true });
-    tell(db, case_id, 'verdict', { answer: decision.answer, reason: decision.reason, words: decision.words, proof_paper_id: proposal.proof_paper_id, failed_check: decision.failed_check });
+    tell(db, case_id, 'verdict', { answer: decision.answer, reason: decision.reason, words: decision.words, proof_paper_id: proposal.proof_paper_id, failed_check: decision.failed_check, ...(look_at && { look_at }) });
     // A reply drafted for an earlier answer that nobody said yes to is not put before her again.
     db.prepare('DELETE FROM replies WHERE case_id = ? AND posted_at IS NULL AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.reply_id = replies.id)').run(case_id);
     if (reply) tell(db, case_id, 'reply_ready', { reply_id: saveDraft(db, { case_id, kind: 'first', ...reply, send_to: run.by_post ? null : letter.printed_email }) });
-    return done('judged', decision);
+    return { ...done('judged', decision), inexact };
   } catch (e) {
     if (run.signal?.aborted) {
       if (run.signal.reason !== CUT_SHORT) tell(db, case_id, 'stopped');
