@@ -4,7 +4,7 @@
 
 **A letter says your dad owes $89. Ten seconds later you have the paper that proves he doesn't, and the reply is written.**
 
-<!-- Live link and film here. -->
+**[Open it live](https://home-b65di.sprites.app)**, no sign-in. There is also a [backup copy](https://jennycruzy.github.io/still-knows/) made of recorded real runs.
 
 ![The new bill on the left, Walter's own 2009 letter on the right, and the answer stamped above them: NOT OWED](pictures/two-papers.png)
 
